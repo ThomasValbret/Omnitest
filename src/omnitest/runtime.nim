@@ -669,7 +669,9 @@ proc finalize(root: string, store: Store, run, project: JsonNode) =
         safeError(root, project, run["manifest"], error.msg)}
   else:
     run["publication"] = %*{"status": "disabled"}
-  run["complete"] = %true
+  # A worker can commit its result just before releasing its execution lock.
+  # Retain finalization work if that short handoff races the cleanup attempt.
+  run["complete"] = %(field(run, "cleanup_status") != "blocked_active_worker")
   persist(store, run)
 
 proc runCampaign*(root: string, runId: string): int =

@@ -96,6 +96,7 @@ proc showRun(run: JsonNode, asJson = false) =
       "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
       "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
     if run.hasKey("publication"): value["publication"] = run["publication"]
+    if run.hasKey("cleanup_status"): value["cleanup_status"] = run["cleanup_status"]
     echo pretty(value)
   else:
     var line = common.getStr(run, "id") & "  " & common.getStr(run, "project") & "  " & common.getStr(run, "status")
@@ -266,12 +267,17 @@ proc safeLogPrefix(data: string, secrets: seq[string], final: bool): tuple[text:
   var boundary = if final: data.len else: max(0, data.len - max(0, longest - 1))
   # Withhold an incomplete suffix and any complete match crossing the boundary;
   # a key written over multiple stdout writes must never escape in fragments.
-  for secret in secrets:
-    if secret.len == 0: continue
-    var found = data.find(secret)
-    while found >= 0 and found < boundary:
-      if found + secret.len > boundary: boundary = found
-      found = data.find(secret, found + 1)
+  var adjusted = true
+  while adjusted:
+    adjusted = false
+    for secret in secrets:
+      if secret.len == 0: continue
+      var found = data.find(secret)
+      while found >= 0 and found < boundary:
+        if found + secret.len > boundary:
+          boundary = found
+          adjusted = true
+        found = data.find(secret, found + 1)
   result.consumed = boundary
   if boundary > 0: result.text = redact(data[0..<boundary], secrets)
 

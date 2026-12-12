@@ -185,8 +185,32 @@ proc secretValues*(root: string, project: JsonNode, manifest: JsonNode): seq[str
         result.add(env[key])
 
 proc redact*(text: string, secrets: seq[string]): string =
-  result = text
-  var ordered = secrets.filterIt(it.len > 0)
-  ordered.sort(proc(a, b: string): int = cmp(b.len, a.len))
-  for value in ordered:
-    result = result.replace(value, "[REDACTED]")
+  type Span = tuple[first, limit: int]
+  var spans: seq[Span]
+  # Match the original text: replacing one secret first can destroy the match
+  # for another overlapping secret and expose its remaining bytes.
+  for value in secrets.filterIt(it.len > 0):
+    var position = 0
+    while position < text.len:
+      let found = text.find(value, position)
+      if found < 0: break
+      spans.add((found, found + value.len))
+      position = found + 1
+  if spans.len == 0: return text
+  spans.sort(proc(a, b: Span): int = cmp(a.first, b.first))
+  var cursor = 0
+  var first = spans[0].first
+  var limit = spans[0].limit
+  for index in 1..<spans.len:
+    let span = spans[index]
+    if span.first <= limit:
+      limit = max(limit, span.limit)
+    else:
+      result.add(text[cursor..<first])
+      result.add("[REDACTED]")
+      cursor = limit
+      first = span.first
+      limit = span.limit
+  result.add(text[cursor..<first])
+  result.add("[REDACTED]")
+  result.add(text[limit..<text.len])

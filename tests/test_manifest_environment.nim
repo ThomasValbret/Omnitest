@@ -55,6 +55,21 @@ suite "manifest contracts":
     expect OmniError: discard validateManifest(m)
 
 suite "project environment isolation":
+  test "redaction masks overlapping original spans and preserves normal fields":
+    check redact("token=abcdefghi; state=passed", @["abcdef", "defghi"]) ==
+      "token=[REDACTED]; state=passed"
+    check redact("abcdefghi", @["defghi", "abcdef"]) == "[REDACTED]"
+    check redact("token=abcdef; name=public", @["abc", "abcdef", "cde", ""]) ==
+      "token=[REDACTED]; name=public"
+    check redact("aaaaa", @["aaa"]) == "[REDACTED]"
+    check redact("first=abc; second=xyz", @["abc", "xyz"]) ==
+      "first=[REDACTED]; second=[REDACTED]"
+    check redact("abc", @["abc", "REDACTED"]) == "[REDACTED]"
+    check redact("name=public; state=passed", @["secret", ""]) ==
+      "name=public; state=passed"
+    check redact("normal", @[]) == "normal"
+    check redact("", @["abc", ""]) == ""
+
   test "only declared values are imported and each project keeps its own key":
     let root = createTempDir("omnitest-env-", "")
     defer: removeDir(root)

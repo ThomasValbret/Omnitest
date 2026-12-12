@@ -3,6 +3,8 @@
 Run: python3 tests/runtime_recovery.py /absolute/path/to/omnitest
 All Git commits and test effects are confined to TemporaryDirectory fixtures.
 """
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -192,7 +194,7 @@ class RuntimeRecovery(unittest.TestCase):
                 waiter.kill()
                 waiter.communicate(timeout=5)
 
-    def test_resume_finishes_cleanup_after_execution_was_sealed(self):
+    def pending_finalization(self):
         marker = self.base / "starts"
         generated = self.repo / "generated"
         program = ("from pathlib import Path; "
@@ -211,6 +213,32 @@ class RuntimeRecovery(unittest.TestCase):
         run.update(complete=False, execution_complete=True, cleanup_done=False,
                    cleanup_status="pending", controller_pid=0, controller_identity="")
         self.persist_fixture_run(run)
+        return run, marker, generated
+
+    def test_resume_finishes_cleanup_after_execution_was_sealed(self):
+        run, marker, generated = self.pending_finalization()
+        self.cli("resume", run["id"], "--wait", timeout=20)
+        final = self.latest()
+        self.assertTrue(final["complete"])
+        self.assertTrue(final["cleanup_done"])
+        self.assertFalse(generated.exists())
+        self.assertEqual(marker.read_text().splitlines(), ["start"])
+        self.assertEqual(len(final["units"][0]["attempts"]), 1)
+
+    def test_active_worker_lock_keeps_finalization_resumable(self):
+        run, marker, generated = self.pending_finalization()
+        lock_name = "worker-" + hashlib.sha1(b"fixture").hexdigest() + ".lock"
+        with (self.state / "locks" / lock_name).open("a+") as held_lock:
+            fcntl.flock(held_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.resume_direct(run["id"])
+            blocked = self.latest()
+            self.assertTrue(blocked["execution_complete"])
+            self.assertFalse(blocked["complete"])
+            self.assertEqual(blocked["status"], "passed")
+            self.assertEqual(blocked["cleanup_status"], "blocked_active_worker")
+            self.assertTrue(generated.exists())
+            self.assertEqual(marker.read_text().splitlines(), ["start"])
+            fcntl.flock(held_lock.fileno(), fcntl.LOCK_UN)
         self.cli("resume", run["id"], "--wait", timeout=20)
         final = self.latest()
         self.assertTrue(final["complete"])
