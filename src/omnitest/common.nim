@@ -1,0 +1,210 @@
+## Shared filesystem, process and configuration primitives. Linux is the initial target.
+import std/[os, osproc, streams, json, strutils, strtabs, times, monotimes, sha1, sysrand]
+import posix
+
+type OmniError* = object of CatchableError
+
+proc cFlock(fd, operation: cint): cint {.importc: "flock", header: "<sys/file.h>".}
+const LockExclusive = 2.cint
+const LockNonblock = 4.cint
+const LockUnlock = 8.cint
+
+proc getStr*(node: JsonNode, key: string, fallback = ""): string =
+  if node != nil and node.kind == JObject and node.hasKey(key) and node[key].kind == JString:
+    node[key].getStr
+  else: fallback
+
+proc getInt*(node: JsonNode, key: string, fallback = 0): int =
+  if node != nil and node.kind == JObject and node.hasKey(key) and node[key].kind == JInt:
+    node[key].getInt
+  else: fallback
+
+proc getBool*(node: JsonNode, key: string, fallback = false): bool =
+  if node != nil and node.kind == JObject and node.hasKey(key) and node[key].kind == JBool:
+    node[key].getBool
+  else: fallback
+
+proc strings*(node: JsonNode): seq[string] =
+  if node == nil or node.kind == JNull: return @[]
+  if node.kind != JArray: raise newException(OmniError, "Expected an array of strings")
+  for item in node:
+    if item.kind != JString: raise newException(OmniError, "Expected an array of strings")
+    result.add item.getStr
+
+proc digest*(text: string): string = ($secureHash(text)).toLowerAscii
+proc nowIso*(): string = now().utc.format("yyyy-MM-dd'T'HH:mm:ss'.'fff'Z'")
+
+proc newId*(prefix = "run"): string =
+  var entropy: array[8, byte]
+  if not urandom(entropy): raise newException(OmniError, "Cannot obtain random campaign identity")
+  result = prefix & "-" & now().utc.format("yyyyMMdd'T'HHmmss") & "-"
+  for b in entropy: result.add toHex(b, 2).toLowerAscii
+
+proc stateRoot*(): string =
+  absolutePath(expandTilde(getEnv("OMNITEST_HOME", getHomeDir() / ".local/state/omnitest")))
+
+proc privateDir(path: string) =
+  createDir(path)
+  setFilePermissions(path, {fpUserRead, fpUserWrite, fpUserExec})
+
+proc ensureState*(root: string) =
+  privateDir(root)
+  for part in ["runs", "profiles", "locks", "cache", "publish"]:
+    privateDir(root / part)
+
+proc syncPath(path: string, directory = false) =
+  let fd = posix.open(path.cstring, O_RDONLY or O_CLOEXEC)
+  if fd < 0: raise newException(OmniError, "Cannot open durable state for sync: " & path)
+  defer: discard posix.close(fd)
+  if fsync(fd) != 0:
+    raise newException(OmniError, "Cannot sync durable state: " & path)
+
+proc writeJson*(path: string, value: JsonNode) =
+  if not dirExists(parentDir(path)): privateDir(parentDir(path))
+  let temp = path & "." & newId("tmp")
+  try:
+    let fd = posix.open(temp.cstring, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC, Mode(0o600))
+    if fd < 0: raise newException(OmniError, "Cannot create durable state file: " & path)
+    let data = pretty(value) & "\n"
+    var offset = 0
+    try:
+      while offset < data.len:
+        let written = posix.write(fd, unsafeAddr data[offset], data.len - offset)
+        if written < 0:
+          if errno == EINTR: continue
+          raise newException(OmniError, "Cannot write durable state file: " & path)
+        if written == 0: raise newException(OmniError, "Short write of durable state: " & path)
+        offset += written
+      if fsync(fd) != 0: raise newException(OmniError, "Cannot sync durable state file: " & path)
+    finally: discard posix.close(fd)
+    moveFile(temp, path)
+    syncPath(parentDir(path), true)
+  except:
+    if fileExists(temp): removeFile(temp)
+    raise
+
+proc readJson*(path: string): JsonNode =
+  try: result = parseFile(path)
+  except CatchableError:
+    raise newException(OmniError, "Cannot read JSON file: " & path)
+
+proc loadConfig*(root: string): JsonNode =
+  ensureState(root)
+  if fileExists(root / "config.json"):
+    result = readJson(root / "config.json")
+    if result.kind != JObject: raise newException(OmniError, "Configuration must be a JSON object")
+  else:
+    result = %*{"roots": [getHomeDir() / "work"], "results_repository": "",
+      "results_branch": "results", "scan_seconds": 15, "auto_publish": true}
+
+proc saveConfig*(root: string, config: JsonNode) =
+  ensureState(root)
+  writeJson(root / "config.json", config)
+
+proc acquireLock*(path: string): cint =
+  privateDir(parentDir(path))
+  result = posix.open(path.cstring, O_RDWR or O_CREAT or O_CLOEXEC, Mode(0o600))
+  if result < 0: raise newException(OmniError, "Cannot open lock: " & path)
+  if cFlock(result, LockExclusive or LockNonblock) != 0:
+    discard posix.close(result)
+    raise newException(OmniError, "Already running or locked: " & path)
+
+proc releaseLock*(fd: cint) =
+  if fd >= 0:
+    discard cFlock(fd, LockUnlock)
+    discard posix.close(fd)
+
+proc processIdentity*(pid: int): string =
+  if pid <= 0: return ""
+  try:
+    let stat = readFile("/proc/" & $pid & "/stat")
+    let closing = stat.rfind(')')
+    if closing < 0: return ""
+    let fields = stat[closing + 2 .. ^1].splitWhitespace
+    if fields.len < 20 or fields[0] in ["Z", "X"]: return ""
+    let boot = readFile("/proc/sys/kernel/random/boot_id").strip
+    result = $pid & ":" & boot & ":" & fields[19]
+  except CatchableError: result = ""
+
+proc identityAlive*(identity: string): bool =
+  if identity.len == 0: return false
+  try:
+    let pid = parseInt(identity.split(':')[0])
+    result = processIdentity(pid) == identity
+  except ValueError: result = false
+
+proc safePath*(base, relative: string): string =
+  if relative.len == 0 or relative.contains('\0') or relative.isAbsolute:
+    raise newException(OmniError, "Expected a relative path inside the project")
+  for part in relative.replace('\\', '/').split('/'):
+    if part == "..": raise newException(OmniError, "Parent traversal is not permitted")
+  let basePath = absolutePath(base).normalizedPath
+  result = absolutePath(relative, basePath).normalizedPath
+  if result != basePath and not result.startsWith(basePath & DirSep):
+    raise newException(OmniError, "Path escapes the project")
+  var cursor = basePath
+  if symlinkExists(cursor): raise newException(OmniError, "Project root must not be a symlink")
+  for part in relative.split(DirSep):
+    if part.len == 0 or part == ".": continue
+    cursor = cursor / part
+    if symlinkExists(cursor): raise newException(OmniError, "Symlink path is not permitted: " & relative)
+
+proc runCmd*(argv: seq[string], cwd = "", env: StringTableRef = nil,
+             timeoutSec = 120): tuple[output: string, code: int] =
+  if argv.len == 0 or argv[0].len == 0: raise newException(OmniError, "Empty command")
+  var process: Process
+  try:
+    process = startProcess(argv[0], workingDir = cwd,
+      args = (if argv.len > 1: argv[1..^1] else: @[]), env = env,
+      options = {poUsePath, poStdErrToStdOut, poDaemon})
+  except CatchableError:
+    raise newException(OmniError, "Cannot start executable: " & argv[0])
+  defer: process.close()
+  process.inputStream.close()
+  let fd = cint(process.outputHandle)
+  let flags = fcntl(fd, F_GETFL)
+  if flags >= 0: discard fcntl(fd, F_SETFL, flags or O_NONBLOCK)
+  let started = getMonoTime()
+  var buffer: array[8192, char]
+  var endOfStream = false
+  var timedOut = false
+  var finishedAt = 0'i64
+  result.code = -1
+  while true:
+    while not endOfStream:
+      let n = posix.read(fd, addr buffer[0], buffer.len)
+      if n > 0:
+        if result.output.len < 8 * 1024 * 1024:
+          let keep = min(n, 8 * 1024 * 1024 - result.output.len)
+          let oldLen = result.output.len
+          result.output.setLen(oldLen + keep)
+          copyMem(addr result.output[oldLen], addr buffer[0], keep)
+      elif n == 0:
+        endOfStream = true
+      elif errno == EINTR: continue
+      else: break
+    let code = process.peekExitCode()
+    let elapsed = (getMonoTime() - started).inMilliseconds
+    if code != -1:
+      result.code = code
+      if endOfStream: break
+      if finishedAt == 0: finishedAt = elapsed
+      if elapsed - finishedAt > 1000:
+        discard posix.kill(Pid(-process.processID), SIGKILL)
+        break
+    if timeoutSec > 0 and elapsed > int64(timeoutSec) * 1000:
+      discard posix.kill(Pid(-process.processID), SIGKILL)
+      discard process.waitForExit(2000)
+      result.code = 124
+      timedOut = true
+      break
+    sleep(10)
+  if timedOut: result.output.add "\nCommand timed out.\n"
+
+proc checkedCmd*(argv: seq[string], cwd = "", env: StringTableRef = nil,
+                 timeoutSec = 120): string =
+  let response = runCmd(argv, cwd, env, timeoutSec)
+  if response.code != 0:
+    # Do not echo argv or command output: either can contain credentials.
+    raise newException(OmniError, "Command failed (" & $response.code & "): " & argv[0])
+  response.output.strip

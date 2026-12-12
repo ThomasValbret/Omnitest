@@ -1,0 +1,37 @@
+"""Run the repository's real validation gates with one configured interpreter."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+def main() -> None:
+    repository = Path(__file__).resolve().parents[1]
+    binary = Path(sys.argv[1] if len(sys.argv) > 1 else repository / "bin/omnitest").resolve()
+    nim = os.environ.get("OMNITEST_TEST_NIM") or shutil.which("nim")
+    if not nim:
+        raise SystemExit("Nim is required: put it in PATH or set OMNITEST_TEST_NIM")
+    environment = os.environ.copy()
+    environment["OMNITEST_TEST_NIM"] = str(Path(nim).resolve())
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    environment["PATH"] = os.pathsep.join(
+        [str(Path(sys.executable).parent), str(Path(nim).resolve().parent), environment.get("PATH", "")]
+    )
+    commands = [
+        [nim, "c", "-r", "--path:src", "-o:bin/test_manifest_environment", "tests/test_manifest_environment.nim"],
+        [sys.executable, "tests/integration.py", str(binary)],
+        [sys.executable, "tests/runtime_recovery.py", str(binary)],
+        [sys.executable, "tests/git_projects.py", str(binary)],
+        [sys.executable, "tests/git_publication.py", str(binary)],
+    ]
+    for command in commands:
+        print("\nRunning", Path(command[-2] if len(command) == 3 else command[-1]).name, flush=True)
+        subprocess.run(command, cwd=repository, env=environment, check=True, timeout=300)
+    print("\nAll Omnitest validation gates passed.", flush=True)
+
+
+if __name__ == "__main__":
+    main()

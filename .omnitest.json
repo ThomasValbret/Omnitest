@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "name": "omnitest",
+  "environment": {
+    "inherit": ["OMNITEST_TEST_NIM"]
+  },
+  "workspace": {"ignore_paths": [".venv", "bin"]},
+  "prepare": [
+    {
+      "id": "test-environment",
+      "argv": ["python3", "-m", "venv", ".venv"],
+      "cache_inputs": ["requirements-test.txt"],
+      "cache_outputs": [".venv/pyvenv.cfg"],
+      "timeout_seconds": 120
+    },
+    {
+      "id": "test-dependencies",
+      "argv": [".venv/bin/python", "-m", "pip", "install", "-r", "requirements-test.txt"],
+      "depends_on": ["test-environment"],
+      "cache_inputs": ["requirements-test.txt"],
+      "cache_outputs": [".venv/bin/pytest"],
+      "timeout_seconds": 300
+    },
+    {
+      "id": "build",
+      "argv": ["nim", "c", "-d:release", "--path:src", "-o:bin/omnitest-tests", "src/omnitest.nim"],
+      "timeout_seconds": 300
+    }
+  ],
+  "tests": [
+    {
+      "id": "validation",
+      "argv": [".venv/bin/python", "tests/run_all.py", "bin/omnitest-tests"],
+      "timeout_seconds": 300
+    }
+  ],
+  "toolchains": {"nim": "2.4"},
+  "publication": {"enabled": true},
+  "cleanup": {"paths": []}
+}

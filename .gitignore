@@ -1,0 +1,6 @@
+/bin/
+/nimcache/
+/.omnitest-tmp/
+/.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,723 @@
+## Durable, single-checkout campaign execution for Linux.
+## The controller owns SQLite. Independent workers own atomic attempt files.
+import std/[json, os, strutils, strtabs, times, monotimes, posix]
+import ./[common, storage, manifest, environment, projects, publisher, cache]
+
+proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+
+proc field(node: JsonNode, key: string, default = ""): string =
+  common.getStr(node, key, default)
+
+proc number(node: JsonNode, key: string, default = 0): int =
+  common.getInt(node, key, default)
+
+proc flag(node: JsonNode, key: string, default = false): bool =
+  common.getBool(node, key, default)
+
+proc clone(node: JsonNode): JsonNode = parseJson($node)
+
+proc safeError(root: string, project, manifest: JsonNode, message: string): string =
+  try:
+    result = redact(message, secretValues(root, project, manifest))
+  except CatchableError:
+    result = "Operation failed; the environment profile is unavailable"
+
+proc isUnitTerminal(status: string): bool =
+  status notin ["pending", "running", "dispatching", ""]
+
+proc runDirectory(root, runId: string): string =
+  safePath(root / "runs", runId)
+
+proc projectLock(root, name: string): string =
+  root / "locks" / ("project-" & digest(name) & ".lock")
+
+proc workerLock(root, name: string): string =
+  root / "locks" / ("worker-" & digest(name) & ".lock")
+
+proc tryLock(path: string): cint =
+  try:
+    result = acquireLock(path)
+  except OmniError:
+    result = -1
+
+proc bootId(): string =
+  readFile("/proc/sys/kernel/random/boot_id").strip()
+
+proc safeRead(path: string): JsonNode =
+  if fileExists(path):
+    try:
+      return readJson(path)
+    except CatchableError:
+      discard
+  newJNull()
+
+proc persist(store: Store, run: JsonNode, kind = "", detail: JsonNode = nil) =
+  run["updated_at"] = %nowIso()
+  putRun(store, run)
+  if kind.len > 0:
+    appendEvent(store, field(run, "id"), kind,
+      if detail.isNil: newJObject() else: detail)
+
+proc closeDescriptorsExcept(keep: seq[cint]) =
+  ## Called in the post-fork child only. Do not retain SQLite/lock handles.
+  var descriptors: seq[cint]
+  for _, path in walkDir("/proc/self/fd"):
+    try:
+      let fd = parseInt(extractFilename(path)).cint
+      if fd > 2 and fd notin keep:
+        descriptors.add(fd)
+    except ValueError:
+      discard
+  for fd in descriptors:
+    discard posix.close(fd)
+
+proc redirectToFile(path: string) =
+  let input = posix.open("/dev/null", O_RDONLY)
+  let output = posix.open(path.cstring, O_WRONLY or O_CREAT or O_APPEND, 0o600)
+  if input < 0 or output < 0:
+    immediateExit(125)
+  discard dup2(input, 0)
+  discard dup2(output, 1)
+  discard dup2(output, 2)
+  if input > 2: discard posix.close(input)
+  if output > 2: discard posix.close(output)
+
+proc spawnDetached(root: string, arguments: seq[string], logPath: string): int =
+  let executable = getAppFilename()
+  let argv = @[executable] & arguments
+  let child = posix.fork()
+  if child < 0:
+    raise newException(OmniError, "Cannot start detached process")
+  if child == 0:
+    if posix.setsid() < 0:
+      immediateExit(125)
+    discard posix.umask(0o077)
+    putEnv("OMNITEST_HOME", root)
+    redirectToFile(logPath)
+    closeDescriptorsExcept(@[])
+    let cargs = allocCStringArray(argv)
+    discard posix.execv(executable.cstring, cargs)
+    immediateExit(127)
+  int(child)
+
+proc startDetached*(root: string, runId: string): int =
+  let directory = runDirectory(root, runId)
+  createDir(directory)
+  spawnDetached(root, @["__run", runId], directory / "controller.log")
+
+proc reapChildren*() =
+  ## For the long-lived service/controller only, never a worker waiting for its
+  ## test. Exit status is already kept in the worker's durable result.
+  var status: cint
+  while true:
+    let child = posix.waitpid(Pid(-1), status, WNOHANG)
+    if child > 0: continue
+    if child < 0 and errno == EINTR: continue
+    break
+
+proc resolveExecutable(command, cwd: string, env: StringTableRef): string =
+  if command.contains('/'):
+    result = if command.isAbsolute: command else: absolutePath(command, cwd)
+    if posix.access(result.cstring, X_OK) != 0:
+      raise newException(OmniError, "Test executable is unavailable")
+    return
+  let search = env.getOrDefault("PATH", "/usr/local/bin:/usr/bin:/bin")
+  for item in search.split(':'):
+    let directory = if item.len == 0: cwd
+                    elif item.isAbsolute: item
+                    else: absolutePath(item, cwd)
+    let candidate = directory / command
+    if fileExists(candidate) and posix.access(candidate.cstring, X_OK) == 0:
+      return candidate
+  raise newException(OmniError, "Test executable is unavailable: " & command)
+
+proc killGroup(group: int, signal: cint) =
+  if group > 1:
+    discard posix.kill(Pid(-group), signal)
+
+proc groupActive(group: int): bool =
+  ## kill(-pgid, 0) also reports zombies, which may remain until init reaps them.
+  ## Only a live group member can still mutate the checkout or retain resources.
+  for _, path in walkDir("/proc"):
+    let name = extractFilename(path)
+    if name.len == 0 or name[0] notin {'0'..'9'}: continue
+    try:
+      let stat = readFile(path / "stat")
+      let tail = stat[stat.rfind(')') + 2 .. ^1].splitWhitespace()
+      if tail.len > 3 and tail[0] notin ["Z", "X"] and parseInt(tail[2]) == group:
+        return true
+    except CatchableError:
+      discard
+
+proc groupHasMarker(group: int, attemptId: string): bool =
+  if attemptId.len == 0: return false
+  let marker = "OMNITEST_ATTEMPT_ID=" & attemptId
+  for _, path in walkDir("/proc"):
+    let name = extractFilename(path)
+    if name.len == 0 or name[0] notin {'0'..'9'}: continue
+    try:
+      let stat = readFile(path / "stat")
+      let tail = stat[stat.rfind(')') + 2 .. ^1].splitWhitespace()
+      if tail.len > 3 and tail[0] notin ["Z", "X"] and parseInt(tail[2]) == group:
+        if marker in readFile(path / "environ").split('\0'): return true
+    except CatchableError:
+      discard
+
+proc finishGroup(group: int): bool {.discardable.} =
+  ## A test which exits must not leave ordinary background children running.
+  if group <= 1: return true
+  killGroup(group, SIGTERM)
+  let deadline = getMonoTime() + initDuration(milliseconds = 250)
+  while getMonoTime() < deadline:
+    if not groupActive(group): return true
+    sleep(20)
+  killGroup(group, SIGKILL)
+  let killDeadline = getMonoTime() + initDuration(seconds = 2)
+  while getMonoTime() < killDeadline:
+    if not groupActive(group): return true
+    sleep(20)
+  not groupActive(group)
+
+proc workerResult(spec: JsonNode, status: string, started: string,
+                  elapsed: int, code = -1, signal = 0,
+                  reason = ""): JsonNode =
+  %*{"id": field(spec, "attempt_id"), "status": status,
+     "started_at": started, "finished_at": nowIso(),
+     "duration_ms": elapsed, "exit_code": code, "signal": signal,
+     "reason": reason, "log_path": field(spec, "log_path")}
+
+proc workerMain*(root: string, specPath: string): int =
+  ## This process intentionally never opens SQLite. A killed controller cannot
+  ## stop its test, consume its pipes or lose its final result.
+  let spec = readJson(specPath)
+  let directory = parentDir(specPath)
+  let resultPath = directory / "result.json"
+  let permitPath = directory / "permit.json"
+  let pidPath = directory / "pid.json"
+  let attemptFd = tryLock(directory / "attempt.lock")
+  if attemptFd < 0: return 75
+  defer: releaseLock(attemptFd)
+  if fileExists(resultPath): return 0
+  let permit = safeRead(permitPath)
+  if not flag(permit, "allowed"):
+    return 75
+
+  let started = nowIso()
+  let began = getMonoTime()
+  var metadata = %*{"worker_pid": int(getpid()),
+    "worker_identity": processIdentity(int(getpid())),
+    "boot_id": bootId(), "task_pid": 0, "task_identity": "",
+    "group": 0, "attempt_id": field(spec, "attempt_id"), "started_at": started}
+  writeJson(pidPath, metadata)
+  let project = spec["project"]
+  var executionFd: cint = -1
+  var task: Pid = 0
+  var taskFinished = false
+  var releaseExecutionLock = true
+  var secrets: seq[string]
+  try:
+    # A previous worker may have committed its result a few milliseconds before
+    # releasing its lock. Wait briefly rather than reporting a false conflict.
+    let lockDeadline = getMonoTime() + initDuration(seconds = 5)
+    while executionFd < 0 and getMonoTime() < lockDeadline:
+      executionFd = tryLock(workerLock(root, field(project, "name")))
+      if executionFd < 0: sleep(25)
+    if executionFd < 0:
+      raise newException(OmniError, "Project already has an active test process")
+    let manifest = spec["manifest"]
+    let profile = field(spec, "profile")
+    if profileVersion(root, profile) != field(spec, "profile_version"):
+      raise newException(OmniError, "Environment profile changed; create a new campaign")
+    if environmentFingerprint(root, project, manifest) != field(spec, "environment_fingerprint"):
+      raise newException(OmniError, "Effective environment changed; create a new campaign")
+    let env = buildEnvironment(root, project, manifest)
+    env["OMNITEST_ATTEMPT_ID"] = field(spec, "attempt_id")
+    secrets = secretValues(root, project, manifest)
+    let unit = spec["unit"]
+    let argv = strings(unit["argv"])
+    if argv.len == 0:
+      raise newException(OmniError, "Test command is empty")
+    let cwd = safePath(field(project, "path"), field(unit, "cwd", "."))
+    let executable = resolveExecutable(argv[0], cwd, env)
+    let cargs = allocCStringArray(argv)
+    defer: deallocCStringArray(cargs)
+    var environmentValues: seq[string]
+    for key, value in pairs(env): environmentValues.add(key & "=" & value)
+    let cenv = allocCStringArray(environmentValues)
+    defer: deallocCStringArray(cenv)
+
+    var barrier: array[0..1, cint]
+    if posix.pipe(barrier) != 0:
+      raise newException(OmniError, "Cannot create test launch barrier")
+    task = posix.fork()
+    if task < 0:
+      discard posix.close(barrier[0])
+      discard posix.close(barrier[1])
+      raise newException(OmniError, "Cannot start test process")
+    if task == 0:
+      discard posix.close(barrier[1])
+      if posix.setsid() < 0: immediateExit(125)
+      # The lock outlives this worker if it crashes while its child survives.
+      discard fcntl(executionFd, F_SETFD, 0)
+      closeDescriptorsExcept(@[barrier[0], executionFd])
+      var token: char
+      var readCount: int
+      while true:
+        readCount = posix.read(barrier[0], addr token, 1)
+        if readCount >= 0 or errno != EINTR: break
+      discard posix.close(barrier[0])
+      if readCount != 1 or token != 'G': immediateExit(125)
+      redirectToFile(field(spec, "log_path"))
+      if posix.chdir(cwd.cstring) != 0: immediateExit(125)
+      discard posix.execve(executable.cstring, cargs, cenv)
+      immediateExit(127)
+
+    discard posix.close(barrier[0])
+    metadata["task_pid"] = %int(task)
+    metadata["task_identity"] = %processIdentity(int(task))
+    metadata["group"] = %int(task)
+    # The child cannot execute the test until this identity is durable. A dead
+    # worker closes the pipe; an unstarted child then exits without effects.
+    try:
+      writeJson(pidPath, metadata)
+      var token = 'G'
+      if posix.write(barrier[1], addr token, 1) != 1:
+        raise newException(OmniError, "Test launch handoff failed")
+    finally:
+      discard posix.close(barrier[1])
+
+    let timeout = max(1, number(unit, "timeout_seconds", 300))
+    let deadline = getMonoTime() + initDuration(seconds = timeout)
+    var timedOut = false
+    var stopped = false
+    var status: cint
+    while true:
+      let waited = posix.waitpid(task, status, WNOHANG)
+      if waited == task:
+        taskFinished = true
+        break
+      if waited < 0 and errno != EINTR:
+        raise newException(OmniError, "Cannot collect test process status")
+      if getMonoTime() >= deadline or fileExists(field(spec, "stop_path")):
+        stopped = fileExists(field(spec, "stop_path"))
+        timedOut = not stopped
+        if not finishGroup(int(task)):
+          releaseExecutionLock = false
+          raise newException(OmniError, "Test process group would not terminate")
+        while posix.waitpid(task, status, 0) < 0:
+          if errno != EINTR: break
+        taskFinished = true
+        break
+      sleep(50)
+    if not finishGroup(int(task)):
+      releaseExecutionLock = false
+      raise newException(OmniError, "Test descendants would not terminate")
+    let elapsed = int((getMonoTime() - began).inMilliseconds)
+    var finalStatus = "failed"
+    var exitCode = -1
+    var signal = 0
+    if WIFEXITED(status): exitCode = int(WEXITSTATUS(status))
+    if WIFSIGNALED(status): signal = int(WTERMSIG(status))
+    if stopped: finalStatus = "interrupted"
+    elif timedOut: finalStatus = "timeout"
+    elif signal != 0: finalStatus = "crashed"
+    elif exitCode == 0: finalStatus = "passed"
+    writeJson(resultPath, workerResult(spec, finalStatus, started,
+      elapsed, exitCode, signal,
+      if stopped: "Campaign stopped by request" else: ""))
+    result = if finalStatus == "passed": 0 else: 1
+  except CatchableError as error:
+    if task > 0:
+      let cleaned = finishGroup(int(task))
+      if not cleaned: releaseExecutionLock = false
+      if not taskFinished and cleaned:
+        var status: cint
+        while posix.waitpid(task, status, 0) < 0:
+          if errno != EINTR: break
+    writeJson(resultPath, workerResult(spec, "blocked", started,
+      int((getMonoTime() - began).inMilliseconds),
+      reason = redact(error.msg, secrets)))
+    result = 2
+  finally:
+    if executionFd >= 0:
+      if releaseExecutionLock: releaseLock(executionFd)
+      else:
+        # Closing, without LOCK_UN, leaves the shared open-file-description lock
+        # with any surviving child; new campaigns cannot modify its checkout.
+        discard posix.close(executionFd)
+
+proc createRun*(root: string, store: Store, project: JsonNode,
+                manifest: JsonNode, sha: string): JsonNode =
+  let id = newId("run")
+  let directory = runDirectory(root, id)
+  createDir(directory)
+  var units = newJArray()
+  for initial in initialUnits(manifest):
+    let unit = clone(initial)
+    unit["status"] = %"pending"
+    unit["attempts"] = newJArray()
+    units.add(unit)
+  let profile = profileName(project, manifest)
+  result = %*{"id": id, "project": field(project, "name"),
+    "path": field(project, "path"), "source_sha": sha,
+    "source_repository": field(project, "remote"),
+    "source_snapshot": projectSnapshot(project),
+    "status": "queued", "created_at": nowIso(), "updated_at": nowIso(),
+    "manifest": clone(manifest), "manifest_digest": digest($manifest),
+    "host": {"os": hostOS, "architecture": hostCPU},
+    "omnitest_version": "0.1.0", "project_record": clone(project),
+    "profile": profile, "profile_version": profileVersion(root, profile),
+    "environment_fingerprint": environmentFingerprint(root, project, manifest),
+    "units": units, "suites_expanded": false, "complete": false,
+    "execution_complete": false,
+    "publication": {"status": "pending"}}
+  persist(store, result, "campaign_created")
+
+proc consumeResult(attempt: JsonNode): JsonNode =
+  let value = safeRead(field(attempt, "result_path"))
+  if value.kind != JObject: return newJNull()
+  if field(value, "id") != field(attempt, "id"):
+    raise newException(OmniError, "Attempt result has an unexpected identity")
+  if field(value, "status") notin
+      ["passed", "failed", "crashed", "timeout", "interrupted", "blocked"]:
+    raise newException(OmniError, "Attempt result has an invalid status")
+  value
+
+proc stopOrphan(root: string, project: JsonNode, metadata: JsonNode) =
+  if metadata.kind != JObject or field(metadata, "boot_id") != bootId(): return
+  let group = number(metadata, "group")
+  if group <= 1: return
+  if not groupActive(group): return
+  # Descendants may close inherited descriptors. An identity or inherited
+  # non-secret marker, rather than a numeric PID alone, establishes ownership.
+  if identityAlive(field(metadata, "task_identity")) or
+      groupHasMarker(group, field(metadata, "attempt_id")):
+    finishGroup(group)
+  else:
+    raise newException(OmniError,
+      "An orphan process group has an ambiguous identity; refusing to signal or replay")
+
+proc reconcileAttempt(root: string, project: JsonNode,
+                      attempt: JsonNode): JsonNode =
+  ## Result always wins over stale PID/state records. A launch permit and the
+  ## per-attempt lock close the crash window between spawn and PID persistence.
+  let directory = parentDir(field(attempt, "spec_path"))
+  let began = getMonoTime()
+  while true:
+    let durable = consumeResult(attempt)
+    if durable.kind != JNull: return durable
+    let metadata = safeRead(field(attempt, "pid_path"))
+    let workerIdentity = field(metadata, "worker_identity")
+    let fd = tryLock(directory / "attempt.lock")
+    if fd < 0:
+      # An independent worker owns the attempt; never launch another one.
+      if (getMonoTime() - began).inSeconds >
+          int64(number(attempt, "timeout_seconds", 300) + 60):
+        if workerIdentity.len > 0 and identityAlive(workerIdentity):
+          discard posix.kill(Pid(number(metadata, "worker_pid")), SIGKILL)
+        else:
+          raise newException(OmniError, "Active attempt has no usable process identity")
+      sleep(100)
+      continue
+    try:
+      let racedResult = consumeResult(attempt)
+      if racedResult.kind != JNull: return racedResult
+      # An already launched worker may not yet have acquired its lock. Revoking
+      # the permit while holding that lock makes its eventual start harmless.
+      writeJson(directory / "permit.json", %*{"allowed": false})
+      stopOrphan(root, project, metadata)
+      var executionProbe = tryLock(workerLock(root, field(project, "name")))
+      let lockDeadline = getMonoTime() + initDuration(seconds = 2)
+      while executionProbe < 0 and getMonoTime() < lockDeadline:
+        sleep(25)
+        executionProbe = tryLock(workerLock(root, field(project, "name")))
+      if executionProbe < 0:
+        raise newException(OmniError,
+          "Test descendants remain active; refusing to replay or modify checkout")
+      releaseLock(executionProbe)
+      return %*{"id": field(attempt, "id"), "status": "interrupted",
+        "started_at": field(attempt, "started_at"), "finished_at": nowIso(),
+        "exit_code": -1, "signal": 0,
+        "reason": "Worker disappeared without a durable result"}
+    finally:
+      releaseLock(fd)
+
+proc applyResult(unit: JsonNode, value: JsonNode) =
+  let attempt = unit["attempts"][unit["attempts"].len - 1]
+  for key, item in pairs(value): attempt[key] = clone(item)
+  unit["status"] = %field(value, "status")
+  if field(value, "status") in ["failed", "crashed", "timeout"]:
+    unit["had_failure"] = %true
+
+proc mayReplay(unit: JsonNode): bool =
+  field(unit, "status") in ["interrupted", "crashed", "timeout", "failed"] and
+    flag(unit, "replayable", true) and
+    unit["attempts"].len < max(1, number(unit, "max_attempts", 1))
+
+proc finishAttempt(root: string, store: Store, run, project, unit: JsonNode) =
+  let attempt = unit["attempts"][unit["attempts"].len - 1]
+  let value = reconcileAttempt(root, project, attempt)
+  applyResult(unit, value)
+  # Reap only if this controller was the original parent; resumed controllers
+  # simply get ECHILD here, which does not affect the durable result.
+  if number(attempt, "worker_pid") > 0:
+    var status: cint
+    discard posix.waitpid(Pid(number(attempt, "worker_pid")), status, WNOHANG)
+  if mayReplay(unit): unit["status"] = %"pending"
+  persist(store, run, "attempt_finished",
+    %*{"unit": field(unit, "id"), "status": field(value, "status")})
+
+proc executeUnit(root: string, store: Store, run, project, unit: JsonNode) =
+  let attemptId = newId("attempt")
+  let directory = runDirectory(root, field(run, "id")) / "attempts" / attemptId
+  createDir(directory)
+  let specPath = directory / "spec.json"
+  let attempt = %*{"id": attemptId, "status": "dispatching",
+    "started_at": nowIso(), "spec_path": specPath,
+    "result_path": directory / "result.json", "pid_path": directory / "pid.json",
+    "log_path": directory / "output.log",
+    "timeout_seconds": number(unit, "timeout_seconds", 300)}
+  let spec = %*{"attempt_id": attemptId, "project": clone(project),
+    "manifest": clone(run["manifest"]), "unit": clone(unit),
+    "profile": field(run, "profile"), "profile_version": field(run, "profile_version"),
+    "environment_fingerprint": field(run, "environment_fingerprint"),
+    "log_path": directory / "output.log",
+    "stop_path": runDirectory(root, field(run, "id")) / "stop.request"}
+  writeJson(specPath, spec)
+  writeJson(directory / "permit.json", %*{"allowed": true})
+  unit["attempts"].add(attempt)
+  unit["status"] = %"running"
+  persist(store, run, "attempt_dispatching", %*{"unit": field(unit, "id"), "attempt": attemptId})
+  let pid = spawnDetached(root, @["__worker", specPath], directory / "worker.log")
+  attempt["worker_pid"] = %pid
+  attempt["worker_identity"] = %processIdentity(pid)
+  attempt["status"] = %"running"
+  persist(store, run)
+  # Give this newly spawned process its launch opportunity. Recovery instead
+  # uses its permit/lock protocol and never assumes that spawn was acknowledged.
+  let handoffDeadline = getMonoTime() + initDuration(seconds = 5)
+  while not fileExists(directory / "pid.json") and
+      not fileExists(directory / "result.json") and getMonoTime() < handoffDeadline:
+    if not identityAlive(field(attempt, "worker_identity")): break
+    sleep(20)
+  finishAttempt(root, store, run, project, unit)
+
+proc dependencyState(run, unit: JsonNode): tuple[ready, blocked: bool, reason: string] =
+  result.ready = true
+  for dependency in strings(unit["depends_on"]):
+    var found = false
+    for other in run["units"]:
+      if field(other, "id") == dependency or field(other, "suite_id") == dependency:
+        found = true
+        let status = field(other, "status")
+        if not isUnitTerminal(status): result.ready = false
+        elif status != "passed":
+          return (false, true, "Prerequisite did not pass: " & dependency)
+    if not found:
+      return (false, true, "Unknown prerequisite: " & dependency)
+
+proc validateFrozenEnvironment(root: string, run, project: JsonNode) =
+  if currentSha(project) != field(run, "source_sha") or
+      projectSnapshot(project) != field(run, "source_snapshot"):
+    raise newException(OmniError, "Source checkout changed; resume refused, create a new campaign")
+  if profileVersion(root, field(run, "profile")) != field(run, "profile_version"):
+    raise newException(OmniError, "Environment profile changed; resume refused, create a new campaign")
+  if environmentFingerprint(root, project, run["manifest"]) != field(run, "environment_fingerprint"):
+    raise newException(OmniError, "Effective environment changed; resume refused, create a new campaign")
+
+proc executeStage(root: string, store: Store, run, project: JsonNode, prepareOnly: bool) =
+  while true:
+    reapChildren()
+    if fileExists(runDirectory(root, field(run, "id")) / "stop.request"):
+      raise newException(OmniError, "Campaign stopped by request")
+    var pending = 0
+    var progressed = false
+    for unit in run["units"]:
+      if fileExists(runDirectory(root, field(run, "id")) / "stop.request"):
+        raise newException(OmniError, "Campaign stopped by request")
+      if (field(unit, "kind") == "prepare") != prepareOnly: continue
+      if field(unit, "status") != "pending": continue
+      inc pending
+      let dependency = dependencyState(run, unit)
+      if dependency.blocked:
+        unit["status"] = %"blocked"
+        unit["reason"] = %dependency.reason
+        persist(store, run, "unit_blocked", %*{"unit": field(unit, "id")})
+        progressed = true
+      elif dependency.ready:
+        validateFrozenEnvironment(root, run, project)
+        if field(unit, "kind") == "prepare" and restorePreparation(root, run, project, unit):
+          persist(store, run, "preparation_cache_hit", %*{"unit": field(unit, "id")})
+        else:
+          executeUnit(root, store, run, project, unit)
+          validateFrozenEnvironment(root, run, project)
+          if field(unit, "kind") == "prepare" and field(unit, "status") == "passed":
+            rememberPreparation(root, run, project, unit)
+        progressed = true
+    if pending == 0: break
+    if not progressed:
+      for unit in run["units"]:
+        if (field(unit, "kind") == "prepare") == prepareOnly and field(unit, "status") == "pending":
+          unit["status"] = %"blocked"
+          unit["reason"] = %"Unresolved or cyclic prerequisites"
+      persist(store, run, "dependencies_blocked")
+      break
+
+proc expandSuites(root: string, store: Store, run, project: JsonNode) =
+  if flag(run, "suites_expanded"): return
+  let manifest = run["manifest"]
+  let env = buildEnvironment(root, project, manifest)
+  for suite in manifest["suites"]:
+    let placeholder = %*{"id": field(suite, "id"), "suite_id": field(suite, "id"),
+      "kind": "test", "depends_on": clone(suite["depends_on"]), "attempts": [],
+      "optional": flag(suite, "optional")}
+    var blocked = flag(run, "toolchains_blocked")
+    for dependency in strings(suite["depends_on"]):
+      for unit in run["units"]:
+        if field(unit, "id") == dependency and field(unit, "kind") == "prepare" and
+            field(unit, "status") != "passed":
+          blocked = true
+    if blocked:
+      placeholder["status"] = %"blocked"
+      placeholder["reason"] = %(if flag(run, "toolchains_blocked"):
+        "Required toolchain is unavailable or has a different version"
+        else: "Preparation did not pass")
+      run["units"].add(placeholder)
+      continue
+    try:
+      validateFrozenEnvironment(root, run, project)
+      let expanded = expandSuite(suite, field(project, "path"), env,
+        runDirectory(root, field(run, "id")))
+      if expanded.len == 0:
+        raise newException(OmniError, "Suite collected no test units")
+      for unit in expanded:
+        unit["status"] = %"pending"
+        unit["attempts"] = newJArray()
+        run["units"].add(unit)
+      validateFrozenEnvironment(root, run, project)
+    except CatchableError as error:
+      placeholder["status"] = %"blocked"
+      placeholder["reason"] = %safeError(root, project, manifest, error.msg)
+      run["units"].add(placeholder)
+  run["suites_expanded"] = %true
+  persist(store, run, "suites_expanded")
+
+proc preflightToolchains(root: string, store: Store, run, project: JsonNode) =
+  let env = buildEnvironment(root, project, run["manifest"])
+  let checks = checkToolchains(field(project, "path"), run["manifest"], env)
+  run["toolchains"] = checks
+  run["toolchains_blocked"] = %(not flag(checks, "ok"))
+  if flag(run, "toolchains_blocked"):
+    for unit in run["units"]:
+      if field(unit, "kind") == "test" and field(unit, "status") == "pending":
+        unit["status"] = %"blocked"
+        unit["reason"] = %"Required toolchain is unavailable or has a different version"
+  persist(store, run, "toolchains_checked")
+
+proc outcome(run: JsonNode): string =
+  var blocked = false
+  var interrupted = false
+  var requiredTests = 0
+  for unit in run["units"]:
+    if flag(unit, "optional"): continue
+    if field(unit, "kind") == "test": inc requiredTests
+    let status = field(unit, "status")
+    if status in ["failed", "crashed", "timeout"] or flag(unit, "had_failure"):
+      return "failed"
+    if status == "interrupted": interrupted = true
+    elif status != "passed": blocked = true
+  if interrupted: return "interrupted"
+  if blocked or requiredTests == 0: return "blocked"
+  "passed"
+
+proc finalize(root: string, store: Store, run, project: JsonNode) =
+  reapChildren()
+  if not flag(run, "execution_complete"):
+    # A resumable campaign must retain its workspace and cannot publish an
+    # immutable report under the same ID before all work is resolved.
+    run["cleanup_status"] = %"pending_resume"
+    run["publication"] = %*{"status": "pending", "reason": "Campaign remains resumable"}
+    discard writeReports(root, run)
+    run["complete"] = %true
+    persist(store, run)
+    return
+  if not flag(run, "cleanup_done"):
+    # A terminal campaign may be resumed just to publish. Never clean a checkout
+    # that has since been edited or moved to another revision.
+    if currentSha(project) == field(run, "source_sha") and
+        projectSnapshot(project) == field(run, "source_snapshot"):
+      let fd = tryLock(workerLock(root, field(project, "name")))
+      if fd < 0:
+        run["cleanup_status"] = %"blocked_active_worker"
+      else:
+        try:
+          cleanProject(project, run["manifest"])
+          run["cleanup_status"] = %"complete"
+          run["cleanup_done"] = %true
+        finally:
+          releaseLock(fd)
+    else:
+      run["cleanup_status"] = %"skipped_source_changed"
+    persist(store, run)
+  discard writeReports(root, run)
+  let config = loadConfig(root)
+  if flag(config, "auto_publish", true) and flag(run["manifest"]["publication"], "enabled", true):
+    try:
+      run["publication"] = publishRun(root, run)
+    except CatchableError as error:
+      run["publication"] = %*{"status": "pending", "reason":
+        safeError(root, project, run["manifest"], error.msg)}
+  else:
+    run["publication"] = %*{"status": "disabled"}
+  run["complete"] = %true
+  persist(store, run)
+
+proc runCampaign*(root: string, runId: string): int =
+  let store = openStore(root)
+  defer: storage.close(store)
+  let initial = getRun(store, runId)
+  if initial.kind == JNull:
+    raise newException(OmniError, "Unknown campaign: " & runId)
+  let fd = acquireLock(projectLock(root, field(initial, "project")))
+  defer: releaseLock(fd)
+  # Another controller may have finished between the first read and flock.
+  # Only the state read while holding this lock can authorize an execution.
+  let run = getRun(store, runId)
+  let project = if run.hasKey("project_record"): run["project_record"]
+                else: getProject(store, field(run, "project"))
+  if project.kind == JNull:
+    raise newException(OmniError, "Campaign project is unavailable")
+  if flag(run, "execution_complete") and flag(run, "complete"):
+    return if field(run, "status") == "passed": 0 else: 1
+  run["controller_pid"] = %int(getpid())
+  run["controller_identity"] = %processIdentity(int(getpid()))
+  if flag(run, "execution_complete"):
+    persist(store, run, "finalization_resumed")
+    finalize(root, store, run, project)
+    return if field(run, "status") == "passed": 0 else: 1
+  run["status"] = %"running"
+  run["complete"] = %false
+  persist(store, run, "controller_started")
+  try:
+    # Reconcile before validating source/profile: a surviving worker must first
+    # be accounted for, even when external edits make further work inadmissible.
+    for unit in run["units"]:
+      if field(unit, "status") in ["running", "dispatching"] and unit["attempts"].len > 0:
+        finishAttempt(root, store, run, project, unit)
+    validateFrozenEnvironment(root, run, project)
+    executeStage(root, store, run, project, true)
+    preflightToolchains(root, store, run, project)
+    expandSuites(root, store, run, project)
+    executeStage(root, store, run, project, false)
+    validateFrozenEnvironment(root, run, project)
+    run["status"] = %outcome(run)
+    run["execution_complete"] = %true
+    run["finished_at"] = %nowIso()
+    persist(store, run, "campaign_finished", %*{"status": field(run, "status")})
+  except CatchableError as error:
+    run["status"] = %"interrupted"
+    run["reason"] = %safeError(root, project, run["manifest"], error.msg)
+    run["finished_at"] = %nowIso()
+    persist(store, run, "campaign_interrupted")
+  finalize(root, store, run, project)
+  if field(run, "status") == "passed": 0 else: 1

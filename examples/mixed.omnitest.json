@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "name": "mixed-example",
+  "description": "A Nim component and Python tests in the same checkout; adapt paths and commands to the repository.",
+  "environment": {
+    "required": ["SERVICE_API_KEY"],
+    "map": {"SERVICE_API_KEY": "MIXED_PROJECT_SERVICE_API_KEY"}
+  },
+  "prepare": [
+    {
+      "id": "python-dependencies",
+      "cwd": "python",
+      "argv": ["uv", "sync", "--locked"],
+      "cache_inputs": ["python/pyproject.toml", "python/uv.lock"],
+      "cache_outputs": ["python/.venv/pyvenv.cfg"],
+      "timeout_seconds": 900
+    }
+  ],
+  "suites": [
+    {
+      "id": "nim",
+      "adapter": "nim",
+      "paths": ["tests/test_*.nim"],
+      "flags": ["--path:src"],
+      "depends_on": []
+    },
+    {
+      "id": "python",
+      "adapter": "pytest",
+      "cwd": "python",
+      "argv": ["uv", "run", "--locked", "pytest"],
+      "paths": ["tests"],
+      "depends_on": ["python-dependencies"],
+      "granularity": "file",
+      "replayable": false
+    }
+  ],
+  "workspace": {"ignore_paths": ["python/.venv"]},
+  "cleanup": {"paths": []},
+  "publication": {"enabled": true}
+}

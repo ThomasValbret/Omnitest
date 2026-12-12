@@ -1,0 +1,323 @@
+## Deterministic, sanitized reports and publication to one central results branch.
+## Git plumbing writes objects and a temporary index, never the source HEAD/index.
+import std/[os, json, strutils, strtabs]
+import posix
+import ./common, ./storage, ./environment, ./projects
+
+const ReportFiles = ["report.json", "report.md", "junit.xml"]
+
+proc nodeField(node: JsonNode, key: string): JsonNode =
+  if node != nil and node.kind == JObject and node.hasKey(key): node[key]
+  else: newJNull()
+
+proc reportDirectory(root: string, run: JsonNode): string =
+  let id = common.getStr(run, "id")
+  if not environment.validName(id):
+    raise newException(OmniError, "Invalid campaign identifier")
+  safePath(root / "runs", id / "reports")
+
+proc durableText(path, content: string) =
+  createDir(parentDir(path))
+  let temporary = path & "." & newId("tmp")
+  let fd = posix.open(temporary.cstring, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC, Mode(0o600))
+  if fd < 0: raise newException(OmniError, "Cannot create report")
+  var open = true
+  try:
+    var offset = 0
+    while offset < content.len:
+      let n = posix.write(fd, unsafeAddr content[offset], content.len - offset)
+      if n < 0:
+        if errno == EINTR: continue
+        raise newException(OmniError, "Cannot write report")
+      if n == 0: raise newException(OmniError, "Incomplete report write")
+      offset += n
+    if fsync(fd) != 0: raise newException(OmniError, "Cannot sync report")
+    discard posix.close(fd)
+    open = false
+    moveFile(temporary, path)
+    let dirFd = posix.open(parentDir(path).cstring, O_RDONLY or O_CLOEXEC)
+    if dirFd >= 0:
+      discard fsync(dirFd)
+      discard posix.close(dirFd)
+  finally:
+    if open: discard posix.close(fd)
+    if fileExists(temporary): removeFile(temporary)
+
+proc reportSecrets(root: string, run: JsonNode): seq[string] =
+  let store = openStore(root)
+  defer: store.close()
+  var project = getProject(store, common.getStr(run, "project"))
+  let manifest = nodeField(run, "manifest")
+  if project.kind == JNull:
+    project = %*{"name": common.getStr(run, "project"), "path": common.getStr(run, "path"),
+      "profile": common.getStr(nodeField(manifest, "environment"), "profile", common.getStr(run, "project"))}
+  if manifest.kind == JObject:
+    result = secretValues(root, project, manifest)
+
+proc copyScalar(source, target: JsonNode, name: string) =
+  if source != nil and source.kind == JObject and source.hasKey(name) and
+      source[name].kind in {JString, JInt, JFloat, JBool}:
+    target[name] = source[name]
+
+proc maskStrings(node: JsonNode, secrets: seq[string]): JsonNode =
+  case node.kind
+  of JString: result = %redact(node.getStr, secrets)
+  of JArray:
+    result = newJArray()
+    for item in node: result.add maskStrings(item, secrets)
+  of JObject:
+    result = newJObject()
+    for key, value in node: result[key] = maskStrings(value, secrets)
+  else: result = node
+
+proc reportMetadata(run: JsonNode): JsonNode =
+  ## An allowlist, not the persisted campaign with a few fields removed. Neither
+  ## publication bookkeeping nor updated_at changes the immutable published run.
+  result = %*{"schema_version": 1}
+  for field in ["id", "project", "source_sha", "status", "created_at", "omnitest_version",
+                "manifest_digest", "profile", "profile_version"]:
+    copyScalar(run, result, field)
+  let repository = common.getStr(run, "source_repository")
+  if repository.len > 0:
+    validateRepositoryUrl(repository)
+    result["source_repository"] = %repository
+  let host = nodeField(run, "host")
+  if host.kind == JObject:
+    result["host"] = newJObject()
+    for field in ["os", "architecture"]: copyScalar(host, result["host"], field)
+  let toolchains = nodeField(run, "toolchains")
+  if toolchains.kind == JObject:
+    result["toolchains"] = %*{"checks": []}
+    copyScalar(toolchains, result["toolchains"], "ok")
+    let checks = nodeField(toolchains, "checks")
+    if checks.kind == JArray:
+      for check in checks:
+        var entry = newJObject()
+        for field in ["tool", "name", "expected", "actual", "ok", "status"]:
+          copyScalar(check, entry, field)
+        result["toolchains"]["checks"].add entry
+  result["units"] = newJArray()
+  let units = nodeField(run, "units")
+  if units.kind == JArray:
+    for unit in units:
+      var item = newJObject()
+      for field in ["id", "kind", "status", "optional", "suite_id", "had_failure",
+                    "cache_hit", "cached_from_run", "cached_at"]:
+        copyScalar(unit, item, field)
+      item["attempts"] = newJArray()
+      let attempts = nodeField(unit, "attempts")
+      if attempts.kind == JArray:
+        for attempt in attempts:
+          var entry = newJObject()
+          for field in ["number", "index", "status", "exit_code", "code", "signal",
+                        "duration_ms", "started_at", "finished_at"]:
+            copyScalar(attempt, entry, field)
+          item["attempts"].add entry
+      result["units"].add item
+proc md(text: string): string =
+  text.replace("|", "\\|").replace("\r", " ").replace("\n", " ").replace("`", "'")
+
+proc xml(text: string): string =
+  result = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    .replace("\"", "&quot;").replace("'", "&apos;")
+  # XML 1.0 does not permit arbitrary control characters.
+  var clean = ""
+  for c in result:
+    if ord(c) >= 32 or c in {'\n', '\r', '\t'}: clean.add c
+  result = clean
+
+proc makeMarkdown(report: JsonNode): string =
+  result = "# Omnitest campaign " & md(common.getStr(report, "id")) & "\n\n" &
+    "- Project: **" & md(common.getStr(report, "project")) & "**\n" &
+    "- Tested source commit: `" & md(common.getStr(report, "source_sha")) & "`\n" &
+    "- Campaign status: **" & md(common.getStr(report, "status")) & "**\n" &
+    "- Created: " & md(common.getStr(report, "created_at")) & "\n"
+  for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:
+    if report.hasKey(field): result.add "- " & field & ": `" & md(common.getStr(report, field)) & "`\n"
+  let host = nodeField(report, "host")
+  if host.kind == JObject:
+    result.add "- Host: " & md(common.getStr(host, "os")) & " / " & md(common.getStr(host, "architecture")) & "\n"
+  result.add "\nThe source commit above identifies what was tested. Publication does not validate a newer revision.\n\n"
+  let toolchains = nodeField(report, "toolchains")
+  if toolchains.kind == JObject and toolchains["checks"].len > 0:
+    result.add "## Toolchain versions\n\n| Tool | Required | Observed | Status |\n|---|---|---|---|\n"
+    for check in toolchains["checks"]:
+      result.add "| " & md(common.getStr(check, "tool", common.getStr(check, "name"))) & " | " &
+        md(common.getStr(check, "expected")) & " | " & md(common.getStr(check, "actual")) & " | " &
+        md(common.getStr(check, "status")) & " |\n"
+    result.add "\n"
+  result.add "## Units\n\n| Unit | Kind | Status | Attempts | Preparation cache |\n|---|---|---|---:|---|\n"
+  for unit in report["units"]:
+    result.add "| " & md(common.getStr(unit, "id")) & " | " & md(common.getStr(unit, "kind")) &
+      " | " & md(common.getStr(unit, "status")) & " | " & $unit["attempts"].len & " | " &
+      (if getBool(unit, "cache_hit"): md(common.getStr(unit, "cached_from_run")) else: "—") & " |\n"
+  result.add "\nReports intentionally contain selected result metadata; credentials and raw process logs are not published.\n"
+
+proc makeJunit(report: JsonNode): string =
+  var cases = ""
+  var failures, errors, skipped, tests: int
+  for unit in report["units"]:
+    inc tests
+    cases.add "    <testcase name=\"" & xml(common.getStr(unit, "id")) & "\" classname=\"" &
+      xml(common.getStr(report, "project") & "." & common.getStr(unit, "kind")) & "\">\n"
+    let status = common.getStr(unit, "status")
+    case status
+    of "passed": discard
+    of "failed":
+      inc failures
+      cases.add "      <failure message=\"Unit failed\"/>\n"
+    of "skipped":
+      if getBool(unit, "optional"):
+        inc skipped
+        cases.add "      <skipped message=\"Optional unit skipped\"/>\n"
+      else:
+        inc errors
+        cases.add "      <error message=\"Required unit was skipped\"/>\n"
+    else:
+      inc errors
+      cases.add "      <error message=\"" & xml(status) & "\"/>\n"
+    cases.add "    </testcase>\n"
+  if common.getStr(report, "status") != "passed" and failures == 0 and errors == 0:
+    inc tests
+    inc errors
+    cases.add "    <testcase name=\"campaign-completion\"><error message=\"Campaign did not pass\"/></testcase>\n"
+  result = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n  <testsuite name=\"" &
+    xml(common.getStr(report, "project")) & "\" tests=\"" & $tests & "\" failures=\"" & $failures &
+    "\" errors=\"" & $errors & "\" skipped=\"" & $skipped & "\">\n" &
+    "    <properties><property name=\"source_sha\" value=\"" & xml(common.getStr(report, "source_sha")) &
+    "\"/><property name=\"run_id\" value=\"" & xml(common.getStr(report, "id")) & "\"/></properties>\n" &
+    cases & "  </testsuite>\n</testsuites>\n"
+
+proc writeReports*(root: string, run: JsonNode): string =
+  ensureState(root)
+  result = reportDirectory(root, run)
+  createDir(result)
+  let metadata = reportMetadata(run)
+  let inputFingerprint = digest($metadata)
+  let sealPath = result / "sealed.json"
+  if fileExists(sealPath):
+    let seal = readJson(sealPath)
+    if common.getStr(seal, "input_fingerprint") != inputFingerprint:
+      raise newException(OmniError, "Sealed campaign results changed; use a new campaign identifier")
+    for filename in ReportFiles:
+      if not fileExists(result / filename) or
+          common.getStr(seal["files"], filename) != digest(readFile(result / filename)):
+        raise newException(OmniError, "Sealed campaign report is missing or corrupted")
+    return
+  # Apply known-value masking even to narrow metadata. Persist the final report
+  # once so later credential rotation cannot change an immutable published run.
+  let report = maskStrings(metadata, reportSecrets(root, run))
+  writeJson(result / "report.json", report)
+  durableText(result / "report.md", makeMarkdown(report))
+  durableText(result / "junit.xml", makeJunit(report))
+  if getBool(run, "execution_complete"):
+    var seal = %*{"input_fingerprint": inputFingerprint, "files": {}}
+    for filename in ReportFiles:
+      seal["files"][filename] = %digest(readFile(result / filename))
+    writeJson(sealPath, seal)
+
+proc publication(status, reason: string, retryable = true): JsonNode =
+  %*{"status": status, "reason": reason, "retryable": retryable}
+
+proc git(args: seq[string], cwd: string, env: StringTableRef): tuple[output: string, code: int] =
+  runCmd(@["git", "-c", "core.hooksPath=/dev/null", "-c", "gc.auto=0",
+    "-c", "push.gpgSign=false"] & args, cwd, env, 180)
+
+proc gitMust(args: seq[string], cwd: string, env: StringTableRef): string =
+  let response = git(args, cwd, env)
+  if response.code != 0: raise newException(OmniError, "Publication Git operation failed")
+  response.output.strip
+
+proc branchValid(branch: string, cwd: string, env: StringTableRef): bool =
+  branch.len > 0 and git(@["check-ref-format", "refs/heads/" & branch], cwd, env).code == 0
+
+proc existingMatches(base, prefix, directory, cwd: string, env: StringTableRef): int =
+  ## 0 absent, 1 exact match, -1 existing but different/incomplete.
+  let exists = git(@["cat-file", "-e", base & ":" & prefix], cwd, env)
+  if exists.code != 0: return 0
+  for filename in ReportFiles:
+    let objectId = git(@["rev-parse", "--verify", base & ":" & prefix & "/" & filename], cwd, env)
+    let localId = git(@["hash-object", "--no-filters", directory / filename], cwd, env)
+    if objectId.code != 0 or localId.code != 0 or objectId.output.strip != localId.output.strip:
+      return -1
+  let entries = gitMust(@["ls-tree", "--name-only", base & ":" & prefix], cwd, env).splitLines
+  if entries.len != ReportFiles.len: return -1
+  1
+
+proc publishRun*(root: string, run: JsonNode): JsonNode =
+  ensureState(root)
+  let manifest = nodeField(run, "manifest")
+  if not getBool(nodeField(manifest, "publication"), "enabled", true):
+    return publication("disabled", "Publication is disabled for this project", false)
+  if not getBool(run, "execution_complete"):
+    return publication("pending", "Campaign execution is not sealed", true)
+  let status = common.getStr(run, "status")
+  if status notin ["passed", "failed", "blocked", "interrupted"]:
+    return publication("pending", "Campaign is not terminal", true)
+  let config = loadConfig(root)
+  let repository = common.getStr(config, "results_repository")
+  let branch = common.getStr(config, "results_branch", "results")
+  if repository.len == 0:
+    return publication("pending", "Results repository is not configured")
+  try:
+    validateRepositoryUrl(repository)
+  except OmniError:
+    return publication("blocked", "Invalid results repository", false)
+  let cwd = common.getStr(run, "path")
+  if not dirExists(cwd): return publication("pending", "Project checkout is unavailable")
+  let directory = writeReports(root, run)
+  let prefix = "runs/" & common.getStr(run, "id")
+  let lock = acquireLock(root / "locks" / "publish.lock")
+  defer: releaseLock(lock)
+  let index = root / "publish" / newId("index")
+  var env = gitEnvironment()
+  env["GIT_INDEX_FILE"] = index
+  env["GIT_AUTHOR_NAME"] = "Omnitest"
+  env["GIT_AUTHOR_EMAIL"] = "omnitest@localhost"
+  env["GIT_COMMITTER_NAME"] = "Omnitest"
+  env["GIT_COMMITTER_EMAIL"] = "omnitest@localhost"
+  defer:
+    if fileExists(index): removeFile(index)
+    if fileExists(index & ".lock"): removeFile(index & ".lock")
+  if not branchValid(branch, cwd, env): return publication("blocked", "Invalid results branch", false)
+  let remoteRef = "refs/heads/" & branch
+  let privateRef = "refs/omnitest/results"
+  try:
+    for attempt in 0 ..< 3:
+      # The '+' updates only our private technical ref. It is not a branch and
+      # never forces a remote update; the subsequent push is always ordinary.
+      let fetched = git(@["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", repository,
+        "+" & remoteRef & ":" & privateRef], cwd, env)
+      if fetched.code != 0:
+        return publication("pending", "Cannot fetch the existing results branch; check network, access and branch")
+      let base = gitMust(@["rev-parse", "--verify", privateRef & "^{commit}"], cwd, env)
+      case existingMatches(base, prefix, directory, cwd, env)
+      of 1:
+        result = publication("published", "Identical campaign results already exist", false)
+        result["commit"] = %base
+        result["branch"] = %branch
+        result["path"] = %prefix
+        return
+      of -1:
+        return publication("blocked", "Run identifier already exists with different results", false)
+      else: discard
+      discard gitMust(@["read-tree", base], cwd, env)
+      for filename in ReportFiles:
+        let blob = gitMust(@["hash-object", "-w", "--no-filters", directory / filename], cwd, env)
+        discard gitMust(@["update-index", "--add", "--cacheinfo",
+          "100644," & blob & "," & prefix & "/" & filename], cwd, env)
+      let tree = gitMust(@["write-tree"], cwd, env)
+      let commit = gitMust(@["-c", "commit.gpgsign=false", "commit-tree", tree, "-p", base,
+        "-m", "Omnitest results " & common.getStr(run, "id")], cwd, env)
+      let pushed = git(@["push", "--porcelain", repository, commit & ":" & remoteRef], cwd, env)
+      if pushed.code == 0:
+        result = publication("published", "Results published", false)
+        result["commit"] = %commit
+        result["branch"] = %branch
+        result["path"] = %prefix
+        return
+      # A competing writer, a lost success response, and an unavailable network
+      # are all reconciled by refetching and checking the immutable run path.
+    publication("pending", "Push did not complete after bounded retries; results remain local")
+  except CatchableError:
+    publication("pending", "Publication could not complete; results remain local")

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "name": "python-example",
+  "description": "Project with pyproject.toml, uv.lock and pytest in its development dependencies.",
+  "environment": {
+    "required": [],
+    "inherit": [],
+    "values": {},
+    "map": {}
+  },
+  "prepare": [
+    {
+      "id": "dependencies",
+      "argv": ["uv", "sync", "--locked"],
+      "cache_inputs": ["pyproject.toml", "uv.lock"],
+      "cache_outputs": [".venv/pyvenv.cfg"],
+      "timeout_seconds": 900
+    }
+  ],
+  "suites": [
+    {
+      "id": "python",
+      "adapter": "pytest",
+      "argv": ["uv", "run", "--locked", "pytest"],
+      "paths": ["tests"],
+      "granularity": "case",
+      "depends_on": ["dependencies"],
+      "timeout_seconds": 120,
+      "max_attempts": 2,
+      "replayable": true
+    }
+  ],
+  "workspace": {"ignore_paths": [".venv"]},
+  "cleanup": {"paths": []},
+  "publication": {"enabled": true}
+}

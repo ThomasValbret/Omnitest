@@ -1,1 +1,281 @@
 # Omnitest
+
+**Des campagnes de tests Nim et Python, lancées en une commande et reprises après interruption.**
+
+Omnitest est un programme Nim pour Linux. Il découvre les projets, actualise leur checkout Git,
+prépare leurs dépendances, lance les tests, conserve les résultats et les publie dans un dépôt
+central. Aucun modèle de langage n'est nécessaire pour son fonctionnement.
+
+Chaque projet conserve son checkout et sa branche habituelle. Les rapports de cette installation
+vont dans [ThomasValbret/Omnitest, branche results](https://github.com/ThomasValbret/Omnitest/tree/results).
+Le logiciel ne crée aucune branche de travail ni aucun worktree dans les projets testés.
+
+## Installation
+
+Prérequis : Linux avec `/proc`, Git, un compilateur C, Nim 2.x, `libsqlite3` et les bibliothèques
+OpenSSL. Le développement est vérifié avec Nim 2.4.2. Python et pytest sont nécessaires seulement
+aux projets et aux tests qui les utilisent. La CI est configurée pour construire et vérifier
+séparément les binaires Linux x86_64 et ARM64.
+
+```bash
+git clone https://github.com/ThomasValbret/Omnitest.git
+cd Omnitest
+nim c -d:release --path:src -o:bin/omnitest src/omnitest.nim
+mkdir -p "$HOME/.local/bin"
+install -m 755 bin/omnitest "$HOME/.local/bin/omnitest"
+```
+
+Ajouter `~/.local/bin` au `PATH` si nécessaire. `config.nims` active HTTPS à la compilation.
+Le programme n'a aucune dépendance Nimble à télécharger. SQLite et OpenSSL restent des
+bibliothèques système ; le binaire n'est pas entièrement statique.
+
+## Configuration initiale
+
+```bash
+omnitest setup --root ~/work \
+  --results-repo https://github.com/ThomasValbret/Omnitest.git \
+  --results-branch results
+omnitest discover
+omnitest projects
+```
+
+Les dossiers reconnus sont `work/<nom>work/<depot>/`. Un dépôt directement à la racine d'un
+dossier `<nom>work` est également reconnu. La découverte s'effectue à la demande et dans le
+service. Elle enregistre les dépôts ; elle ne lance pas spontanément des campagnes payantes.
+
+Pour un projet nouveau ou déjà situé ailleurs :
+
+```bash
+omnitest add https://github.com/proprietaire/projet.git --name projet
+omnitest register /chemin/vers/depot --name projet
+omnitest init projet
+```
+
+`add` clone une seule fois dans la racine configurée. `register` utilise le checkout existant.
+`init` produit une fiche de départ en reconnaissant Nimble, pytest et les projets uv. Relire et
+committer cette fiche avant une campagne synchronisée avec GitHub. Les conventions détectées
+ne remplacent pas la connaissance des commandes et prérequis propres au projet.
+
+L'alias est le nom de la fiche lorsqu'elle existe, sinon le nom du dossier de travail sans
+le suffixe `work`. Un nom explicite fourni à `register` ou `add` est conservé.
+
+## Utilisation quotidienne
+
+```bash
+omnitest nimagent
+omnitest status nimagent
+omnitest logs nimagent --follow
+omnitest resume nimagent --wait
+```
+
+La commande courte lance une nouvelle campagne, ou retrouve la dernière campagne inachevée.
+L'exécution est détachée du terminal. `--wait` attend le résultat sans rendre le test dépendant
+de la connexion SSH. Une nouvelle campagne est explicitement demandée avec `--new`.
+
+| Commande | Fonction |
+|---|---|
+| `omnitest projet --wait` | Attendre la fin et retourner le statut des tests |
+| `omnitest projet --new` | Créer une nouvelle campagne |
+| `omnitest projet --offline` | Tester explicitement le checkout local sans synchronisation distante |
+| `omnitest projet --suite identifiant` | Sélectionner une suite ou une unité avec ses prérequis transitifs |
+| `omnitest projet --no-publish` | Exécuter sans publication pour cette campagne |
+| `omnitest plan projet` | Examiner le plan local sans exécuter les tests |
+| `omnitest doctor projet` | Vérifier les variables et versions déclarées |
+| `omnitest stop projet` | Arrêter l'exécution active et conserver l'état |
+| `omnitest resume identifiant-campagne` | Reprendre une campagne précise |
+| `omnitest report projet` | Produire ou retrouver les rapports locaux |
+| `omnitest publish --pending` | Réessayer les publications en attente |
+| `omnitest clean projet` | Nettoyer uniquement les sorties déclarées, lorsque le projet est libre |
+
+Les codes de sortie sont 0 pour une campagne réussie, 1 pour un échec des tests, 2 pour un
+blocage ou une erreur d'utilisation. Sans `--wait`, 0 confirme la soumission, pas la réussite
+des tests. `--state /chemin` ou `OMNITEST_HOME` choisit un état distinct.
+
+## Fiche `.omnitest.json`
+
+Le format est strict et versionné : une faute de nom de champ, un cycle, une dépendance inconnue
+ou un chemin de nettoyage dangereux sont refusés. `omnitest.json` est accepté comme nom alternatif.
+
+Exemple minimal :
+
+```json
+{
+  "schema_version": 1,
+  "name": "monprojet",
+  "environment": {
+    "required": ["API_TOKEN"],
+    "map": {"API_TOKEN": "MONPROJET_API_TOKEN"}
+  },
+  "tests": [
+    {
+      "id": "unitaires",
+      "argv": ["python3", "-m", "pytest", "tests"],
+      "timeout_seconds": 300
+    }
+  ],
+  "cleanup": {"paths": [".omnitest-tmp"]}
+}
+```
+
+Cette commande pytest constitue une seule unité de reprise. Pour une reprise par cas, employer
+l'adaptateur décrit ci-dessous. Des exemples complets sont fournis dans
+[`examples/python.omnitest.json`](examples/python.omnitest.json),
+[`examples/nim.omnitest.json`](examples/nim.omnitest.json) et
+[`examples/mixed.omnitest.json`](examples/mixed.omnitest.json).
+
+### Préparations et tests
+
+`prepare` et `tests` contiennent des unités avec `id`, `argv`, `cwd`, `depends_on`,
+`timeout_seconds`, `max_attempts`, `replayable`, `optional` et `description`.
+Les commandes utilisent un tableau d'arguments ; elles ne sont pas interprétées par un shell.
+Un shell reste possible lorsqu'il est explicitement le programme déclaré dans `argv`.
+
+Les préparations s'exécutent d'abord. Par défaut, les tests et suites dépendent de toutes les
+préparations ; `depends_on: []` déclare leur indépendance. Les identifiants de suites peuvent
+être utilisés comme dépendances. Les suites sont découvertes après les préparations, avant
+l'exécution des tests : une collecte qui a besoin de fichiers générés doit dépendre d'une préparation.
+
+Le cache des préparations est **opt-in** : `cache_inputs` nomme des fichiers d'entrée exacts,
+et `cache_outputs` les sorties qui doivent encore exister. Une entrée, la commande, le profil,
+les versions déclarées ou l'exécutable modifiés invalident le cache. Une sortie absente déclenche
+une nouvelle préparation. La réutilisation est visible dans les résultats. Les résultats des
+tests eux-mêmes ne sont jamais réutilisés entre deux campagnes.
+
+Les chemins d'entrée et de sortie du cache sont relatifs à la racine du dépôt, même lorsque
+`cwd` désigne un sous-répertoire. Les fichiers de verrouillage doivent être versionnés ; les
+préparations ne doivent pas réécrire les sources pendant la campagne.
+
+### Suites Nim et pytest
+
+Une suite `adapter: "nim"` accepte `paths`, `compiler`, `flags`, `cwd` et les mêmes règles de
+dépendances et de reprise. Chaque fichier devient une unité compilation/exécution. Les binaires
+et le cache de compilation de l'adaptateur restent dans l'état de la campagne, hors du checkout.
+
+Une suite `adapter: "pytest"` accepte `argv` (par défaut `python3 -m pytest`), `paths`,
+`granularity: "case"` ou `"file"`, et `collection_timeout_seconds`. Un petit plugin Python
+embarqué collecte des identifiants structurés, y compris les paramètres. Chaque unité est
+exécutée séparément. Choisir `file` lorsqu'il faut conserver les fixtures à cette granularité.
+Une collecte vide ou invalide est un blocage, pas une campagne verte.
+
+Une commande générique comme `nimble test` ou `pytest` demeure une unité opaque. Omnitest ne
+prétend pas reprendre à l'intérieur d'une commande qui ne fournit pas cette granularité.
+
+`toolchains` peut fixer une version, par exemple `{"nim":"2.4","python":"3.12"}`, ou une
+commande de vérification spécifique : `{"python":{"argv":[".venv/bin/python","--version"],
+"version":"3.12"}}`. Les versions sont vérifiées après préparation. `3.12` accepte les
+versions `3.12.x` ; ce champ n'est pas une expression de contraintes semver arbitraire.
+
+## Profils d'environnement
+
+```bash
+omnitest env import monprojet --declared
+omnitest env check monprojet
+```
+
+L'import lit les variables requises, les correspondances `map` et les variables `inherit`
+explicitement déclarées. Il conserve aussi la base d'exécution connue, notamment `PATH`,
+`HOME`, la langue et le répertoire temporaire, pour pouvoir reprendre depuis un service.
+Il ne copie pas l'ensemble des variables du terminal.
+
+Les valeurs sont conservées dans `profiles/<projet>.json`, avec des permissions privées.
+Chaque projet a son propre profil. Une fiche distante ne peut pas sélectionner le profil d'un
+autre projet. Les valeurs sont transmises uniquement aux processus concernés ; les identifiants
+de publication Git ne sont pas hérités par défaut. `environment.values` est destiné aux
+paramètres non secrets versionnés, et `environment.inherit` à une liste explicite de noms.
+
+Un service déjà lancé ne récupère pas les nouveaux exports d'un terminal. Réimporter le profil
+lorsque ses valeurs changent. Une campagne interrompue garde son profil et ses conditions ;
+une modification nécessite une nouvelle campagne.
+
+Les rapports publiés excluent les commandes, les variables et les journaux bruts. Les valeurs
+secrètes connues sont masquées dans les textes sélectionnés. Les fichiers de journaux locaux
+sont privés mais peuvent contenir ce que le programme testé a écrit, y compris des secrets :
+le masquage de `omnitest logs` ne transforme pas ces fichiers en journaux expurgés.
+
+## Git, nettoyage et résultats
+
+Avant une nouvelle campagne en ligne, Omnitest résout la branche distante en un SHA, tente de
+lire uniquement sa fiche sur GitHub, puis actualise le même checkout par avance rapide.
+La fiche est vérifiée contre le commit. Les modifications suivies ou indexées et les collisions
+avec des fichiers locaux empêchent cette mise à jour. Aucun reset destructif ou stash implicite
+n'est utilisé. `source.branch`, s'il est renseigné, doit correspondre à la branche enregistrée.
+
+Pendant les tests, réserver le checkout à la campagne. Les verrous coordonnent les instances
+d'Omnitest ; ils ne verrouillent pas un éditeur ou une commande Git extérieure. Une dérive
+détectée des sources interrompt la campagne. Une empreinte ne prouve pas l'absence de toute
+modification transitoire entre deux contrôles.
+
+`cleanup.paths` nomme des sorties **non suivies**, par chemins exacts. La liste est validée avant
+toute suppression. Les fichiers suivis, les sous-modules, les fiches et les chemins avec
+traversées ou liens symboliques sont protégés. `workspace.ignore_paths` peut désigner des
+sorties conservées, par exemple `.venv`, exclues de l'empreinte lorsqu'elles ne sont pas suivies.
+Les fichiers suivis restent toujours contrôlés. Les autres fichiers ignorés par Git ne sont
+pas inclus dans l'empreinte des fichiers non suivis.
+
+Chaque campagne publie `report.json`, `report.md` et `junit.xml` sous `runs/<identifiant>/`
+sur la branche centrale `results`. Les rapports identifient le dépôt source, son commit,
+l'hôte, le profil sans ses valeurs, les versions déclarées et les résultats des unités.
+Un rapport sur un ancien commit ne valide pas la nouvelle tête du dépôt.
+
+La publication emploie un index Git temporaire et une référence technique hors de `refs/heads`.
+Elle ne change ni la branche, ni les fichiers, ni l'index du checkout source. La branche de
+résultats doit déjà exister. Les droits Git habituels (SSH ou gestionnaire d'identifiants)
+sont nécessaires ; Omnitest ne contourne pas les protections du dépôt.
+
+Les résultats résolus sont scellés localement. Un push échoué reste en attente et ne relance
+aucun test. Une réponse de push perdue est réconciliée par l'identifiant et le contenu du
+rapport. Un contenu différent sous le même identifiant est refusé.
+
+## Reprise et supervision
+
+L'état par défaut est `~/.local/state/omnitest/` : SQLite, profils, campagnes, journaux et file
+de publication. Il survit au nettoyage des sorties du projet. Les transitions SQLite utilisent
+WAL et `synchronous=FULL` ; les résultats des workers sont écrits et synchronisés atomiquement.
+
+Un crash de test conserve un statut d'échec et permet aux unités indépendantes de continuer.
+Une dépendance en échec bloque ses descendants. La reprise reconnaît un worker vivant ou son
+résultat déjà enregistré avant d'envisager une nouvelle tentative. Un échec suivi d'une réussite
+reste visible ; il ne rend pas silencieusement la campagne verte.
+
+`max_attempts` vaut 1 par défaut. Une tentative inconnue après interruption n'est rejouée que si
+`replayable` et le budget le permettent. Les tests ayant des effets externes doivent être
+configurés en conséquence : aucune base locale ne garantit exactement un appel distant après
+une interruption au mauvais moment.
+
+Pour la reprise automatique des campagnes soumises et la découverte continue, sur une machine
+disposant de systemd utilisateur :
+
+```bash
+omnitest service install --enable --linger
+omnitest service status
+```
+
+`--linger` demande le maintien du service utilisateur après déconnexion ; cela dépend des
+permissions et de la configuration de la machine. Le service peut également être lancé par
+un autre superviseur avec `omnitest serve`. Il reprend les campagnes déjà soumises et les
+publications en attente ; il ne programme pas automatiquement de nouvelles campagnes.
+
+Le backend actuel utilise les groupes de processus Linux et `/proc`. Il convient aux tests
+des projets autorisés ; il n'est pas un sandbox contre un programme hostile qui se détache
+volontairement de sa session. La reprise se fait par unité, pas au milieu des instructions.
+
+## Vérification du logiciel
+
+Les tests d'Omnitest demandent Python 3.10 ou plus avec le module `venv`, conformément à
+la version de [pytest fixée dans les dépendances de test](https://pypi.org/project/pytest/9.2.0/).
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
+nim c -d:release --path:src -o:bin/omnitest src/omnitest.nim
+.venv/bin/python tests/run_all.py bin/omnitest
+```
+
+La suite utilise de vrais processus, compilations Nim, cas pytest et dépôts Git temporaires.
+Elle couvre les profils, les projets mixtes, le cache, les dépendances, les timeouts, la mort
+du contrôleur ou du worker, les descendants, la dérive du code, les pushes répétés et hors
+ligne, ainsi que la conservation des fichiers locaux et de l'index Git.
+
+Les tests de panne de processus ne constituent pas une expérimentation de coupure électrique
+ou de redémarrage matériel. Les essais Git locaux sont complétés par la CI ; les identifiants
+et politiques d'une installation personnelle doivent être vérifiés sur cette installation.

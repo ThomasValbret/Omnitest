@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "nim-example",
+  "description": "Independent Nim test files. Add dependency preparation when required by the project.",
+  "environment": {"required": []},
+  "suites": [
+    {
+      "id": "nim",
+      "adapter": "nim",
+      "compiler": "nim",
+      "paths": ["tests/test_*.nim"],
+      "flags": ["--path:src"],
+      "timeout_seconds": 300,
+      "max_attempts": 2,
+      "replayable": true
+    }
+  ],
+  "cleanup": {"paths": []},
+  "publication": {"enabled": true}
+}
