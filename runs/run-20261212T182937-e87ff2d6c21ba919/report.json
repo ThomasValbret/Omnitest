@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "id": "run-20261212T182937-e87ff2d6c21ba919",
+  "project": "omnitest",
+  "source_sha": "1c43a647e74abab0d30f4cccef4883bfc7b53d70",
+  "status": "passed",
+  "created_at": "2026-12-12T18:29:37.890Z",
+  "omnitest_version": "0.1.0",
+  "manifest_digest": "72a530811a24052e2506837a4ab709855a955c07",
+  "profile": "omnitest",
+  "profile_version": "363beae8aecb0d54663ed9492024cc50a88f146b",
+  "source_repository": "https://github.com/ThomasValbret/Omnitest",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [
+      {
+        "tool": "nim",
+        "expected": "2.4",
+        "actual": "2.4.2",
+        "ok": true,
+        "status": "ready"
+      }
+    ],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-environment",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 2658,
+          "started_at": "2026-12-12T18:29:38.003Z",
+          "finished_at": "2026-12-12T18:29:40.662Z"
+        }
+      ]
+    },
+    {
+      "id": "test-dependencies",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 1756,
+          "started_at": "2026-12-12T18:29:40.842Z",
+          "finished_at": "2026-12-12T18:29:42.598Z"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 1556,
+          "started_at": "2026-12-12T18:29:42.765Z",
+          "finished_at": "2026-12-12T18:29:44.321Z"
+        }
+      ]
+    },
+    {
+      "id": "validation",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 32923,
+          "started_at": "2026-12-12T18:29:44.488Z",
+          "finished_at": "2026-12-12T18:30:17.411Z"
+        }
+      ]
+    }
+  ]
+}
