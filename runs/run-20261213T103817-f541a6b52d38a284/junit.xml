@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="omnitest" tests="4" failures="0" errors="0" skipped="0">
+    <properties><property name="source_sha" value="41eded285d40cdc5496f07964fb825418d14b692"/><property name="run_id" value="run-20261213T103817-f541a6b52d38a284"/></properties>
+    <testcase name="test-environment" classname="omnitest.prepare">
+    </testcase>
+    <testcase name="test-dependencies" classname="omnitest.prepare">
+    </testcase>
+    <testcase name="build" classname="omnitest.prepare">
+    </testcase>
+    <testcase name="validation" classname="omnitest.test">
+    </testcase>
+  </testsuite>
+</testsuites>
