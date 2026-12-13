@@ -365,6 +365,10 @@ proc grantPaidPermit(root: string, store: Store, run: JsonNode, operation: strin
   native["start_intent"] = %true
   native["operation_intent"] = %*{"operation": operation,
     "generation": getInt(native, "generation"), "created_at": nowIso()}
+  # The controller is executing an admitted operation. Keep the last native
+  # receipt separately; an old paused/prepared receipt cannot hide a crash of
+  # this running controller from recovery while the bridge call is blocking.
+  run["status"] = %"running"
   save(store, run, "native_" & operation & "_intent")
   writeJson(field(ownership, "permit_path"), %*{"allowed": true, "run_id": field(run, "id"),
     "generation": getInt(native, "generation"), "native_campaign_id": field(native, "native_campaign_id"),

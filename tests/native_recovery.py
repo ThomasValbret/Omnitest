@@ -349,6 +349,7 @@ class NativeRecovery(NativeFixture):
                            self.ledger()["phase"]=="running" and self.ledger()["resume"]==1 else None)
         run=self.latest()
         self.assertFalse(run["native"]["user_paused"])
+        self.assertEqual(run["status"],"running")
         os.kill(run["controller_pid"],signal.SIGKILL)
         self.until(lambda:not alive(run["controller_pid"]))
         self.cli("nativefixture","--offline")
