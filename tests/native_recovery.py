@@ -33,7 +33,7 @@ def require_real_tmux():
         ) from error
 
 ADAPTER = r'''
-import argparse, fcntl, hashlib, json, os, sys, time
+import argparse, fcntl, hashlib, json, os, signal, sys, time
 from pathlib import Path
 
 def atomic(path, value):
@@ -99,10 +99,24 @@ try:
         data['execution']={'repository':request['execution']['repository'],'python':sys.executable,
                            'argv':[sys.executable,str(Path(__file__).resolve())],'output':str(output)}
     elif op=='prepare':
-        if state['phase']=='planned': state['phase']='prepared'; atomic(state_path,state)
+        state['prepare']=state.get('prepare',0)+1
+        if state['phase']=='planned': state['phase']='prepared'
+        atomic(state_path,state)
     elif op=='status':
         pass  # The shared snapshot below is a read-only observation.
     elif op=='reconcile':
+        marker=control/'crashed-after-prepare.json'
+        if mode=='crash_after_prepare' and state['phase']=='prepared' and request['generation']>0 and not marker.exists():
+            parent=os.getppid()
+            ready_path=Path(request['ownership']['permit_path']).parent/('tmux-ready-'+str(request['generation'])+'.json')
+            ready=json.loads(ready_path.read_text())
+            command=Path('/proc/'+str(parent)+'/cmdline').read_bytes().split(b'\0')
+            if command[-1:]==[b'']: command.pop()
+            expected=[b'__native-run',request['run_id'].encode(),str(request['generation']).encode()]
+            if parent<=1 or parent!=ready['pid'] or identity(parent)!=ready['identity'] or command[-3:]!=expected:
+                raise RuntimeError('unproven_fixture_controller')
+            atomic(marker,{'pid':parent,'identity':ready['identity'],'generation':request['generation']})
+            os.kill(parent,signal.SIGKILL)
         if state['phase']=='running' and not identity(state.get('pid',0)):
             state['phase']='blocked' if state['holds'] else 'interrupted'; state['pid']=0; atomic(state_path,state)
         data['recovery']=recovery()
@@ -360,6 +374,35 @@ class NativeRecovery(NativeFixture):
         self.assertEqual(final["status"],"passed")
         self.assertEqual(self.ledger()["calls"],1)
         self.assertEqual(self.ledger()["resume"],1)
+
+    def test_service_recovers_a_submitted_prepared_campaign_without_duplicate_preparation(self):
+        self.configure("crash_after_prepare")
+        self.cli("nativefixture","--offline")
+        marker=self.control/"crashed-after-prepare.json"
+        self.until(marker.exists)
+        receipt=json.loads(marker.read_text())
+        self.until(lambda:not alive(receipt["pid"]))
+        prepared=self.latest()
+        self.assertEqual(prepared["controller_pid"],receipt["pid"])
+        self.assertEqual(prepared["status"],"prepared")
+        self.assertTrue(prepared["native"]["submitted"])
+        self.assertFalse(prepared["native"]["start_intent"])
+        self.assertFalse(prepared["complete"])
+        self.assertEqual(self.ledger()["prepare"],1)
+        self.assertEqual(self.ledger()["calls"],0)
+        self.cli("serve","--once")
+        self.running()
+        resumed=self.latest()
+        self.assertGreater(resumed["native"]["generation"],receipt["generation"])
+        final=self.finish()
+        self.assertEqual(final["id"],prepared["id"])
+        self.assertEqual(final["native"]["native_campaign_id"],prepared["native"]["native_campaign_id"])
+        self.assertEqual(final["native"]["plan_sha256"],prepared["native"]["plan_sha256"])
+        self.assertEqual(final["status"],"passed")
+        self.assertEqual(self.ledger()["prepare"],1)
+        self.assertEqual(self.ledger()["calls"],1)
+        self.assertEqual(self.ledger()["start"],1)
+        self.assertEqual(self.ledger()["resume"],0)
 
     def test_qualified_execution_preserves_business_failures(self):
         self.configure("business_failed")

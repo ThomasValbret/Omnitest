@@ -204,12 +204,18 @@ proc campaignExit(run: JsonNode): int =
 
 proc dispatchRun(root: string, store: Store, initial: JsonNode)
 
+proc deliberateNativePause(run: JsonNode): bool =
+  if not run.hasKey("native") or getBool(run, "execution_complete"): return false
+  getBool(run["native"], "user_paused") or
+    (common.getStr(run, "status") == "paused" and
+     not getBool(run["native"], "resume_requested"))
+
 proc needsRecovery(run: JsonNode): bool =
   if run.hasKey("native"):
-    if common.getStr(run, "status") == "paused": return false
     if getBool(run, "execution_complete"): return nativePublicationPending(run)
+    if deliberateNativePause(run): return false
     if not getBool(run["native"], "submitted"): return false
-    return common.getStr(run, "status") in ["queued", "running", "interrupted", "planned"]
+    return common.getStr(run, "status") in ["queued", "running", "interrupted", "planned", "prepared", "paused"]
   (getBool(run, "execution_complete") and not getBool(run, "complete")) or
     (not getBool(run, "execution_complete") and
      common.getStr(run, "status") in ["queued", "running", "interrupted", "blocked"])
@@ -231,7 +237,7 @@ proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
       if asJson: showRun(run, true)
       return campaignExit(run)
     if run.hasKey("native") and common.getStr(run, "status") in ["paused", "blocked", "interrupted"] and
-        not identityAlive(common.getStr(run, "controller_identity")):
+        not identityAlive(common.getStr(run, "controller_identity")) and not needsRecovery(run):
       if asJson: showRun(run, true)
       return campaignExit(run)
     let identity = common.getStr(run, "controller_identity")
@@ -407,7 +413,7 @@ proc applyNativeOptions(root: string, store: Store, selected: JsonNode,
 proc startSelectedNative(root: string, store: Store, selected: JsonNode, args: Arguments): int =
   let native = applyNativeOptions(root, store, selected, args)
   let id = common.getStr(native, "id")
-  if common.getStr(native, "status") == "paused":
+  if deliberateNativePause(native):
     showRun(observeNative(root, native), flag(args, "json"))
     if not flag(args, "json"): echo "Paused deliberately; use omnitest resume " & id
     return 2
