@@ -143,14 +143,20 @@ proc runSummary(run: JsonNode): JsonNode =
   if run.hasKey("publication"): result["publication"] = run["publication"]
   if run.hasKey("cleanup_status"): result["cleanup_status"] = run["cleanup_status"]
   if reasons.len > 0: result["diagnostics"] = reasons
+  if run.hasKey("manifest"):
+    let project = if run.hasKey("project_record"): run["project_record"]
+      else: %*{"name": common.getStr(run, "project"),
+        "profile": common.getStr(run, "profile", common.getStr(run, "project")),
+        "path": common.getStr(run, "path")}
+    result = redactDiagnostic(result, diagnosticSecrets(stateRoot(), project, run["manifest"]))
 
 proc showRun(run: JsonNode, asJson = false) =
   let summary = runSummary(run)
   if asJson:
     echo pretty(summary)
   else:
-    var line = common.getStr(run, "id") & "  " & common.getStr(run, "project") & "  " & common.getStr(run, "status")
-    if run.hasKey("publication"): line.add "  publication=" & common.getStr(run["publication"], "status", "pending")
+    var line = common.getStr(summary, "id") & "  " & common.getStr(summary, "project") & "  " & common.getStr(summary, "status")
+    if summary.hasKey("publication"): line.add "  publication=" & common.getStr(summary["publication"], "status", "pending")
     echo line
     if summary.hasKey("diagnostics"):
       for entry in summary["diagnostics"]:

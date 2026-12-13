@@ -142,7 +142,9 @@ class CLIResilience(unittest.TestCase):
 
     def test_missing_executable_is_diagnosed_and_failed_attempt_reason_is_visible(self):
         path = self.repository()
-        self.manifest(path, executable="omnitest-fixture-missing-binary")
+        document = self.manifest(path, executable="omnitest-fixture-missing-binary")
+        document["tests"][0]["id"] = "unit-" + self.token
+        (path / ".omnitest.json").write_text(json.dumps(document))
         self.git(path, "add", ".omnitest.json")
         self.git(path, "commit", "-m", "Missing executable fixture")
         diagnosis = json.loads(self.cli("doctor", "nimagent", code=2).stdout)
@@ -151,6 +153,7 @@ class CLIResilience(unittest.TestCase):
         self.cli("nimagent", "--offline", "--wait", code=2)
         status = json.loads(self.cli("status", "nimagent", "--json").stdout)
         self.assertIn("Test executable is unavailable", json.dumps(status["diagnostics"]))
+        self.assertIn("[REDACTED]", json.dumps(status["diagnostics"]))
 
     def test_init_is_idempotent_and_invalid_options_never_mutate_configuration(self):
         path = self.repository()
