@@ -1,12 +1,12 @@
 import std/[os, strutils, json, tables, sets, monotimes, times]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime]
 
-const Version = "0.1.0"
+const Version = OmnitestVersion
 const Help = """
 Omnitest — durable test campaigns for Nim and Python
 
-  omnitest setup --root ~/work --results-repo <git-url> [--results-branch results]
-  omnitest discover | projects
+  omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
+  omnitest discover | projects [--root <directory>]
   omnitest add <git-url> [--name alias]
   omnitest register <path> [--name alias]
   omnitest init <project-or-path>
@@ -29,6 +29,7 @@ Omnitest — durable test campaigns for Nim and Python
 Global: --state <directory> (or OMNITEST_HOME), --json, --help, --version.
 The default command detaches execution from the terminal. --wait returns the test result.
 Commands never create a project branch or worktree. Secrets stay in local profiles.
+Both discover and projects rescan existing repositories. --root saves the workspace root.
 """
 
 type Arguments = object
@@ -335,7 +336,7 @@ proc serve(root: string, store: Store, once: bool) =
   defer: releaseLock(lock)
   while true:
     reapChildren()
-    try: discard discoverProjects(root, store)
+    try: discard discoverProjects(root, store, quiet = true)
     except CatchableError as error: stderr.writeLine "Discovery: " & error.msg
     for run in listRuns(store):
       if (common.getStr(run, "status") in ["queued", "running"] or
@@ -384,7 +385,11 @@ proc main(): int =
     saveConfig(root, config)
     echo pretty(config)
   of "discover", "projects":
-    if command == "discover": discard discoverProjects(root, store)
+    if flag(args, "root"):
+      let config = loadConfig(root)
+      config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
+      saveConfig(root, config)
+    discard discoverProjects(root, store)
     if flag(args, "json"): echo pretty(%listProjects(store))
     else:
       for project in listProjects(store):

@@ -79,7 +79,12 @@ collection adapter; preserve nodeids and group by file when requested.
 
 ## Project/Git API
 
-`discoverProjects(root: string, store: Store): seq[JsonNode]` register configured roots/*work/<repo>.
+`discoverProjects(root: string, store: Store, quiet = false): seq[JsonNode]` registers Git checkouts
+under configured roots, directly or below arbitrary intermediate directories. Stop descending at
+a checkout and exclude technical environment/cache directories. Preserve existing aliases/profiles;
+optional valid manifest names take priority for new records, and name collisions get stable suffixes.
+Both `discover` and `projects` rescan. Their `--root` option persists the selected workspace root.
+The fresh default root prefers `/home/work` when present; `install.sh` configures it explicitly.
 `addProject(root: string, store: Store, url, name: string): JsonNode` single clone if needed.
 `registerPath(root: string, store: Store, path, name: string): JsonNode` existing Git checkout.
 `syncProject(root: string, project: JsonNode): tuple[sha: string, manifest: JsonNode]`:

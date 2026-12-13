@@ -4,6 +4,8 @@ import posix
 
 type OmniError* = object of CatchableError
 
+const OmnitestVersion* = "0.1.1"
+
 proc cFlock(fd, operation: cint): cint {.importc: "flock", header: "<sys/file.h>".}
 const LockExclusive = 2.cint
 const LockNonblock = 4.cint
@@ -88,13 +90,19 @@ proc readJson*(path: string): JsonNode =
   except CatchableError:
     raise newException(OmniError, "Cannot read JSON file: " & path)
 
+proc defaultWorkRoot*(): string =
+  ## Prefer the shared workspace layout when it is present. An explicit setup
+  ## or discovery --root always wins and is saved in the user's configuration.
+  if dirExists("/home/work"): "/home/work"
+  else: getHomeDir() / "work"
+
 proc loadConfig*(root: string): JsonNode =
   ensureState(root)
   if fileExists(root / "config.json"):
     result = readJson(root / "config.json")
     if result.kind != JObject: raise newException(OmniError, "Configuration must be a JSON object")
   else:
-    result = %*{"roots": [getHomeDir() / "work"], "results_repository": "",
+    result = %*{"roots": [defaultWorkRoot()], "results_repository": "",
       "results_branch": "results", "scan_seconds": 15, "auto_publish": true}
 
 proc saveConfig*(root: string, config: JsonNode) =

@@ -1,6 +1,6 @@
 ## Project discovery and Git operations on the user's one existing checkout.
 ## The only deletion performed here is of explicitly declared, untracked outputs.
-import std/[os, json, strutils, strtabs, algorithm, sets, httpclient, uri, sha1]
+import std/[os, json, strutils, strtabs, algorithm, sets, tables, httpclient, uri, sha1]
 import ./common, ./storage, ./manifest
 
 proc gitEnvironment*(): StringTableRef =
@@ -83,7 +83,8 @@ proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
     for known in listProjects(store):
       if common.getStr(known, "path") == checkout: return known
     let parentName = parentDir(checkout).lastPathPart
-    let folderName = (if parentName.endsWith("work"): parentName else: checkout.lastPathPart)
+    let folderName = (if parentName.len > 4 and parentName.endsWith("work"):
+      parentName else: checkout.lastPathPart)
     alias = (if folderName.endsWith("work") and folderName.len > 4:
       folderName[0 ..< folderName.len - 4] else: folderName).toLowerAscii
     for candidate in [".omnitest.json", "omnitest.json"]:
@@ -114,34 +115,157 @@ proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
   result["manifest"] = %chooseManifest(result)
   putProject(store, result)
 
-proc discoverProjects*(root: string, store: Store): seq[JsonNode] =
+proc discoveryNote(path, message: string, quiet: bool) =
+  if not quiet:
+    # Keep stdout valid for `discover --json`, including for unusual filenames.
+    stderr.writeLine("omnitest discover: " & $(%path) & ": " &
+      message.replace('\n', ' ').replace('\r', ' '))
+
+proc skipDiscoveryDirectory(path: string): bool =
+  path.lastPathPart.toLowerAscii in [".git", ".hg", ".svn", ".venv", "venv",
+    "node_modules", "site-packages", "__pycache__", ".cache", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".tox", ".nox", "nimcache", ".nimcache",
+    "nimbledeps", ".nimble"] or fileExists(path / "pyvenv.cfg")
+
+proc checkoutMarker(path: string): bool =
+  dirExists(path / ".git") or fileExists(path / ".git") or
+    symlinkExists(path / ".git")
+
+proc discoveryDirectories(path: string, quiet: bool): seq[string] =
+  try:
+    for kind, child in walkDir(path, checkDir = true):
+      # Symlinks are deliberately not followed, even if they point into work.
+      if kind == pcDir and not skipDiscoveryDirectory(child): result.add child
+  except OSError as error:
+    discoveryNote(path, "Cannot scan directory: " & error.msg, quiet)
+  result.sort()
+
+proc collectCheckouts(path, statePath: string, quiet: bool,
+    candidates: var seq[string]) =
+  if path == statePath: return
+  if checkoutMarker(path):
+    candidates.add path
+    # A submodule or vendored checkout belongs to its containing project.
+    return
+  # Avoid walking the object database of a bare Git repository. It has no
+  # checkout that could safely be registered as a runnable project.
+  if fileExists(path / "HEAD") and dirExists(path / "objects") and
+      dirExists(path / "refs"):
+    discoveryNote(path, "Bare Git repository has no working checkout", quiet)
+    return
+  for child in discoveryDirectories(path, quiet):
+    collectCheckouts(child, statePath, quiet, candidates)
+
+proc discoveryAlias(folder: string, trimWork = false): string =
+  var source = folder.toLowerAscii
+  if trimWork and source.len > 4 and source.endsWith("work"):
+    source.setLen(source.len - 4)
+  for c in source:
+    if c in {'a'..'z', '0'..'9', '_', '.', '-'}:
+      result.add c
+    elif result.len == 0 or result[^1] != '-':
+      result.add '-'
+  result = result.strip(chars = {'-'})
+  if result.len > 100: result.setLen(100)
+  if not validName(result): result = "project"
+
+proc aliasWithSuffix(alias, suffix: string): string =
+  let length = min(alias.len, 127 - suffix.len)
+  alias[0 ..< length] & "-" & suffix
+
+proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode] =
   let config = loadConfig(root)
-  var seen = initHashSet[string]()
   if not config.hasKey("roots"): return
+  let statePath = expandFilename(root).normalizedPath
+  var knownPaths = initTable[string, JsonNode]()
+  var usedNames = initHashSet[string]()
+  var seen = initHashSet[string]()
+  var discovered: seq[JsonNode] = @[]
+  for known in listProjects(store):
+    knownPaths[common.getStr(known, "path").normalizedPath] = known
+    usedNames.incl common.getStr(known, "name").toLowerAscii
+
+  proc alreadyDiscovered(path: string): bool =
+    for checkout in seen:
+      if path == checkout or path.startsWith(checkout & DirSep): return true
+
+  proc registerGroup(workspace: string, candidates: seq[string]) =
+    if candidates.len == 0:
+      discoveryNote(workspace,
+        "No Git checkout found; this directory will be scanned again", quiet)
+      return
+    for candidate in candidates:
+      if alreadyDiscovered(candidate): continue
+      seen.incl candidate
+      if knownPaths.hasKey(candidate):
+        discovered.add knownPaths[candidate]
+        continue
+      # A direct checkout keeps its directory's name. A wrapper, at any
+      # depth, gives its alias to the only checkout below it.
+      let groupAlias = discoveryAlias(workspace.lastPathPart,
+        trimWork = candidate != workspace)
+      let repoAlias = discoveryAlias(candidate.lastPathPart)
+      var preferred = (if candidates.len == 1: groupAlias else:
+        aliasWithSuffix(groupAlias, repoAlias))
+      # Keep the existing manifest-name convention, including its profile
+      # association, when a valid manifest is already present. An absent or
+      # malformed manifest still leaves the directory-based alias available.
+      for filename in [".omnitest.json", "omnitest.json"]:
+        if fileExists(candidate / filename):
+          try:
+            let manifestName = common.getStr(
+              loadManifest(safePath(candidate, filename)), "name")
+            if validName(manifestName): preferred = manifestName
+          except CatchableError: discard
+          break
+      var alias = preferred
+      if alias.toLowerAscii in usedNames:
+        alias = aliasWithSuffix(groupAlias, repoAlias)
+      if alias.toLowerAscii in usedNames:
+        alias = aliasWithSuffix(preferred, digest(candidate)[0 .. 9])
+      var collision = 0
+      while alias.toLowerAscii in usedNames:
+        inc collision
+        alias = aliasWithSuffix(preferred,
+          digest(candidate & ":" & $collision)[0 .. 9])
+      try:
+        # Discovery does not require a valid manifest. `plan`, `init` and
+        # `run` perform their own checks when the user requests them.
+        let project = registerPath(root, store, candidate, alias)
+        knownPaths[common.getStr(project, "path")] = project
+        usedNames.incl common.getStr(project, "name").toLowerAscii
+        discovered.add project
+        if alias != preferred:
+          discoveryNote(candidate, "Alias " & $(%preferred) &
+            " is already in use; registered as " & $(%alias), quiet)
+      except CatchableError as error:
+        discoveryNote(candidate, "Could not register checkout: " & error.msg, quiet)
+
+  var bases: seq[string] = @[]
   for configured in strings(config["roots"]):
-    let base = absolutePath(expandTilde(configured)).normalizedPath
-    if not dirExists(base) or symlinkExists(base): continue
-    for kind, workPath in walkDir(base):
-      if kind != pcDir or not workPath.lastPathPart.endsWith("work"): continue
-      # Some users put the checkout at *work itself; the documented nested form
-      # and this harmless existing layout are both recognized.
-      var candidates: seq[string] = @[]
-      if dirExists(workPath / ".git") or fileExists(workPath / ".git"):
-        candidates.add workPath
-      else:
-        for childKind, child in walkDir(workPath):
-          if childKind == pcDir and (dirExists(child / ".git") or fileExists(child / ".git")):
-            candidates.add child
-      candidates.sort()
-      for candidate in candidates:
-        if candidate in seen: continue
-        seen.incl candidate
-        try:
-          result.add registerPath(root, store, candidate, "")
-        except OmniError:
-          # An incomplete clone or duplicate alias is not permission to repair,
-          # rename or delete another checkout. Explicit registration reports it.
-          discard
+    let requested = absolutePath(expandTilde(configured)).normalizedPath
+    if not dirExists(requested) or symlinkExists(requested):
+      discoveryNote(requested,
+        "Root is missing or is a symlink; no directories were scanned", quiet)
+      continue
+    try:
+      let base = expandFilename(requested).normalizedPath
+      if base notin bases: bases.add base
+    except OSError as error:
+      discoveryNote(requested, "Cannot resolve root: " & error.msg, quiet)
+  # An enclosing configured root must run before any overlapping inner root.
+  bases.sort()
+  for base in bases:
+    if base == statePath or alreadyDiscovered(base): continue
+    if checkoutMarker(base):
+      registerGroup(base, @[base])
+    else:
+      for workspace in discoveryDirectories(base, quiet):
+        if workspace == statePath or alreadyDiscovered(workspace): continue
+        var candidates: seq[string] = @[]
+        collectCheckouts(workspace, statePath, quiet, candidates)
+        registerGroup(workspace, candidates)
+  result = discovered
 
 proc addProject*(root: string, store: Store, url, name: string): JsonNode =
   validateRepositoryUrl(url)

@@ -10,7 +10,7 @@ Chaque projet conserve son checkout et sa branche habituelle. Les rapports de ce
 vont dans [ThomasValbret/Omnitest, branche results](https://github.com/ThomasValbret/Omnitest/tree/results).
 Le logiciel ne crée aucune branche de travail ni aucun worktree dans les projets testés.
 
-## Installation
+## Installation dans `/home/work/Omnitest`
 
 Prérequis : Linux avec `/proc`, Git, un compilateur C, Nim 2.x, `libsqlite3` et les bibliothèques
 OpenSSL. Le développement est vérifié avec Nim 2.4.2. Python et pytest sont nécessaires seulement
@@ -18,30 +18,75 @@ aux projets et aux tests qui les utilisent. La CI est configurée pour construir
 séparément les binaires Linux x86_64 et ARM64.
 
 ```bash
-git clone https://github.com/ThomasValbret/Omnitest.git
-cd Omnitest
-nim c -d:release --path:src -o:bin/omnitest src/omnitest.nim
-mkdir -p "$HOME/.local/bin"
-install -m 755 bin/omnitest "$HOME/.local/bin/omnitest"
+mkdir -p /home/work
+git clone --single-branch https://github.com/ThomasValbret/Omnitest.git /home/work/Omnitest
+cd /home/work/Omnitest
+bash install.sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Ajouter `~/.local/bin` au `PATH` si nécessaire. `config.nims` active HTTPS à la compilation.
+Pour mettre à jour une installation existante :
+
+```bash
+git -C /home/work/Omnitest pull --ff-only
+bash /home/work/Omnitest/install.sh
+```
+
+L'installateur compile le binaire dans `/home/work/Omnitest/bin/omnitest`, crée la commande
+`~/.local/bin/omnitest`, configure **`/home/work` comme racine des projets**, puis recherche les
+dépôts existants. Il conserve l'état, les profils et les réglages de publication déjà présents.
+Pour une première configuration, les résultats vont dans `ThomasValbret/Omnitest`, branche `results`.
+Il remplace le binaire atomiquement, sans réécrire les fichiers de configuration du shell.
+
+Les options `--prefix`, `--work-root`, `--bin-dir` et `--state` permettent de choisir d'autres
+emplacements ; `bash install.sh --help` présente les options. Ajouter `~/.local/bin` au `PATH`
+de son shell si nécessaire. `config.nims` active HTTPS à la compilation.
 Le programme n'a aucune dépendance Nimble à télécharger. SQLite et OpenSSL restent des
 bibliothèques système ; le binaire n'est pas entièrement statique.
 
 ## Configuration initiale
 
 ```bash
-omnitest setup --root ~/work \
+omnitest setup --root /home/work \
   --results-repo https://github.com/ThomasValbret/Omnitest.git \
   --results-branch results
 omnitest discover
 omnitest projects
 ```
 
-Les dossiers reconnus sont `work/<nom>work/<depot>/`. Un dépôt directement à la racine d'un
-dossier `<nom>work` est également reconnu. La découverte s'effectue à la demande et dans le
-service. Elle enregistre les dépôts ; elle ne lance pas spontanément des campagnes payantes.
+L'installateur effectue cette configuration. Les commandes ci-dessus permettent de la changer
+manuellement. Sur une configuration neuve, la racine par défaut est `/home/work` lorsqu'elle
+existe, sinon `~/work`. Une racine explicitement configurée reste prioritaire.
+
+`discover` et **`projects` relancent tous les deux la découverte**. Le suffixe `work` est une
+convention de nommage, pas une condition d'enregistrement. Les dépôts sont reconnus directement
+sous la racine ou à travers plusieurs dossiers intermédiaires, notamment :
+
+| Disposition | Exemple |
+|---|---|
+| Dépôt direct | `/home/work/Omnitest` |
+| Dossier de projet habituel | `/home/work/nimagentwork/NimAgentLibrary` |
+| Dépôt dans le dossier du projet lui-même | `/home/work/monprojetwork` |
+| Dossiers intermédiaires | `/home/work/atelier/sources/mon-repo` |
+
+Une fiche `.omnitest.json` n'est **pas nécessaire pour être référencé**. Elle devient nécessaire
+pour définir et lancer une campagne. La découverte n'exécute aucune commande de test, ne génère
+aucune fiche et ne modifie pas les dépôts.
+
+Le parcours s'arrête à la racine d'un checkout : les sous-modules et les dépôts imbriqués dans
+ses dépendances ne deviennent pas d'autres projets. Les répertoires techniques et liens
+symboliques ne sont pas parcourus. Les dossiers sans checkout et les erreurs d'enregistrement
+sont signalés ; un prochain scan retrouve un dépôt cloné entre-temps. Le service effectue aussi
+cette découverte périodiquement.
+
+Pour corriger la racine d'une installation qui regardait encore dans `~/work` :
+
+```bash
+omnitest discover --root /home/work
+omnitest projects
+```
+
+`--root` sur `discover` ou `projects` mémorise la racine pour les commandes suivantes et le service.
 
 Pour un projet nouveau ou déjà situé ailleurs :
 
@@ -56,8 +101,11 @@ omnitest init projet
 committer cette fiche avant une campagne synchronisée avec GitHub. Les conventions détectées
 ne remplacent pas la connaissance des commandes et prérequis propres au projet.
 
-L'alias est le nom de la fiche lorsqu'elle existe, sinon le nom du dossier de travail sans
-le suffixe `work`. Un nom explicite fourni à `register` ou `add` est conservé.
+Les alias déjà enregistrés sont conservés, ainsi que leurs profils. Pour un nouveau projet,
+le nom de la fiche est utilisé lorsqu'il est disponible ; sinon le nom du dossier de projet
+sert de base, en retirant son éventuel suffixe `work`. Plusieurs dépôts dans un même dossier
+reçoivent des alias distincts fondés sur leurs noms. Les collisions sont résolues par des
+suffixes stables, sans abandonner silencieusement les dépôts suivants.
 
 ## Utilisation quotidienne
 

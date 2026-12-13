@@ -74,7 +74,9 @@ class OmnitestCLI(unittest.TestCase):
         return result.stdout.strip()
 
     def project(self, name, files, manifest=None):
-        path = self.work / (name + "work") / name
+        return self.repository(self.work / (name + "work") / name, files, manifest)
+
+    def repository(self, path, files, manifest=None):
         path.mkdir(parents=True)
         for relative, content in files.items():
             target = path / relative
@@ -88,6 +90,14 @@ class OmnitestCLI(unittest.TestCase):
         self.git(path, "add", "--all")
         self.git(path, "commit", "-m", "Test fixture")
         return path
+
+    def checkout_snapshot(self, path):
+        files = {str(item.relative_to(path)): item.read_bytes()
+                 for item in path.rglob("*")
+                 if ".git" not in item.relative_to(path).parts and item.is_file()}
+        return (self.git(path, "rev-parse", "HEAD"),
+                self.git(path, "status", "--porcelain"),
+                self.git(path, "branch", "--format=%(refname:short)"), files)
 
     def runs(self, project=None):
         with sqlite3.connect(self.state / "state.sqlite3", timeout=10) as database:
@@ -115,6 +125,111 @@ class OmnitestCLI(unittest.TestCase):
         self.assertEqual((path / ".omnitest.json").read_text(), source)
         self.assertEqual(self.git(path, "branch", "--format=%(refname:short)"), "main")
         self.assertEqual(len(json.loads(self.cli("projects", "--json").stdout)), 1)
+
+    def test_projects_rescans_direct_wrapped_and_deeper_repositories_without_execution(self):
+        marker = self.base / "discovery-must-not-run-tests"
+        manifest = {
+            "schema_version": 1, "name": "omnitest",
+            "tests": [{"id": "must-not-run", "argv": [sys.executable, "-c",
+                f"from pathlib import Path; Path({str(marker)!r}).touch()"]}]
+        }
+        direct = self.repository(self.work / "Omnitest", {"README.md": "original\n"}, manifest)
+        billing = self.repository(self.work / "differentwork/repo", {"README.md": "billing\n"}, {
+            "schema_version": 1, "name": "billing",
+            "environment": {"profile": "billing", "required": []},
+            "tests": [{"id": "unused", "argv": ["true"]}]
+        })
+        paths = [direct, billing]
+        for relative in ("classicwork/repo", "any-project/package", "group/first",
+                         "group/second", "depth/one/two/three/deep", "directwork"):
+            paths.append(self.repository(self.work / relative, {"README.md": "fixture\n"}))
+        (direct / "README.md").write_text("local tracked edit\n")
+        (direct / "personal-note.txt").write_text("keep this untracked file\n")
+        before = {path: self.checkout_snapshot(path) for path in paths}
+
+        # Listing projects must discover every layout without a separate discover command.
+        discovered = json.loads(self.cli("projects", "--json").stdout)
+        self.assertEqual({entry["path"] for entry in discovered}, {str(path) for path in paths})
+        self.assertEqual(next(entry["name"] for entry in discovered
+                              if entry["path"] == str(direct)), "omnitest")
+        self.assertEqual(next(entry["name"] for entry in discovered
+                              if entry["path"] == str(billing)), "billing")
+        self.assertTrue(json.loads(self.cli("env", "check", "billing").stdout)["ok"])
+        for path in paths:
+            self.assertEqual(self.checkout_snapshot(path), before[path])
+            if path not in (direct, billing):
+                self.assertFalse((path / ".omnitest.json").exists())
+                self.assertFalse((path / "omnitest.json").exists())
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.runs(), [])
+        self.assertEqual(list((self.state / "profiles").glob("*.json")), [])
+
+        later = self.repository(self.work / "arrived-later/repo", {"README.md": "later\n"})
+        rescanned = json.loads(self.cli("projects", "--json").stdout)
+        self.assertEqual({entry["path"] for entry in rescanned},
+                         {str(path) for path in paths + [later]})
+        self.assertFalse((later / ".omnitest.json").exists())
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.runs(), [])
+
+    def test_discovery_keeps_manifest_and_folder_collision_aliases_unique_and_stable(self):
+        manifest = {"schema_version": 1, "name": "shared",
+                    "tests": [{"id": "unused", "argv": ["true"]}]}
+        paths = [self.repository(self.work / relative, {"README.md": "fixture\n"}, spec)
+                 for relative, spec in (("checkoutwork/repo", None), ("checkout/repo", None),
+                                        ("named-one", manifest), ("named-two", manifest))]
+        before = {path: self.checkout_snapshot(path) for path in paths}
+        original = json.loads(self.cli("discover", "--json").stdout)
+        aliases = {entry["path"]: entry["name"] for entry in original}
+        self.assertEqual(set(aliases), {str(path) for path in paths})
+        self.assertEqual(len(set(aliases.values())), len(paths))
+        self.assertTrue(all(entry["profile"] == entry["name"] for entry in original))
+        for command in ("projects", "discover"):
+            again = json.loads(self.cli(command, "--json").stdout)
+            self.assertEqual({entry["path"]: entry["name"] for entry in again}, aliases)
+
+        # An earlier-sorting arrival cannot rename profiles already assigned to other checkouts.
+        later = self.repository(self.work / "Checkout/repo", {"README.md": "later\n"})
+        after = json.loads(self.cli("projects", "--json").stdout)
+        after_aliases = {entry["path"]: entry["name"] for entry in after}
+        self.assertEqual(set(after_aliases), set(aliases) | {str(later)})
+        self.assertEqual(len(set(after_aliases.values())), len(after_aliases))
+        self.assertEqual({path: after_aliases[path] for path in aliases}, aliases)
+        for path in paths:
+            self.assertEqual(self.checkout_snapshot(path), before[path])
+        self.assertEqual(self.runs(), [])
+
+    def test_discovery_skips_dependencies_submodules_and_symlinked_trees(self):
+        host = self.repository(self.work / "host", {"README.md": "host\n"})
+        origin = self.repository(self.base / "submodule-origin", {"README.md": "submodule\n"})
+        self.git(host, "-c", "protocol.file.allow=always", "submodule", "add",
+                 str(origin), "vendor/submodule")
+        self.git(host, "commit", "-m", "Add real submodule fixture")
+        for relative in ("deps/nested", ".venv/dependency", ".git/metadata-fixture"):
+            self.repository(host / relative, {"README.md": "not a top-level project\n"})
+        self.repository(self.work / ".venv/hidden", {"README.md": "environment dependency\n"})
+        outside = self.repository(self.base / "outside", {"README.md": "external\n"})
+        (self.work / "linked-tree").symlink_to(outside, target_is_directory=True)
+        before = self.checkout_snapshot(host)
+
+        projects = json.loads(self.cli("discover", "--json").stdout)
+        self.assertEqual({entry["path"] for entry in projects}, {str(host)})
+        self.assertEqual(self.checkout_snapshot(host), before)
+        self.assertFalse((host / ".omnitest.json").exists())
+        self.assertEqual(self.runs(), [])
+
+    def test_discover_and_projects_accept_an_explicit_root(self):
+        self.repository(self.work / "configured-only", {"README.md": "configured root\n"})
+        other_root = self.base / "selected-root"
+        first = self.repository(other_root / "first", {"README.md": "selected root\n"})
+        discovered = json.loads(self.cli("discover", "--root", str(other_root), "--json").stdout)
+        self.assertEqual({entry["path"] for entry in discovered}, {str(first)})
+        second = self.repository(other_root / "wrapper/second", {"README.md": "later\n"})
+        projects = json.loads(self.cli("projects", "--root", str(other_root), "--json").stdout)
+        self.assertEqual({entry["path"] for entry in projects}, {str(first), str(second)})
+        persisted = json.loads(self.cli("projects", "--json").stdout)
+        self.assertEqual({entry["path"] for entry in persisted}, {str(first), str(second)})
+        self.assertEqual(self.runs(), [])
 
     def test_mixed_campaign_resume_completed_run_and_safe_cleanup(self):
         compiler = os.environ.get("OMNITEST_TEST_NIM") or shutil.which("nim")

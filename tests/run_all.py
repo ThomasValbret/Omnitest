@@ -23,6 +23,7 @@ def main() -> None:
     commands = [
         [nim, "c", "-r", "--path:src", "-o:bin/test_manifest_environment", "tests/test_manifest_environment.nim"],
         [sys.executable, "tests/integration.py", str(binary)],
+        [sys.executable, "tests/installation.py", nim],
         [sys.executable, "tests/runtime_recovery.py", str(binary)],
         [sys.executable, "tests/git_projects.py", str(binary)],
         [sys.executable, "tests/git_publication.py", str(binary)],
