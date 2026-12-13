@@ -93,7 +93,7 @@ jobs:
         run: |
           set -eu
           nim c -d:release --path:src -o:"${RUNNER_TEMP}/omnitest" src/omnitest.nim
-          "${RUNNER_TEMP}/omnitest" setup --root "${RUNNER_TEMP}/work" --results-repo "https://github.com/${GITHUB_REPOSITORY}.git" --results-branch results
+          "${RUNNER_TEMP}/omnitest" setup --root "${RUNNER_TEMP}/work" --results-repo "https://github.com/${GITHUB_REPOSITORY}.git" --results-branch results --secrets-file ""
           "${RUNNER_TEMP}/omnitest" register "${GITHUB_WORKSPACE}" --name omnitest
           "${RUNNER_TEMP}/omnitest" env import omnitest --declared
           # Qualify the exact triggering commit, even if main advances meanwhile.

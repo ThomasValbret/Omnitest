@@ -23,7 +23,7 @@ def alive(pid):
     try:
         stat = Path(f"/proc/{pid}/stat").read_text()
         return stat[stat.rfind(")") + 2:].split()[0] not in ("Z", "X")
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return False
 
 
@@ -35,6 +35,7 @@ class RuntimeRecovery(unittest.TestCase):
         self.repo.mkdir(parents=True)
         self.state = self.base / "state"
         self.env = {**os.environ, "OMNITEST_HOME": str(self.state)}
+        self.cli("setup", "--root", str(self.base), "--secrets-file", "")
         self.git("init", "-q")
         self.git("config", "user.name", "Omnitest fixture")
         self.git("config", "user.email", "fixture@invalid.local")

@@ -10,6 +10,7 @@ libraries and libsqlite3 via a small local binding; no Nimble dependency downloa
 - `common.nim`, `storage.nim`: durable files, locks, process identities and SQLite storage.
 - `src/omnitest.nim`: CLI, background supervisor and user service installation.
 - `manifest.nim`, `environment.nim`, `adapters/omnitest_pytest.py`: project contracts, isolated profiles and language adapters.
+- `yek.nim`: read-only project secret sections from the configured `.yek` file.
 - `projects.nim`, `publisher.nim`: checkout management and central report publication.
 - `runtime.nim`: detached controllers, workers, process recovery and campaign scheduling.
 - `cache.nim`: explicit preparation caching with input and output checks.
@@ -32,7 +33,9 @@ All public errors use `OmniError` from common and contain no secret values.
 `getBool(node, key, fallback = false): bool`, `strings(node): seq[string]`.
 
 Config JSON: `roots` array, `results_repository` string, `results_branch` default results,
-`scan_seconds` integer, `auto_publish` boolean. Profiles are root/profiles/<name>.json.
+`scan_seconds` integer, `auto_publish` boolean, `secrets_file` default `/home/work/.sec/.yek`
+(empty disables it, a missing field uses that default for existing configurations).
+Profiles are root/profiles/<name>.json.
 
 ## storage API
 
@@ -45,7 +48,8 @@ Project: name, path (absolute checkout), remote, branch, profile, manifest (rela
 `listRuns(store, project = ""): seq[JsonNode]` newest first.
 `appendEvent(store, runId, kind: string, detail: JsonNode)`.
 Runs are JSON documents with id, project, path, source_sha, status, created_at, updated_at,
-manifest (frozen object), profile_version, environment_fingerprint, units array, publication object.
+manifest (frozen object), profile_version, environment_fingerprint, secrets_fingerprint,
+units array, publication object. Both environment fingerprints stay local and contain no raw values.
 Execution changes are serialized by a per-project OS lock; reload the run after acquiring it.
 Workers write atomic files instead of accessing SQLite. CLI publication bookkeeping must reread the current run.
 `execution_complete` marks resolved test execution; `complete` marks the end of the current controller pass.
@@ -58,12 +62,29 @@ An interrupted run may have complete=true and execution_complete=false and remai
 `expandSuite(suite: JsonNode, projectPath: string, env: StringTableRef, runDir: string): seq[JsonNode]`.
 `defaultManifest(projectPath, name: string): JsonNode` for init.
 `buildEnvironment(root: string, project: JsonNode, manifest: JsonNode): StringTableRef`.
+`snapshotEnvironment(root, project, manifest, strict = true): EnvironmentSnapshot` reads the
+profile and selected `.yek` section once and returns the effective env plus redaction secrets.
+Keep this snapshot in memory only. Workers fingerprint and execute the same snapshot.
 `profileVersion(root: string, name: string): string`.
 `environmentFingerprint(root: string, project: JsonNode, manifest: JsonNode): string` freezes the effective environment locally.
+`environmentFingerprint(env: StringTableRef): string` hashes an already assembled snapshot.
+`secretsFingerprint(secrets: seq[string]): string` hashes the redaction set independently of baseline variables.
 `importEnvironment(root: string, project: JsonNode, manifest: JsonNode): JsonNode` imports declared names and the documented baseline whitelist.
-`checkEnvironment(root: string, project: JsonNode, manifest: JsonNode): JsonNode` only presence/missing names.
+`checkEnvironment(root: string, project: JsonNode, manifest: JsonNode): JsonNode` only presence/missing names
+and `secrets_source` metadata (path, status, canonical section, available variable names).
 `secretValues(root: string, project: JsonNode, manifest: JsonNode): seq[string]` for local redaction only.
 `redact(text: string, secrets: seq[string]): string`.
+
+`projectSecrets(root, project): ProjectSecrets` selects by the locally registered project name,
+ignoring case and equating only `nimagent` with `nimagentlibrary`. Variable names become uppercase.
+All selected values override other layers and participate in redaction, including undeclared names.
+Never import `.yek` values into profiles, manifests, SQLite records or reports. `env import` stays
+an explicit shell import. Reject duplicate normalized sections/variables and malformed input with
+value-free diagnostics. Read regular files only and never execute or interpolate their contents.
+Changes in another section's values do not change this project's environment fingerprint.
+Log display checks the frozen redaction fingerprint before using the same snapshot to redact;
+block display if historical values are no longer available for masking. Legacy runs without a
+redaction fingerprint fall back to their full environment fingerprint.
 
 Manifest: schema_version=1, name, environment={profile, required:[], inherit:[], values:{}, map:{}},
 prepare:[unit], tests:[unit], suites:[suite], cleanup:{paths:[]}, publication:{enabled:true}.
@@ -81,7 +102,7 @@ collection adapter; preserve nodeids and group by file when requested.
 
 `discoverProjects(root: string, store: Store, quiet = false): seq[JsonNode]` registers Git checkouts
 under configured roots, directly or below arbitrary intermediate directories. Stop descending at
-a checkout and exclude technical environment/cache directories. Preserve existing aliases/profiles;
+a checkout and exclude technical environment/cache directories, including `.sec`. Preserve existing aliases/profiles;
 optional valid manifest names take priority for new records, and name collisions get stable suffixes.
 Both `discover` and `projects` rescan. Their `--root` option persists the selected workspace root.
 The fresh default root prefers `/home/work` when present; `install.sh` configures it explicitly.

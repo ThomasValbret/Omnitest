@@ -36,7 +36,7 @@ class OmnitestCLI(unittest.TestCase):
                         PYTHONDONTWRITEBYTECODE="1")
         for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
             self.env.pop(key, None)
-        result = self.cli("setup", "--root", str(self.work))
+        result = self.cli("setup", "--root", str(self.work), "--secrets-file", "")
         self.assertEqual(json.loads(result.stdout)["roots"], [str(self.work)])
 
     def tearDown(self):
@@ -208,6 +208,7 @@ class OmnitestCLI(unittest.TestCase):
         for relative in ("deps/nested", ".venv/dependency", ".git/metadata-fixture"):
             self.repository(host / relative, {"README.md": "not a top-level project\n"})
         self.repository(self.work / ".venv/hidden", {"README.md": "environment dependency\n"})
+        self.repository(self.work / ".sec/hidden", {"README.md": "private configuration\n"})
         outside = self.repository(self.base / "outside", {"README.md": "external\n"})
         (self.work / "linked-tree").symlink_to(outside, target_is_directory=True)
         before = self.checkout_snapshot(host)

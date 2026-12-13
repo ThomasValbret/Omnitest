@@ -5,6 +5,15 @@ proc simpleManifest(name = "example"): JsonNode =
   %*{"schema_version": 1, "name": name,
      "tests": [{"id": "check", "argv": ["python3", "-c", "pass"]}]}
 
+proc configureSecretSource(root, path: string) =
+  let config = loadConfig(root)
+  config["secrets_file"] = %path
+  saveConfig(root, config)
+
+proc writeSecretFixture(path, contents: string) =
+  writeFile(path, contents)
+  setFilePermissions(path, {fpUserRead, fpUserWrite})
+
 suite "manifest contracts":
   test "mixed suites retain explicit prepare dependencies":
     let m = validateManifest(%*{"schema_version": 1, "name": "mixed",
@@ -73,6 +82,7 @@ suite "project environment isolation":
   test "only declared values are imported and each project keeps its own key":
     let root = createTempDir("omnitest-env-", "")
     defer: removeDir(root)
+    configureSecretSource(root, "")
     putEnv("OMNITEST_TEST_ALPHA", "alpha-private-fixture")
     putEnv("OMNITEST_TEST_BETA", "beta-private-fixture")
     putEnv("OMNITEST_UNDECLARED_SECRET", "never-inherit-fixture")
@@ -111,6 +121,7 @@ suite "project environment isolation":
   test "missing key cannot fall back to another profile or process value":
     let root = createTempDir("omnitest-missing-", "")
     defer: removeDir(root)
+    configureSecretSource(root, "")
     putEnv("OMNITEST_REQUIRED_SECRET", "ambient-unapproved-fixture")
     defer: delEnv("OMNITEST_REQUIRED_SECRET")
     var m = simpleManifest()
@@ -125,6 +136,7 @@ suite "project environment isolation":
   test "effective environment detects drift and imported baseline survives a service restart":
     let root = createTempDir("omnitest-effective-env-", "")
     defer: removeDir(root)
+    configureSecretSource(root, "")
     let originalPath = getEnv("PATH")
     putEnv("OMNITEST_TEST_MODE", "first")
     defer:
@@ -159,6 +171,140 @@ suite "project environment isolation":
     discard importEnvironment(root, project, m)
     check profileVersion(root, "example") == unchanged
 
+  test "yek sections isolate projects and override existing layers and mapped targets":
+    let root = createTempDir("omnitest-yek-env-", "")
+    defer: removeDir(root)
+    let source = root / "fixture.yek"
+    configureSecretSource(root, source)
+    writeSecretFixture(source,
+      "[alpha]\nopenai_api_key=yek-alpha-openai-fixture\n" &
+      "OLLAMA_API_KEY=yek-alpha-ollama-fixture\nYEK_EXTRA=yek-alpha-extra-fixture\n" &
+      "OMNITEST_TEST_YEK_LAYER=yek-layer-fixture\n" &
+      "[beta]\nOPENAI_API_KEY=yek-beta-openai-fixture\n" &
+      "OLLAMA_API_KEY=yek-beta-ollama-fixture\nBETA_ONLY=yek-beta-only-fixture\n")
+    putEnv("OMNITEST_TEST_YEK_LAYER", "shell-layer-fixture")
+    defer: delEnv("OMNITEST_TEST_YEK_LAYER")
+    # The remote manifest name cannot choose the section: the local project is alpha.
+    var a = simpleManifest("beta")
+    a["environment"] = %*{"required": ["OPENAI_API_KEY", "API_TOKEN"],
+      "inherit": ["OMNITEST_TEST_YEK_LAYER"],
+      "map": {"API_TOKEN": "openai_api_key"},
+      "values": {"OPENAI_API_KEY": "manifest-openai-fixture",
+                 "OMNITEST_TEST_YEK_LAYER": "manifest-layer-fixture", "MODE": "fast"}}
+    a = validateManifest(a)
+    let b = validateManifest(simpleManifest("beta"))
+    let pa = %*{"name": "alpha", "profile": "alpha"}
+    let pb = %*{"name": "beta", "profile": "beta"}
+    writeJson(root / "profiles/alpha.json", %*{"version": "fixture", "variables": {
+      "OPENAI_API_KEY": "profile-openai-fixture", "API_TOKEN": "profile-token-fixture",
+      "OMNITEST_TEST_YEK_LAYER": "profile-layer-fixture"}})
+    let snap = snapshotEnvironment(root, pa, a)
+    let eb = buildEnvironment(root, pb, b)
+    check snap.env["OPENAI_API_KEY"] == "yek-alpha-openai-fixture"
+    check snap.env["API_TOKEN"] == "yek-alpha-openai-fixture"
+    check snap.env["OLLAMA_API_KEY"] == "yek-alpha-ollama-fixture"
+    check snap.env["OMNITEST_TEST_YEK_LAYER"] == "yek-layer-fixture"
+    check snap.env["MODE"] == "fast"
+    check not snap.env.hasKey("BETA_ONLY")
+    check eb["OPENAI_API_KEY"] == "yek-beta-openai-fixture"
+    check eb["OLLAMA_API_KEY"] == "yek-beta-ollama-fixture"
+    check eb["BETA_ONLY"] == "yek-beta-only-fixture"
+    check not eb.hasKey("YEK_EXTRA")
+    check not eb.hasKey("API_TOKEN")
+    let checked = checkEnvironment(root, pa, a)
+    check checked["ok"].getBool
+    check checked["secrets_source"]["path"].getStr == source
+    check checked["secrets_source"]["status"].getStr == "matched"
+    check checked["secrets_source"]["section"].getStr == "alpha"
+    check "YEK_EXTRA" in strings(checked["present"])
+    check "OLLAMA_API_KEY" in strings(checked["present"])
+    check "OPENAI_API_KEY" in strings(checked["secrets_source"]["available"])
+    for value in ["yek-alpha-openai-fixture", "yek-alpha-ollama-fixture",
+                  "yek-alpha-extra-fixture", "yek-layer-fixture"]:
+      check value in snap.secrets
+      check value notin $checked
+      check value notin readFile(root / "profiles/alpha.json")
+    check "yek-beta-only-fixture" notin snap.secrets
+    check redact("key yek-alpha-extra-fixture", snap.secrets) == "key [REDACTED]"
+    check secretsFingerprint(snap.secrets) == secretsFingerprint(secretValues(root, pa, a))
+    check environmentFingerprint(snap.env) notin $checked
+    check secretsFingerprint(snap.secrets) notin $checked
+    a["environment"]["profile"] = %"beta"
+    expect OmniError: discard snapshotEnvironment(root, pa, a)
+
+  test "yek fingerprints track only selected values and retain the captured snapshot":
+    let root = createTempDir("omnitest-yek-rotation-", "")
+    defer: removeDir(root)
+    let source = root / "fixture.yek"
+    configureSecretSource(root, source)
+    let m = validateManifest(simpleManifest("alpha"))
+    let project = %*{"name": "alpha", "profile": "alpha"}
+    writeSecretFixture(source, "[alpha]\nOPENAI_API_KEY=first-alpha-fixture\n" &
+      "[beta]\nOPENAI_API_KEY=first-beta-fixture\n")
+    let captured = snapshotEnvironment(root, project, m)
+    let originalEnv = environmentFingerprint(captured.env)
+    let originalSecrets = secretsFingerprint(captured.secrets)
+    check environmentFingerprint(root, project, m) == originalEnv
+    check profileVersion(root, "alpha") == "absent"
+    let originalPath = getEnv("PATH")
+    defer: putEnv("PATH", originalPath)
+    putEnv("PATH", originalPath & ":/omnitest-fixture-only")
+    let changedPath = snapshotEnvironment(root, project, m)
+    check environmentFingerprint(changedPath.env) != originalEnv
+    check secretsFingerprint(changedPath.secrets) == originalSecrets
+    putEnv("PATH", originalPath)
+    writeSecretFixture(source, "[alpha]\nOPENAI_API_KEY=first-alpha-fixture\n" &
+      "[beta]\nOPENAI_API_KEY=changed-beta-fixture\n")
+    let otherChanged = snapshotEnvironment(root, project, m)
+    check environmentFingerprint(otherChanged.env) == originalEnv
+    check secretsFingerprint(otherChanged.secrets) == originalSecrets
+    writeSecretFixture(source, "[alpha]\nOPENAI_API_KEY=rotated-alpha-fixture\n" &
+      "[beta]\nOPENAI_API_KEY=changed-beta-fixture\n")
+    let rotated = snapshotEnvironment(root, project, m)
+    check environmentFingerprint(rotated.env) != originalEnv
+    check secretsFingerprint(rotated.secrets) != originalSecrets
+    check environmentFingerprint(captured.env) == originalEnv
+    check secretsFingerprint(captured.secrets) == originalSecrets
+    check captured.env["OPENAI_API_KEY"] == "first-alpha-fixture"
+    check "rotated-alpha-fixture" notin captured.secrets
+    check not fileExists(root / "profiles/alpha.json")
+    check secretsFingerprint(@["b", "a", "a", ""]) == secretsFingerprint(@["a", "b"])
+
+  test "declared shell import never copies the automatic yek source into profiles":
+    let root = createTempDir("omnitest-yek-import-", "")
+    defer: removeDir(root)
+    let source = root / "fixture.yek"
+    configureSecretSource(root, source)
+    let sourceText = "[alpha]\nOPENAI_API_KEY=only-in-yek-openai-fixture\n" &
+      "OLLAMA_API_KEY=only-in-yek-ollama-fixture\n"
+    writeSecretFixture(source, sourceText)
+    putEnv("OMNITEST_TEST_YEK_SHELL_INPUT", "declared-shell-fixture")
+    defer: delEnv("OMNITEST_TEST_YEK_SHELL_INPUT")
+    var m = simpleManifest("alpha")
+    m["environment"] = %*{"required": ["SHELL_TOKEN"],
+      "map": {"SHELL_TOKEN": "OMNITEST_TEST_YEK_SHELL_INPUT"}}
+    m = validateManifest(m)
+    let project = %*{"name": "alpha", "profile": "alpha"}
+    let nonStrict = snapshotEnvironment(root, project, m, false)
+    check nonStrict.env["OPENAI_API_KEY"] == "only-in-yek-openai-fixture"
+    check not fileExists(root / "profiles/alpha.json")
+    let imported = importEnvironment(root, project, m)
+    check strings(imported["imported"]) == @["SHELL_TOKEN"]
+    let profile = readJson(root / "profiles/alpha.json")
+    check profile["variables"]["SHELL_TOKEN"].getStr == "declared-shell-fixture"
+    check not profile["variables"].hasKey("OPENAI_API_KEY")
+    check not profile["variables"].hasKey("OLLAMA_API_KEY")
+    let checked = checkEnvironment(root, project, m)
+    check checked["ok"].getBool
+    for value in ["only-in-yek-openai-fixture", "only-in-yek-ollama-fixture"]:
+      check value notin $profile
+      check value notin $imported
+      check value notin $checked
+      check value notin readFile(root / "config.json")
+    check readFile(source) == sourceText
+    for _, path in walkDir(root / "profiles"):
+      check path == root / "profiles/alpha.json"
+
 suite "language adapters":
   test "Nim suite emits independent compilation units outside the checkout":
     let fixture = createTempDir("omnitest-nim-suite-", "")
@@ -191,6 +337,7 @@ suite "language adapters":
     else:
       let fixture = createTempDir("omnitest-pytest-suite-", "")
       defer: removeDir(fixture)
+      configureSecretSource(fixture / "state", "")
       createDir(fixture / "project/python/tests")
       writeFile(fixture / "project/pyproject.toml", "[tool.pytest.ini_options]\ntestpaths = [\"python/tests\"]\n")
       writeFile(fixture / "project/python/tests/test_cases.py",

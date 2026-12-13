@@ -35,6 +35,7 @@ bash /home/work/Omnitest/install.sh
 L'installateur compile le binaire dans `/home/work/Omnitest/bin/omnitest`, crée la commande
 `~/.local/bin/omnitest`, configure **`/home/work` comme racine des projets**, puis recherche les
 dépôts existants. Il conserve l'état, les profils et les réglages de publication déjà présents.
+Les clés par projet sont lues automatiquement dans **`/home/work/.sec/.yek`**, si ce fichier existe.
 Pour une première configuration, les résultats vont dans `ThomasValbret/Omnitest`, branche `results`.
 Il remplace le binaire atomiquement, sans réécrire les fichiers de configuration du shell.
 
@@ -75,7 +76,7 @@ aucune fiche et ne modifie pas les dépôts.
 
 Le parcours s'arrête à la racine d'un checkout : les sous-modules et les dépôts imbriqués dans
 ses dépendances ne deviennent pas d'autres projets. Les répertoires techniques et liens
-symboliques ne sont pas parcourus. Les dossiers sans checkout et les erreurs d'enregistrement
+symboliques ne sont pas parcourus, notamment le dossier `.sec`. Les dossiers sans checkout et les erreurs d'enregistrement
 sont signalés ; un prochain scan retrouve un dépôt cloné entre-temps. Le service effectue aussi
 cette découverte périodiquement.
 
@@ -213,7 +214,63 @@ commande de vérification spécifique : `{"python":{"argv":[".venv/bin/python","
 "version":"3.12"}}`. Les versions sont vérifiées après préparation. `3.12` accepte les
 versions `3.12.x` ; ce champ n'est pas une expression de contraintes semver arbitraire.
 
-## Profils d'environnement
+## Clés et environnement par projet
+
+### Lecture automatique de `/home/work/.sec/.yek`
+
+Omnitest lit ce fichier lors de la vérification de l'environnement et de l'exécution des tests.
+Il utilise les sections existantes, sans importer leurs valeurs dans les profils locaux.
+Exemple de structure, avec des valeurs fictives :
+
+```ini
+[NimAgentLibrary]
+OPENAI_API_KEY=cle-fictive-du-projet-nimagent
+OLLAMA_API_KEY=autre-cle-fictive-du-projet-nimagent
+
+[monprojet]
+OPENAI_API_KEY=cle-fictive-du-projet-monprojet
+OLLAMA_API_KEY=autre-cle-fictive-du-projet-monprojet
+```
+
+La section est choisie à partir du **nom enregistré localement**, visible dans `omnitest projects`.
+La casse des noms de section est ignorée. La seule équivalence supplémentaire est
+**`nimagent` ↔ `nimagentlibrary`**. Une fiche distante ne peut pas choisir la section d'un
+autre projet. Les noms des variables sont normalisés en majuscules.
+
+Toutes les variables de la section choisie sont disponibles pour les processus de ce projet,
+y compris sans déclaration `required`. Elles prennent priorité sur les valeurs du profil local,
+du terminal et de `environment.values`. Les correspondances `environment.map` peuvent utiliser
+les noms présents dans cette section. Les autres sections ne sont pas transmises aux tests.
+Déclarer les variables indispensables dans `environment.required` permet de bloquer une
+campagne lorsqu'une clé est absente ou vide.
+
+```bash
+omnitest env check nimagent
+omnitest nimagent
+```
+
+`env check` affiche les noms disponibles, les variables requises manquantes et l'état de la
+source (`matched`, `unmatched`, `missing` ou `disabled`), jamais les valeurs. Il n'est pas
+nécessaire d'exporter ces clés dans le terminal ni d'utiliser `env import` pour ce fichier.
+La commande utilise la fiche du projet ; `omnitest init <projet>` permet de la créer si besoin.
+
+Le chemin par défaut fonctionne aussi avec une configuration créée avant cette fonctionnalité.
+Pour choisir un autre fichier ou désactiver cette source :
+
+```bash
+omnitest setup --secrets-file /chemin/vers/.yek
+omnitest setup --secrets-file ""
+```
+
+Les lignes vides et les commentaires occupant une ligne entière, commençant par `#` ou `;`,
+sont acceptés. Une paire de guillemets simples ou doubles autour d'une valeur est facultative.
+Les valeurs restent littérales : aucune interpolation ni exécution shell. Les sections en
+double, y compris `[nimagent]` et `[nimagentlibrary]` ensemble, et les variables en double après
+normalisation sont refusées. Une erreur de syntaxe dans le fichier entier bloque sa lecture ;
+le diagnostic donne le numéro de ligne et la règle violée sans reproduire son contenu.
+Omnitest lit ce fichier sans le réécrire ni changer ses permissions.
+
+### Profils importés depuis le terminal
 
 ```bash
 omnitest env import monprojet --declared
@@ -225,20 +282,29 @@ explicitement déclarées. Il conserve aussi la base d'exécution connue, notamm
 `HOME`, la langue et le répertoire temporaire, pour pouvoir reprendre depuis un service.
 Il ne copie pas l'ensemble des variables du terminal.
 
-Les valeurs sont conservées dans `profiles/<projet>.json`, avec des permissions privées.
+Les valeurs importées du terminal sont conservées dans `profiles/<projet>.json`, avec des permissions privées.
 Chaque projet a son propre profil. Une fiche distante ne peut pas sélectionner le profil d'un
 autre projet. Les valeurs sont transmises uniquement aux processus concernés ; les identifiants
 de publication Git ne sont pas hérités par défaut. `environment.values` est destiné aux
 paramètres non secrets versionnés, et `environment.inherit` à une liste explicite de noms.
 
 Un service déjà lancé ne récupère pas les nouveaux exports d'un terminal. Réimporter le profil
-lorsque ses valeurs changent. Une campagne interrompue garde son profil et ses conditions ;
-une modification nécessite une nouvelle campagne.
+lorsque ses valeurs changent. Le fichier `.yek` est relu automatiquement, sans réimport.
+
+### Reprise et confidentialité
+
+Une campagne conserve une empreinte de son environnement effectif, sans copier les valeurs
+du fichier `.yek` dans son état. Si une valeur du projet change, la reprise de cette campagne
+est bloquée : lancer une nouvelle campagne avec `omnitest <projet> --new`, ou rétablir les
+conditions d'origine. Une modification des valeurs d'une autre section n'affecte pas cette empreinte.
 
 Les rapports publiés excluent les commandes, les variables et les journaux bruts. Les valeurs
 secrètes connues sont masquées dans les textes sélectionnés. Les fichiers de journaux locaux
 sont privés mais peuvent contenir ce que le programme testé a écrit, y compris des secrets :
 le masquage de `omnitest logs` ne transforme pas ces fichiers en journaux expurgés.
+Après une rotation des secrets, `omnitest logs` refuse d'afficher les journaux d'une ancienne
+campagne dont les valeurs ne peuvent plus être masquées. Les empreintes restent locales et
+ne sont pas incluses dans les rapports publiés.
 
 ## Git, nettoyage et résultats
 
@@ -320,7 +386,8 @@ nim c -d:release --path:src -o:bin/omnitest src/omnitest.nim
 ```
 
 La suite utilise de vrais processus, compilations Nim, cas pytest et dépôts Git temporaires.
-Elle couvre les profils, les projets mixtes, le cache, les dépendances, les timeouts, la mort
+Elle couvre les profils, les sections `.yek` avec des clés fictives, leur isolation et leur
+rotation, les projets mixtes, le cache, les dépendances, les timeouts, la mort
 du contrôleur ou du worker, les descendants, la dérive du code, les pushes répétés et hors
 ligne, ainsi que la conservation des fichiers locaux et de l'index Git.
 

@@ -30,12 +30,14 @@ proc preparationKey(root: string, run, project, unit: JsonNode): string =
   let cwd = safePath(base, common.getStr(unit, "cwd", "."))
   let profile = profileName(project, run["manifest"])
   let env = buildEnvironment(root, project, run["manifest"])
+  let effectiveFingerprint = environmentFingerprint(env)
+  if effectiveFingerprint != common.getStr(run, "environment_fingerprint"): return ""
   let argv = strings(unit["argv"])
   let executable = executableStamp(argv[0], cwd, env)
   if executable.len == 0: return ""
   var material = %*{"format": 1, "argv": argv, "cwd": cwd,
     "profile_version": profileVersion(root, profile), "executable": executable,
-    "effective_environment": environmentFingerprint(root, project, run["manifest"]),
+    "effective_environment": effectiveFingerprint,
     "host_os": hostOS, "host_cpu": hostCPU, "inputs": {},
     "environment": run["manifest"]["environment"],
     "toolchains": run["manifest"]["toolchains"], "outputs": outputs}

@@ -6,6 +6,7 @@ const Help = """
 Omnitest — durable test campaigns for Nim and Python
 
   omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
+  omnitest setup --secrets-file /home/work/.sec/.yek
   omnitest discover | projects [--root <directory>]
   omnitest add <git-url> [--name alias]
   omnitest register <path> [--name alias]
@@ -39,7 +40,7 @@ type Arguments = object
 proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
     "pending", "once", "enable", "linger", "help", "version"]
-  let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval"]
+  let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file"]
   var i = 0
   while i < values.len:
     let item = values[i]
@@ -286,8 +287,19 @@ proc logs(root: string, store: Store, selector: string, follow: bool) =
   var offsets = initTable[string, int]()
   while true:
     let run = selectRun(store, selector)
-    let project = getProject(store, common.getStr(run, "project"))
-    let secrets = if project.kind != JNull: secretValues(root, project, run["manifest"]) else: @[]
+    let project = if run.hasKey("project_record"): run["project_record"]
+      else: getProject(store, common.getStr(run, "project"))
+    if project.kind == JNull:
+      raise newException(OmniError, "Campaign project is unavailable; cannot safely display its logs")
+    let snapshot = snapshotEnvironment(root, project, run["manifest"], strict = false)
+    let expectedSecrets = common.getStr(run, "secrets_fingerprint")
+    let sameSecrets = if expectedSecrets.len > 0:
+        secretsFingerprint(snapshot.secrets) == expectedSecrets
+      else: environmentFingerprint(snapshot.env) == common.getStr(run, "environment_fingerprint")
+    if not sameSecrets:
+      raise newException(OmniError,
+        "Campaign secrets changed; log display is blocked because old values can no longer be masked")
+    let secrets = snapshot.secrets
     let finished = not follow or getBool(run, "complete") or
       common.getStr(run, "status") in ["passed", "failed", "blocked", "interrupted"]
     if run.hasKey("units"):
@@ -370,6 +382,10 @@ proc main(): int =
   of "setup":
     let config = loadConfig(root)
     if flag(args, "root"): config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
+    if flag(args, "secrets-file"):
+      let location = opt(args, "secrets-file")
+      config["secrets_file"] = %(if location.len == 0: ""
+        else: absolutePath(expandTilde(location)).normalizedPath)
     if flag(args, "results-repo"):
       validateRepositoryUrl(opt(args, "results-repo"))
       config["results_repository"] = %opt(args, "results-repo")

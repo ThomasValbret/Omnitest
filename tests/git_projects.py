@@ -54,7 +54,7 @@ def main(binary):
         def omni(*args, ok=True):
             return command([binary, *args], env=env, ok=ok)
 
-        omni("setup", "--root", work)
+        omni("setup", "--root", work, "--secrets-file", "")
         omni("add", remote, "--name", "demo")
         checkout = work / "demowork" / "upstream"
         assert checkout.is_dir()

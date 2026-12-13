@@ -122,7 +122,7 @@ proc discoveryNote(path, message: string, quiet: bool) =
       message.replace('\n', ' ').replace('\r', ' '))
 
 proc skipDiscoveryDirectory(path: string): bool =
-  path.lastPathPart.toLowerAscii in [".git", ".hg", ".svn", ".venv", "venv",
+  path.lastPathPart.toLowerAscii in [".git", ".hg", ".svn", ".sec", ".venv", "venv",
     "node_modules", "site-packages", "__pycache__", ".cache", ".pytest_cache",
     ".mypy_cache", ".ruff_cache", ".tox", ".nox", "nimcache", ".nimcache",
     "nimbledeps", ".nimble"] or fileExists(path / "pyvenv.cfg")

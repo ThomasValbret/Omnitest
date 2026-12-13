@@ -88,7 +88,7 @@ def main(binary):
         git(seed, "commit", "-m", "results root")
         command(["git", "init", "--bare", "--initial-branch=results", central])
         git(seed, "push", str(central), "results")
-        omni("setup", "--root", work, "--results-repo", central)
+        omni("setup", "--root", work, "--results-repo", central, "--secrets-file", "")
         discovered = omni("discover", "--json").stdout
         assert "demo" in discovered and "ArbitraryRepositoryName" in discovered
         profile = state / "profiles" / "demo.json"

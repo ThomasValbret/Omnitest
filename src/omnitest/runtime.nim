@@ -228,11 +228,12 @@ proc workerMain*(root: string, specPath: string): int =
     let profile = field(spec, "profile")
     if profileVersion(root, profile) != field(spec, "profile_version"):
       raise newException(OmniError, "Environment profile changed; create a new campaign")
-    if environmentFingerprint(root, project, manifest) != field(spec, "environment_fingerprint"):
+    let snapshot = snapshotEnvironment(root, project, manifest)
+    if environmentFingerprint(snapshot.env) != field(spec, "environment_fingerprint"):
       raise newException(OmniError, "Effective environment changed; create a new campaign")
-    let env = buildEnvironment(root, project, manifest)
+    let env = snapshot.env
     env["OMNITEST_ATTEMPT_ID"] = field(spec, "attempt_id")
-    secrets = secretValues(root, project, manifest)
+    secrets = snapshot.secrets
     let unit = spec["unit"]
     let argv = strings(unit["argv"])
     if argv.len == 0:
@@ -358,6 +359,7 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     unit["attempts"] = newJArray()
     units.add(unit)
   let profile = profileName(project, manifest)
+  let snapshot = snapshotEnvironment(root, project, manifest)
   result = %*{"id": id, "project": field(project, "name"),
     "path": field(project, "path"), "source_sha": sha,
     "source_repository": field(project, "remote"),
@@ -367,7 +369,8 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "host": {"os": hostOS, "architecture": hostCPU},
     "omnitest_version": OmnitestVersion, "project_record": clone(project),
     "profile": profile, "profile_version": profileVersion(root, profile),
-    "environment_fingerprint": environmentFingerprint(root, project, manifest),
+    "environment_fingerprint": environmentFingerprint(snapshot.env),
+    "secrets_fingerprint": secretsFingerprint(snapshot.secrets),
     "units": units, "suites_expanded": false, "complete": false,
     "execution_complete": false,
     "publication": {"status": "pending"}}
@@ -567,6 +570,8 @@ proc expandSuites(root: string, store: Store, run, project: JsonNode) =
   if flag(run, "suites_expanded"): return
   let manifest = run["manifest"]
   let env = buildEnvironment(root, project, manifest)
+  if environmentFingerprint(env) != field(run, "environment_fingerprint"):
+    raise newException(OmniError, "Effective environment changed; create a new campaign")
   for suite in manifest["suites"]:
     let placeholder = %*{"id": field(suite, "id"), "suite_id": field(suite, "id"),
       "kind": "test", "depends_on": clone(suite["depends_on"]), "attempts": [],
@@ -604,6 +609,8 @@ proc expandSuites(root: string, store: Store, run, project: JsonNode) =
 
 proc preflightToolchains(root: string, store: Store, run, project: JsonNode) =
   let env = buildEnvironment(root, project, run["manifest"])
+  if environmentFingerprint(env) != field(run, "environment_fingerprint"):
+    raise newException(OmniError, "Effective environment changed; create a new campaign")
   let checks = checkToolchains(field(project, "path"), run["manifest"], env)
   run["toolchains"] = checks
   run["toolchains_blocked"] = %(not flag(checks, "ok"))

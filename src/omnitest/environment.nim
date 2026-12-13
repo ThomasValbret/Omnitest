@@ -1,8 +1,12 @@
 ## Local per-project environment profiles. Secrets are never part of a manifest.
 import std/[os, json, strtabs, strutils, sequtils, algorithm, times]
-import ./common
+import ./common, ./yek
 
 const BaseInherited = ["PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR"]
+
+type EnvironmentSnapshot* = object
+  env*: StringTableRef
+  secrets*: seq[string]
 
 proc validName*(name: string): bool =
   if name.len == 0 or name in [".", ".."]: return false
@@ -74,10 +78,8 @@ proc declaredNames(envNode: JsonNode): seq[string] =
     for name in strings(envNode["inherit"]):
       if name notin result: result.add(name)
 
-proc makeEnvironment(root: string, project, manifest: JsonNode,
-                     strict: bool): StringTableRef =
-  let node = environmentNode(manifest)
-  let profile = readProfile(root, profileName(project, manifest))
+proc makeEnvironment(node, profile: JsonNode, strict: bool,
+                     selected: ProjectSecrets): StringTableRef =
   result = newStringTable(modeCaseSensitive)
   for name in BaseInherited:
     if existsEnv(name): result[name] = getEnv(name)
@@ -97,6 +99,14 @@ proc makeEnvironment(root: string, project, manifest: JsonNode,
     if name notin profiledNames: profiledNames.add(name)
   for name in profiledNames:
     if profile["variables"].hasKey(name): result[name] = profile["variables"][name].getStr
+  # This local source selects its section from the registered project alone.
+  # Its values override other layers without copying them into a profile.
+  for name, value in selected.values:
+    result[name] = value
+  if node.hasKey("map"):
+    for target, source in node["map"]:
+      let sourceName = source.getStr.toUpperAscii
+      if selected.values.hasKey(sourceName): result[target] = selected.values[sourceName]
   if strict and node.hasKey("required"):
     var missing: seq[string]
     for name in strings(node["required"]):
@@ -104,37 +114,77 @@ proc makeEnvironment(root: string, project, manifest: JsonNode,
     if missing.len > 0:
       raise newException(OmniError, "Missing environment variables: " & missing.join(", "))
 
+proc makeSnapshot(node, profile: JsonNode, selected: ProjectSecrets,
+                  strict: bool): EnvironmentSnapshot =
+  result.env = makeEnvironment(node, profile, strict, selected)
+  # Every value from the selected section is secret, including undeclared names
+  # and source values used by a manifest mapping.
+  for key, value in selected.values:
+    if value.len > 0 and value notin result.secrets: result.secrets.add(value)
+  for key in declaredNames(node):
+    if key notin BaseInherited and result.env.hasKey(key):
+      let value = result.env[key]
+      if value.len > 0 and value notin result.secrets: result.secrets.add(value)
+
+proc snapshotEnvironment*(root: string, project: JsonNode, manifest: JsonNode,
+                          strict = true): EnvironmentSnapshot =
+  ## Values and redaction material come from the same profile/source reads.
+  ## This object stays in memory; it must never be serialized into run state.
+  let profile = readProfile(root, profileName(project, manifest))
+  let selected = projectSecrets(root, project)
+  makeSnapshot(environmentNode(manifest), profile, selected, strict)
+
 proc buildEnvironment*(root: string, project: JsonNode,
                        manifest: JsonNode): StringTableRef =
-  makeEnvironment(root, project, manifest, true)
+  snapshotEnvironment(root, project, manifest).env
 
-proc environmentFingerprint*(root: string, project: JsonNode, manifest: JsonNode): string =
+proc environmentFingerprint*(env: StringTableRef): string =
   ## Compare the complete effective environment across controller/worker restarts.
   ## Only the digest is persisted, locally; neither values nor this fingerprint
   ## belong in public reports. Sorting avoids process-dependent table ordering.
-  let effective = buildEnvironment(root, project, manifest)
   var names: seq[string]
-  for name, value in effective: names.add(name)
+  for name, value in env: names.add(name)
   names.sort()
   var canonical = newJArray()
-  for name in names: canonical.add(%(@[name, effective[name]]))
+  for name in names: canonical.add(%(@[name, env[name]]))
+  digest($canonical)
+
+proc environmentFingerprint*(root: string, project: JsonNode, manifest: JsonNode): string =
+  environmentFingerprint(buildEnvironment(root, project, manifest))
+
+proc secretsFingerprint*(secrets: seq[string]): string =
+  ## A local-only fingerprint of the redaction set, independent of PATH etc.
+  var unique: seq[string]
+  for value in secrets:
+    if value.len > 0 and value notin unique: unique.add(value)
+  unique.sort()
+  let canonical = %unique
   digest($canonical)
 
 proc checkEnvironment*(root: string, project: JsonNode, manifest: JsonNode): JsonNode =
   let name = profileName(project, manifest)
-  let env = makeEnvironment(root, project, manifest, false)
-  let node = environmentNode(manifest)
   let profile = readProfile(root, name)
+  let selected = projectSecrets(root, project)
+  let node = environmentNode(manifest)
+  let env = makeSnapshot(node, profile, selected, false).env
   var present = newJArray()
   var missing = newJArray()
   var capturedBase = newJArray()
+  var available: seq[string]
+  for key, value in selected.values: available.add(key)
+  available.sort()
   for key in BaseInherited:
     if profile["variables"].hasKey(key): capturedBase.add(%key)
-  for key in declaredNames(node):
+  var checkedNames = declaredNames(node)
+  for key in available:
+    if key notin checkedNames: checkedNames.add(key)
+  for key in checkedNames:
     if env.hasKey(key) and env[key].len > 0: present.add(%key)
     elif node.hasKey("required") and key in strings(node["required"]): missing.add(%key)
   %*{"profile": name, "version": profileVersion(root, name),
      "present": present, "missing": missing, "base_captured": capturedBase,
+     "secrets_source": {"path": selected.source, "status": selected.status,
+                        "section": selected.section, "available": available},
      "ok": missing.len == 0}
 
 proc importEnvironment*(root: string, project: JsonNode, manifest: JsonNode): JsonNode =
@@ -174,15 +224,7 @@ proc importEnvironment*(root: string, project: JsonNode, manifest: JsonNode): Js
               "not_found_in_shell": missing, "version": profileVersion(root, name)}
 
 proc secretValues*(root: string, project: JsonNode, manifest: JsonNode): seq[string] =
-  let node = environmentNode(manifest)
-  let env = makeEnvironment(root, project, manifest, false)
-  for key in declaredNames(node):
-    if key notin BaseInherited and env.hasKey(key) and env[key].len > 0 and env[key] notin result:
-      result.add(env[key])
-  if node.hasKey("inherit"):
-    for key in strings(node["inherit"]):
-      if key notin BaseInherited and env.hasKey(key) and env[key].len > 0 and env[key] notin result:
-        result.add(env[key])
+  snapshotEnvironment(root, project, manifest, false).secrets
 
 proc redact*(text: string, secrets: seq[string]): string =
   type Span = tuple[first, limit: int]

@@ -90,6 +90,7 @@ class Installation(unittest.TestCase):
         self.assertEqual(config["roots"], [str(self.work)])
         self.assertEqual(config["results_repository"], "https://github.com/ThomasValbret/Omnitest.git")
         self.assertEqual(config["results_branch"], "results")
+        self.assertEqual(config["secrets_file"], "/home/work/.sec/.yek")
         projects = json.loads(self.cli("projects", "--json").stdout)
         self.assertEqual([(p["name"], p["path"]) for p in projects], [("first", str(first_project))])
 
@@ -99,7 +100,7 @@ class Installation(unittest.TestCase):
         profile_before = profile.read_bytes()
         self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
         self.cli("setup", "--results-repo", "https://example.invalid/custom/results.git",
-                 "--results-branch", "keep-results", "--interval", "37")
+                 "--results-branch", "keep-results", "--interval", "37", "--secrets-file", "")
         custom_before = json.loads((self.state / "config.json").read_text())
         note = self.prefix / "personal-note.txt"
         note.write_text("Preserve unrelated installation contents.\n")
