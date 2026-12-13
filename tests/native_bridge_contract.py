@@ -271,6 +271,95 @@ class NativeBridgeContract(unittest.TestCase):
                           self.classic_keys.stat().st_mtime_ns), self.keys_before)
         self.assert_no_provider_work()
 
+    def test_context_initializer_authorizes_only_the_proven_historical_operator(self):
+        before = {"parent": files_snapshot(self.parent), "child": files_snapshot(self.output)}
+        initialized = json.loads(self.omni("native", "configure", "nimagent", "--context-parent",
+                                          self.parent, "--key-file", self.key_file).stdout)
+        self.assertEqual(initialized["source_sha"], self.fixture_info["source_sha"])
+        local = json.loads((self.state / "native-bindings/nimagent.json").read_text())
+        approval = next(binding for binding in local["bindings"].values() if binding["kind"] == "authorization")
+        scope = json.loads(Path(approval["path"]).read_text())
+        self.assertEqual(scope["allowed_source_shas"], [self.fixture_info["source_sha"]])
+        self.assertNotIn(self.discovery_sha, scope["allowed_source_shas"])
+        self.assertEqual(files_snapshot(self.parent), before["parent"])
+        self.assertEqual(files_snapshot(self.output), before["child"])
+        self.assert_no_provider_work()
+
+    def test_stale_financial_parent_completion_cannot_authorize_synchronization(self):
+        # A completion marker is only relevant to its own native owner and plan.
+        owner_path = self.parent / "owner.json"
+        owner = json.loads(owner_path.read_text())
+        owner.update(protocol="nimagent-live-campaign/1", repository=str(self.operator),
+                     operator_sha=self.fixture_info["source_sha"])
+        owner_path.write_text(json.dumps(owner))
+        summary_path = self.parent / "summary.json"
+        summary = json.loads(summary_path.read_text())
+        summary.update(protocol="nimagent-live-campaign/1", campaign_id="parent", plan_sha256="0" * 64)
+        summary_path.write_text(json.dumps(summary))
+        before = {"parent": files_snapshot(self.parent), "child": files_snapshot(self.output)}
+        rejected = self.omni("plan", "nimagent", "--json", expected=2)
+        self.assertIn("completion summary does not match", rejected.stderr)
+        self.assertIn("no checkout was synchronized", rejected.stderr)
+        self.assertEqual(self.git(self.discovery, "rev-parse", "HEAD"), self.discovery_sha)
+        self.assertEqual(self.git(self.operator, "rev-parse", "HEAD"), self.fixture_info["source_sha"])
+        self.assertEqual(files_snapshot(self.parent), before["parent"])
+        self.assertEqual(files_snapshot(self.output), before["child"])
+        self.assert_no_provider_work()
+
+    def test_shared_operator_checkout_is_preserved_when_remote_advances(self):
+        # A local ignored manifest allows a fixture to describe the old checkout
+        # without altering the historical Git revision or its clean status.
+        manifest_path = self.operator / ".omnitest.json"
+        (self.operator / ".git/info/exclude").write_text(".omnitest.json\n")
+        manifest_path.write_bytes((self.discovery / ".omnitest.json").read_bytes())
+        branch = self.git(self.operator, "branch", "--show-current")
+        self.git(self.operator, "push", "-u", "origin", branch)
+        advanced = self.root / "remote-advance"
+        self.command("git", "clone", "-q", "--branch", branch, self.native_remote, advanced)
+        self.git(advanced, "config", "user.name", "Omnitest fixture")
+        self.git(advanced, "config", "user.email", "fixture@invalid")
+        (advanced / ".omnitest.json").write_bytes(manifest_path.read_bytes())
+        (advanced / "new-remote-revision.txt").write_text("must not replace the historical operator\n")
+        self.git(advanced, "add", ".omnitest.json", "new-remote-revision.txt")
+        self.git(advanced, "commit", "-qm", "remote is ahead of the historical operator")
+        self.git(advanced, "push", "origin", branch)
+        advanced_sha = self.git(advanced, "rev-parse", "HEAD")
+        self.assertNotEqual(advanced_sha, self.fixture_info["source_sha"])
+        self.assertEqual(self.git(self.operator, "status", "--porcelain"), "")
+
+        self.state = self.root / "shared-state"
+        self.environment["OMNITEST_HOME"] = str(self.state)
+        self.omni("setup", "--root", self.fixture, "--results-repo", self.central,
+                  "--secrets-file", self.classic_keys)
+        self.omni("register", self.operator, "--name", "nimagent")
+        self.omni("native", "configure", "nimagent", "--bindings", self.root / "bindings.json")
+        before = {"parent": files_snapshot(self.parent), "child": files_snapshot(self.output)}
+        # No --offline: the guard itself must prevent the otherwise valid FF.
+        planned = json.loads(self.omni("plan", "nimagent", "--json").stdout)
+        self.assertEqual(planned["native"]["native_campaign_id"], self.fixture_info["native_campaign_id"])
+        self.assertEqual(planned["native"]["source_sha"], self.fixture_info["source_sha"])
+        self.assertEqual(self.git(self.operator, "rev-parse", "HEAD"), self.fixture_info["source_sha"])
+        self.assertFalse((self.operator / "new-remote-revision.txt").exists())
+        self.assertEqual(files_snapshot(self.parent), before["parent"])
+        self.assertEqual(files_snapshot(self.output), before["child"])
+
+        # The legacy synchronization path must also consult explicit bindings;
+        # it cannot obtain a v2 fiche by advancing the protected operator.
+        legacy = {"schema_version": 1, "name": "nimagent", "tests": [{"id": "never", "argv": ["false"]}]}
+        for value in (legacy, None):
+            if value is None:
+                manifest_path.unlink()
+            else:
+                manifest_path.write_text(json.dumps(value))
+            refusal = self.omni("run", "nimagent", "--new", expected=2)
+            self.assertIn("historical native operator", refusal.stderr)
+            self.assertIn("preserved", refusal.stderr)
+            self.assertEqual(self.git(self.operator, "rev-parse", "HEAD"), self.fixture_info["source_sha"])
+            self.assertFalse((self.operator / "new-remote-revision.txt").exists())
+        self.assertEqual(files_snapshot(self.parent), before["parent"])
+        self.assertEqual(files_snapshot(self.output), before["child"])
+        self.assert_no_provider_work()
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):

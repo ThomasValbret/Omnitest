@@ -186,6 +186,8 @@ proc showRun(run: JsonNode, asJson = false) =
       echo "  native=" & common.getStr(native, "native_campaign_id", "not planned") &
         " campaign=" & common.getStr(native, "campaign") &
         " phase=" & common.getStr(state, "state", "unknown")
+      if native.hasKey("origin"):
+        echo "  origin=" & common.getStr(native, "origin")
       if native.hasKey("tmux"):
         echo "  tmux=" & common.getStr(native["tmux"], "session", common.getStr(native["tmux"], "session_name"))
       echo "  passed=" & $getInt(counts, "passed") & " failed=" & $getInt(counts, "failed") &
@@ -236,10 +238,14 @@ proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
     if identityAlive(identity):
       absentSince = getMonoTime()
     elif (getMonoTime() - absentSince).inMilliseconds >= 1000:
-      if restarts >= 3:
-        raise newException(OmniError,
-          "Controller could not recover after three restarts; inspect logs and use omnitest resume " & id)
-      inc restarts
+      let observingExternal = run.hasKey("native") and
+        common.getStr(run["native"], "origin") == "external" and
+        not run["native"].hasKey("tmux")
+      if not observingExternal:
+        if restarts >= 3:
+          raise newException(OmniError,
+            "Controller could not recover after three restarts; inspect logs and use omnitest resume " & id)
+        inc restarts
       try: dispatchRun(root, store, run)
       except LockBusyError:
         # A concurrent controller can hold the lock before its identity is saved.
@@ -341,9 +347,16 @@ proc nativeSelection(root: string, store: Store, project: JsonNode,
         raise newException(LockBusyError, "Project preparation is still owned by another command; inspect omnitest status")
       sleep(50)
   defer: releaseLock(lock)
+  let reserved = getNativeRun(store, projectName, common.getStr(requested, "request_id"))
+  if reserved.kind != JNull:
+    if flag(args, "new"):
+      raise newException(OmniError, "This native request already exists; --new cannot duplicate it")
+    return reserved
   var parsed = inspected.value
   var sha: string
-  if flag(args, "offline"):
+  let preserveOperator = not flag(args, "offline") and
+    guardNimagentDiscoverySync(root, project, parsed)
+  if flag(args, "offline") or preserveOperator:
     let executionLock = acquireLock(root / "locks" / ("worker-" & digest(projectName) & ".lock"))
     defer: releaseLock(executionLock)
     sha = currentSha(project)
@@ -450,6 +463,10 @@ proc startProject(root: string, store: Store, name: string, args: Arguments): in
               raise newException(OmniError, "Tracked local changes must be committed before a campaign")
           finally: releaseLock(workerLock)
         else:
+          let inspected = inspectManifest(project)
+          if guardNimagentDiscoverySync(root, project, inspected.value):
+            raise newException(OmniError,
+              "This checkout is the historical native operator and was preserved; configure a separate existing checkout with the native manifest for discovery before launching")
           let prepared = syncProject(root, project, lockHeld = true)
           parsed = prepared.manifest
           sha = prepared.sha

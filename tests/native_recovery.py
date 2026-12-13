@@ -19,21 +19,18 @@ import time
 import unittest
 
 BINARY = str(Path(sys.argv.pop(1)).resolve()) if len(sys.argv) > 1 else str(Path("bin/omnitest").resolve())
-TMUX = shutil.which("tmux")
-if not TMUX:
-    local = Path("/workspace/scratch/890277c8b5a6/tmux-root/usr/bin/tmux")
-    if local.is_file():
-        TMUX = str(local)
-if not TMUX:
-    raise SystemExit("These tests require a real tmux 3.2+ executable in PATH")
-try:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM):
-        pass
-except OSError as error:
-    raise SystemExit(
-        f"Native recovery tests cannot start: this executor rejects Unix sockets "
-        f"({error.strerror}). Real tmux is mandatory; no native test was skipped or passed."
-    )
+TMUX = os.environ.get("OMNITEST_TEST_TMUX") or shutil.which("tmux")
+def require_real_tmux():
+    if not TMUX:
+        raise RuntimeError("These tests require a real tmux 3.2+ executable in PATH")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM):
+            pass
+    except OSError as error:
+        raise RuntimeError(
+            f"Native recovery tests cannot start: this executor rejects Unix sockets "
+            f"({error.strerror}). Real tmux is mandatory; no native test was skipped or passed."
+        ) from error
 
 ADAPTER = r'''
 import argparse, fcntl, hashlib, json, os, sys, time
@@ -55,7 +52,8 @@ def identity(pid):
     except (OSError,ValueError): return ''
 
 args=argparse.ArgumentParser(); args.add_argument('--request'); args.add_argument('--response'); args=args.parse_args()
-request=json.loads(Path(args.request).read_text()); op=request['operation']; output=Path(request['execution']['output'])
+request=json.loads(Path(args.request).read_text()); op=request['operation']
+output=Path(request['parameters'].get('external_output',request['execution']['output']))
 control=Path(request['parameters']['control']); mode=request['parameters'].get('mode','normal')
 state_path=output/'state.json'
 state=json.loads(state_path.read_text()) if state_path.exists() else {'phase':'planned','calls':0,'holds':0,'start':0,'resume':0,'pid':0}
@@ -69,7 +67,8 @@ def snapshot():
     complete=state['phase']=='completed'
     live=identity(state.get('pid',0))
     return {'execution':{'state':state['phase'],'complete':complete,'resumable':not complete,
-                        'live_processes':[{'identity':live}] if live else []},
+                        'live_processes':[{'pid':state['pid'],'identity':'' if mode=='external_unverified' else live,
+                                           'verified':mode!='external_unverified'}] if live else []},
             'harness':{'qualified':complete,'source_clean':True,'invalid_harness':False},
             'results':{'counts':{'passed':0 if mode=='business_failed' else int(complete),
                                  'failed':int(complete and mode=='business_failed'),
@@ -101,6 +100,8 @@ try:
                            'argv':[sys.executable,str(Path(__file__).resolve())],'output':str(output)}
     elif op=='prepare':
         if state['phase']=='planned': state['phase']='prepared'; atomic(state_path,state)
+    elif op=='status':
+        pass  # The shared snapshot below is a read-only observation.
     elif op=='reconcile':
         if state['phase']=='running' and not identity(state.get('pid',0)):
             state['phase']='blocked' if state['holds'] else 'interrupted'; state['pid']=0; atomic(state_path,state)
@@ -162,13 +163,14 @@ def alive(pid):
     except (OSError,ValueError): return False
 
 
-class NativeRecovery(unittest.TestCase):
+class NativeFixture(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix="omnitest-native-")
         self.base=Path(self.tmp.name); self.repo=self.base/"project"; self.repo.mkdir()
         self.state=self.base/"state"; self.control=self.base/"control"; self.control.mkdir()
+        self.external_processes=[]
         self.env={**os.environ,"OMNITEST_HOME":str(self.state),
-                  "PATH":str(Path(TMUX).parent)+os.pathsep+os.environ.get("PATH",""),
+                  "PATH":(str(Path(TMUX).parent)+os.pathsep if TMUX else "")+os.environ.get("PATH",""),
                   "OPENAI_API_KEY":"fixture-parent-key-must-never-reach-tmux"}
         self.cli("setup","--root",str(self.base),"--secrets-file","")
         self.git("init","-q"); self.git("config","user.name","Native fixture")
@@ -189,7 +191,11 @@ class NativeRecovery(unittest.TestCase):
             if pid>1 and alive(pid):
                 try: os.kill(pid,signal.SIGKILL)
                 except ProcessLookupError: pass
-        subprocess.run([TMUX,"-S",str(self.state/"tmux.sock"),"kill-server"],capture_output=True)
+        for process in self.external_processes:
+            if process.poll() is None: process.kill()
+            process.wait(timeout=3)
+        if TMUX and (self.state/"tmux.sock").exists():
+            subprocess.run([TMUX,"-S",str(self.state/"tmux.sock"),"kill-server"],capture_output=True)
         self.tmp.cleanup()
 
     def cli(self,*args,expected=0,timeout=20):
@@ -200,11 +206,11 @@ class NativeRecovery(unittest.TestCase):
     def git(self,*args):
         return subprocess.run(["git",*args],cwd=self.repo,check=True,capture_output=True,text=True).stdout.strip()
 
-    def configure(self,mode="normal",publication="disabled"):
+    def configure(self,mode="normal",publication="disabled",parameters=None):
         self.manifest={"schema_version":2,"name":"nativefixture","default_campaign":"context",
           "campaigns":[{"id":"context","request_id":"fixture-request","driver":"native_campaign",
             "adapter":"fixture","protocol":"omnitest-native-campaign/1","backend":"tmux",
-            "parameters":{"control":str(self.control),"mode":mode},"bindings":{},"recovery":"native",
+            "parameters":{"control":str(self.control),"mode":mode,**(parameters or {})},"bindings":{},"recovery":"native",
             "publication":publication,"adapter_argv":[sys.executable,"native_fixture.py"]}]}
         (self.repo/".omnitest.json").write_text(json.dumps(self.manifest))
         self.git("add","."); self.git("commit","-qm","Native fixture")
@@ -237,6 +243,32 @@ class NativeRecovery(unittest.TestCase):
     def finish(self):
         (self.control/"release").write_text("done")
         return self.until(lambda:self.latest() if self.latest() and self.latest()["complete"] else None)
+
+    def start_external(self):
+        output=self.control/"historical"; output.mkdir()
+        self.configure("external_unverified",parameters={"external_output":str(output)})
+        script=r'''
+import json,os,sys,time
+from pathlib import Path
+output=Path(sys.argv[1]); control=Path(sys.argv[2])
+state={'phase':'running','calls':1,'holds':0,'start':0,'resume':0,'pid':os.getpid()}
+def save():
+    temp=output/'state.tmp'; temp.write_text(json.dumps(state)); os.replace(temp,output/'state.json')
+save()
+while not (control/'release').exists() and not (output/'stop').exists(): time.sleep(.025)
+state['phase']='paused' if (output/'stop').exists() else 'completed'; state['pid']=0; save()
+'''
+        process=subprocess.Popen([sys.executable,"-c",script,str(output),str(self.control)],
+                                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        self.external_processes.append(process)
+        self.until(lambda:(output/"state.json").exists())
+        return process
+
+
+class NativeRecovery(NativeFixture):
+    @classmethod
+    def setUpClass(cls):
+        require_real_tmux()
 
     def test_plan_is_not_submitted_and_terminal_request_never_restarts(self):
         self.cli("plan","nativefixture","--offline","--json")
@@ -304,6 +336,27 @@ class NativeRecovery(unittest.TestCase):
         self.cli("resume",run["id"],"--wait")
         self.assertEqual(self.latest()["id"],run["id"])
         self.assertEqual(self.latest()["status"],"passed")
+        self.assertEqual(self.ledger()["calls"],1)
+        self.assertEqual(self.ledger()["resume"],1)
+
+    def test_explicit_resume_does_not_restore_the_previous_pause_after_controller_death(self):
+        self.cli("nativefixture","--offline")
+        self.running(); original=self.latest()
+        self.cli("stop",original["id"])
+        self.until(lambda:self.latest()["complete"])
+        self.cli("resume",original["id"])
+        resumed=self.until(lambda:self.ledger() if self.ledger() and
+                           self.ledger()["phase"]=="running" and self.ledger()["resume"]==1 else None)
+        run=self.latest()
+        self.assertFalse(run["native"]["user_paused"])
+        os.kill(run["controller_pid"],signal.SIGKILL)
+        self.until(lambda:not alive(run["controller_pid"]))
+        self.cli("nativefixture","--offline")
+        self.until(lambda:self.latest()["native"]["generation"]>run["native"]["generation"])
+        self.assertTrue(alive(resumed["pid"]))
+        final=self.finish()
+        self.assertEqual(final["id"],original["id"])
+        self.assertEqual(final["status"],"passed")
         self.assertEqual(self.ledger()["calls"],1)
         self.assertEqual(self.ledger()["resume"],1)
 
@@ -391,7 +444,8 @@ class NativeRecovery(unittest.TestCase):
             worker=json.loads(marker.read_text())
             launcher.kill(); launcher.communicate(timeout=3)
             self.until(lambda:not alive(worker["pane_pid"]),timeout=22)
-            self.assertIsNone(self.ledger())
+            self.assertEqual(self.ledger()["calls"],0)
+            self.assertEqual(self.ledger()["start"],0)
             original=self.latest()
             self.assertNotIn("tmux",original["native"])
             (self.control/"release").write_text("done")
@@ -406,6 +460,68 @@ class NativeRecovery(unittest.TestCase):
             if worker and alive(worker["pid"]):
                 try: os.kill(worker["pid"],signal.SIGKILL)
                 except ProcessLookupError: pass
+
+    def test_external_campaign_uses_tmux_only_for_its_first_safe_resume(self):
+        historical=self.start_external()
+        self.cli("nativefixture","--offline")
+        adopted=self.latest()
+        self.assertEqual(adopted["native"]["origin"],"external")
+        self.assertNotIn("tmux",adopted["native"])
+        self.assertFalse((self.state/"tmux.sock").exists())
+        historical.kill(); historical.wait(timeout=3)
+        (self.control/"release").write_text("done")
+        self.cli("nativefixture","--offline","--wait")
+        final=self.latest()
+        self.assertEqual(final["id"],adopted["id"])
+        self.assertEqual(final["native"]["native_campaign_id"],adopted["native"]["native_campaign_id"])
+        self.assertEqual(final["native"]["plan_sha256"],adopted["native"]["plan_sha256"])
+        self.assertIn("tmux",final["native"])
+        self.assertEqual(final["status"],"passed")
+        self.assertEqual(self.ledger()["calls"],1)
+        self.assertEqual(self.ledger()["start"],0)
+        self.assertEqual(self.ledger()["resume"],1)
+
+
+class NativeExternalObservation(NativeFixture):
+    def test_external_campaign_finishes_without_creating_a_session(self):
+        historical=self.start_external()
+        self.cli("nativefixture","--offline")
+        adopted=self.latest()
+        self.assertEqual(adopted["native"]["origin"],"external")
+        self.assertTrue(adopted["native"]["submitted"])
+        self.assertTrue(adopted["native"]["start_intent"])
+        self.assertFalse(adopted["complete"])
+        self.assertNotIn("tmux",adopted["native"])
+        self.assertFalse((self.state/"tmux.sock").exists())
+        self.assertEqual(self.cli("attach",adopted["id"],expected=2).returncode,2)
+        shown=json.loads(self.cli("status",adopted["id"],"--json").stdout)
+        self.assertEqual(shown["native"]["origin"],"external")
+        self.assertTrue(alive(historical.pid))
+        waiting=subprocess.Popen([BINARY,"nativefixture","--offline","--wait"],cwd=self.repo,
+                                 env=self.env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            # Observation can last beyond the controller restart allowance.
+            time.sleep(4.5)
+            self.assertIsNone(waiting.poll())
+            self.assertTrue(alive(historical.pid))
+            self.assertFalse((self.state/"tmux.sock").exists())
+            (self.control/"release").write_text("done")
+            stdout,stderr=waiting.communicate(timeout=10)
+            self.assertEqual(waiting.returncode,0,stdout+stderr)
+        finally:
+            if waiting.poll() is None: waiting.kill(); waiting.communicate(timeout=3)
+        historical.wait(timeout=3)
+        final=self.latest()
+        self.assertEqual(final["id"],adopted["id"])
+        self.assertEqual(final["status"],"passed")
+        self.assertEqual(final["native"]["generation"],0)
+        self.assertEqual(final["native"]["native_campaign_id"],adopted["native"]["native_campaign_id"])
+        self.assertEqual(final["native"]["plan_sha256"],adopted["native"]["plan_sha256"])
+        self.assertEqual(self.ledger()["calls"],1)
+        self.assertEqual(self.ledger()["start"],0)
+        self.assertEqual(self.ledger()["resume"],0)
+        self.assertNotIn("tmux",final["native"])
+        self.assertFalse((self.state/"tmux.sock").exists())
 
 
 if __name__=="__main__": unittest.main()

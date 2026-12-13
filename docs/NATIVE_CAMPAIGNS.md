@@ -7,13 +7,28 @@ report. Command units, Nim suites and pytest suites keep their v1 behavior.
 
 ## The operator path
 
-Install tmux 3.2 or newer, update Omnitest, and use the NimAgent revision containing
-`scripts/qa/omnitest_native.py` and its v2 `.omnitest.json`. The budget-continuation
+Install tmux 3.2 or newer and update Omnitest. Before updating a NimAgent checkout,
+identify any historical operator recorded in the existing campaign's `owner.json`.
+Do not run an indiscriminate `git pull` in that operator checkout: its original
+path, revision, script and interpreter remain part of the campaign identity.
+Use a discovery checkout containing `scripts/qa/omnitest_native.py` and its v2
+`.omnitest.json`. The budget-continuation
 change from NimAgent PR #203 is a prerequisite; it alone does not provide the
 native bridge. Omnitest does not change source branches or create project
 worktrees. New campaigns synchronize the configured branch by fast-forward.
 Existing native campaigns retain their recorded source and historical operator
 checkout; recovery does not pull a new runner.
+
+Configure the local campaign references before its first online launch. Omnitest
+inspects the explicit native evidence before synchronization. A verified
+successor whose operator is the discovery checkout is adopted without advancing
+that checkout, even when its remote branch has newer commits. An inconsistent or
+ambiguous successor claim blocks synchronization. If that protected checkout has
+only a v1 manifest or no manifest, use a separate existing checkout with the native
+manifest for discovery; Omnitest preserves the original operator. A project with
+no native manifest and no configured native references has no evidence from which
+Omnitest can identify an external historical campaign, so configure those
+references before using an online update for such a migration.
 
 The initial adapter is delivered separately in
 [NimAgent PR #204](https://github.com/ThomasValbret/NimAgentLibrary/pull/204), at
@@ -37,7 +52,9 @@ modify permissions, run tests, claim a predecessor, or admit any provider POST.
 
 This explicit initializer is limited to the approved `context` experiment, 120
 seconds per request, two repetitions, the named `openai-eur5-2026-12-13` allowance,
-and at most 384 physical POSTs. It saves the local scope and current operator SHA.
+and at most 384 physical POSTs. It saves the local scope with the verified
+historical operator SHA when a financial successor already exists; otherwise it
+uses the current project SHA. The scope admits only that one revision.
 It does not calculate a fresh provider budget. The native runner validates the
 actual plan, inherited ledger, single-successor claim and one-time allowance.
 The operator's historic authorization or this local scope must match before the
@@ -92,6 +109,13 @@ New starts and safe native resumptions run an Omnitest controller inside a real
 pane, using a private socket under the state directory and deterministic session
 name. The personal tmux configuration is ignored. The pane runs the controller;
 its creation is not a successful test result.
+
+Before creating a session, Omnitest plans or observes the native identity without
+preparing or launching paid work. An already active historical campaign is
+reported as `origin: external`; observation creates no tmux session and does not
+claim an unverified legacy PID. `--wait` follows its receipts in place. If it
+finishes, finalization preserves that session-free history. A later safe native
+resume uses tmux for the same campaign, output and financial history.
 
 Durable generation-specific permits precede live work. A gate coordinates permit
 revocation and the native lifetime lock. The bridge obtains ownership and writes

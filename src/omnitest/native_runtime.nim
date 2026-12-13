@@ -117,7 +117,12 @@ proc importResponse(store: Store, run, response: JsonNode, operation: string, pe
       if not run.hasKey("finished_at"): run["finished_at"] = %nowIso()
     else:
       run["status"] = %state
-    if state == "paused": native["user_paused"] = %true
+    # A status/reconcile read during an explicit resume still describes the
+    # preceding pause. It must not restore the operator flag we just cleared.
+    # A new pause returned by stop or resume remains authoritative.
+    if state == "paused" and not (operation in ["status", "reconcile"] and
+        getBool(native, "resume_requested")):
+      native["user_paused"] = %true
   if data.hasKey("recovery"):
     let recovery = data["recovery"]
     if recovery.kind != JObject or field(recovery, "action") notin ["observe", "resume", "blocked", "finalize"] or
@@ -209,11 +214,87 @@ proc handoff(root: string, store: Store, run, observed: JsonNode): int =
       field(ready, "pane_id") != field(observed, "pane_id") or not identityAlive(field(ready, "identity")):
     raise newException(OmniError, "tmux session ownership was not acknowledged; no native launch was permitted")
   run["native"]["tmux"] = clone(observed)
+  if field(run["native"], "origin").len == 0: run["native"]["origin"] = %"tmux"
   run["controller_pid"] = %getInt(observed, "pane_pid")
   run["controller_identity"] = ready["identity"]
   save(store, run, "native_tmux_owned")
   writeJson(launchPath(root, id), %*{"run_id": id, "generation": generation, "allowed": true})
   getInt(observed, "pane_pid")
+
+proc hasNativeProcesses(native: JsonNode): bool =
+  let execution = node(node(native, "status"), "execution")
+  execution.hasKey("live_processes") and execution["live_processes"].kind == JArray and
+    execution["live_processes"].len > 0
+
+proc finishObserved(root: string, store: Store, run: JsonNode) =
+  try: finishNativePublication(root, store, run)
+  except CatchableError:
+    run["publication"] = %*{"status": "pending", "reason": "Native execution is complete; publication needs reconciliation"}
+  run["complete"] = %true
+  save(store, run, "native_historical_completion_observed")
+
+proc observeBeforeTmux(root: string, store: Store, run: JsonNode, explicitResume: bool): bool =
+  ## Planning can discover an already running historical native campaign. It
+  ## stays in its original terminal until the adapter authorizes a new start.
+  let native = run["native"]
+  if native.hasKey("tmux"): return false
+  let lock = acquireLock(projectLock(root, field(run, "project")))
+  defer: releaseLock(lock)
+  native["submitted"] = %true
+  if explicitResume:
+    native["resume_requested"] = %true
+    native["user_paused"] = %false
+    let stop = directory(root, field(run, "id")) / "stop.request"
+    if fileExists(stop): removeFile(stop)
+  run["complete"] = %false
+  save(store, run, "native_prelaunch_observation")
+  try:
+    if field(native, "origin") == "external" and field(native, "native_campaign_id").len > 0:
+      discard invoke(root, store, run, "status")
+    else:
+      preparePlan(root, store, run, false)
+    if getBool(run, "execution_complete"):
+      if field(native, "origin").len == 0: native["origin"] = %"historical"
+      finishObserved(root, store, run)
+      return true
+    let phase = field(node(node(native, "status"), "execution"), "state")
+    if hasNativeProcesses(native):
+      # The adapter may know that a legacy worker is alive without proving its
+      # PID identity. That is sufficient to forbid a second runner, never to
+      # signal the reported PID or claim ownership of its terminal.
+      native["origin"] = %"external"
+      native["start_intent"] = %true
+      run["status"] = %"running"
+      save(store, run, "native_external_process_observed")
+      return true
+    if field(native, "origin") == "external" or phase in ["running", "paused", "interrupted", "blocked"]:
+      native["origin"] = %"external"
+      native["start_intent"] = %true
+      discard invoke(root, store, run, "reconcile")
+      if getBool(run, "execution_complete"):
+        finishObserved(root, store, run)
+        return true
+      let recovery = node(native, "recovery")
+      if hasNativeProcesses(native) or field(recovery, "action") == "observe":
+        run["status"] = %"running"
+        save(store, run, "native_external_process_observed")
+        return true
+      if field(recovery, "action") != "resume" or not getBool(recovery, "allowed"):
+        let currentPhase = field(node(node(native, "status"), "execution"), "state")
+        run["status"] = %(if currentPhase == "paused": "paused" else: "blocked")
+        run["reason"] = %"Native receipts do not authorize further execution; inspect status and the native recovery decision"
+        run["complete"] = %true
+        save(store, run, "native_external_recovery_blocked")
+        try: finishNativePublication(root, store, run)
+        except CatchableError: discard
+        return true
+    false
+  except CatchableError as error:
+    if getBool(run, "execution_complete"):
+      finishObserved(root, store, run)
+    else:
+      recordFailure(store, run, error)
+    true
 
 proc startNativeDetached*(root, runId: string, explicitResume = false): int =
   let store = openStore(root)
@@ -236,6 +317,7 @@ proc startNativeDetached*(root, runId: string, explicitResume = false): int =
   let launch = readOptional(launchPath(root, runId))
   if identityAlive(field(run, "controller_identity")) and getBool(launch, "allowed"):
     return getInt(run, "controller_pid")
+  if observeBeforeTmux(root, store, run, explicitResume): return 0
   discard tmuxVersion()
   let observed = inspectTmux(root, runId)
   if observed.kind == JObject:
