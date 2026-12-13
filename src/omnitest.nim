@@ -1,5 +1,5 @@
 import std/[os, strutils, json, tables, sets, monotimes, times]
-import omnitest/[common, storage, manifest, environment, projects, publisher, runtime]
+import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 
 const Version = OmnitestVersion
 const Help = """
@@ -13,7 +13,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest init <project-or-path>
   omnitest env import <project> --declared
   omnitest env check <project>
-  omnitest plan <project> | doctor <project>
+  omnitest plan <project> | doctor [project]
   omnitest <project> [--wait] [--new] [--offline] [--suite id] [--no-publish]
   omnitest run <project> [same options]
   omnitest resume <project-or-run-id> [--wait]
@@ -29,8 +29,10 @@ Omnitest — durable test campaigns for Nim and Python
 
 Global: --state <directory> (or OMNITEST_HOME), --json, --help, --version.
 The default command detaches execution from the terminal. --wait returns the test result.
-Commands never create a project branch or worktree. Secrets stay in local profiles.
+Commands never create a project branch or worktree. Secrets stay in .yek or local profiles.
 Both discover and projects rescan existing repositories. --root saves the workspace root.
+Project selectors ignore case and accept nimagent/nimagentlibrary or a checkout path.
+Doctor without a project inventories the workspace without executing project probes.
 """
 
 type Arguments = object
@@ -69,41 +71,96 @@ proc at(args: Arguments, index: int, usage: string): string =
   if index >= args.positional.len: raise newException(OmniError, usage)
   args.positional[index]
 
-proc projectByName(root: string, store: Store, name: string): JsonNode =
-  result = getProject(store, name)
-  if result.kind == JNull:
-    discard discoverProjects(root, store)
-    result = getProject(store, name)
-  if result.kind == JNull:
-    for candidate in listProjects(store):
-      if common.getStr(candidate, "name").toLowerAscii == name.toLowerAscii: return candidate
-    raise newException(OmniError, "Unknown project: " & name & ". Use discover, register, or add.")
+proc validateArguments(args: Arguments) =
+  let command = args.positional[0]
+  var maximum = 1
+  var minimum = 1
+  var allowed: seq[string] = @["state", "json", "help", "version"]
+  case command
+  of "setup": allowed.add @["root", "results-repo", "results-branch", "interval", "secrets-file"]
+  of "discover", "projects": allowed.add "root"
+  of "add", "register", "init":
+    minimum = 2; maximum = 2
+    allowed.add "name"
+  of "env":
+    minimum = 3; maximum = 3
+    if args.positional.len > 1 and args.positional[1] == "import": allowed.add "declared"
+  of "doctor", "status", "publish":
+    maximum = 2
+    if command == "publish": allowed.add "pending"
+  of "plan", "stop", "report", "clean", "__run", "__worker": minimum = 2; maximum = 2
+  of "run":
+    minimum = 2; maximum = 2
+    allowed.add @["wait", "new", "offline", "suite", "no-publish"]
+  of "resume":
+    minimum = 2; maximum = 2
+    allowed.add "wait"
+  of "logs":
+    minimum = 2; maximum = 2
+    allowed.add "follow"
+  of "serve": allowed.add "once"
+  of "service":
+    minimum = 2; maximum = 2
+    if args.positional.len > 1 and args.positional[1] == "install": allowed.add @["enable", "linger"]
+  else: allowed.add @["wait", "new", "offline", "suite", "no-publish"]
+  if args.positional.len < minimum or args.positional.len > maximum:
+    raise newException(OmniError, "Wrong number of arguments for " & command & "; see omnitest --help")
+  for argument in args.positional:
+    if argument.strip.len == 0:
+      raise newException(OmniError, "Project or campaign selector must be non-empty")
+  for option in ["root", "name", "suite"]:
+    if flag(args, option) and opt(args, option).strip.len == 0:
+      raise newException(OmniError, "Option --" & option & " requires a non-empty value")
+  for option in args.options.keys:
+    if option notin allowed:
+      raise newException(OmniError, "Option --" & option & " is not supported by " & command)
 
 proc localManifest(project: JsonNode): JsonNode =
-  let location = common.getStr(project, "path") / common.getStr(project, "manifest", ".omnitest.json")
-  if not fileExists(location):
+  let location = manifestPath(project)
+  if dirExists(location):
+    raise newException(OmniError, "A directory occupies the project manifest filename; select a regular manifest file")
+  if not manifestEntryExists(location):
     raise newException(OmniError, "Project manifest missing. Run omnitest init " & common.getStr(project, "name"))
   loadManifest(location)
 
-proc selectRun(store: Store, selector: string): JsonNode =
-  result = getRun(store, selector)
-  if result.kind != JNull: return
-  let records = listRuns(store, selector)
-  if records.len == 0: raise newException(OmniError, "No campaign found: " & selector)
-  result = records[0]
+proc runSummary(run: JsonNode): JsonNode =
+  var reasons = newJArray()
+  if common.getStr(run, "reason").len > 0:
+    reasons.add(%*{"area": "campaign", "reason": common.getStr(run, "reason")})
+  if run.hasKey("units"):
+    for unit in run["units"]:
+      if common.getStr(unit, "reason").len > 0:
+        reasons.add(%*{"area": "unit", "unit": common.getStr(unit, "id"),
+          "reason": common.getStr(unit, "reason")})
+      if unit.hasKey("attempts") and unit["attempts"].len > 0:
+        let attempt = unit["attempts"][unit["attempts"].len - 1]
+        if common.getStr(attempt, "reason").len > 0:
+          reasons.add(%*{"area": "unit", "unit": common.getStr(unit, "id"),
+            "reason": common.getStr(attempt, "reason")})
+  result = %*{"id": common.getStr(run, "id"), "project": common.getStr(run, "project"),
+    "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
+    "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
+  if run.hasKey("publication"): result["publication"] = run["publication"]
+  if run.hasKey("cleanup_status"): result["cleanup_status"] = run["cleanup_status"]
+  if reasons.len > 0: result["diagnostics"] = reasons
+  if run.hasKey("manifest"):
+    let project = if run.hasKey("project_record"): run["project_record"]
+      else: %*{"name": common.getStr(run, "project"),
+        "profile": common.getStr(run, "profile", common.getStr(run, "project")),
+        "path": common.getStr(run, "path")}
+    result = redactDiagnostic(result, diagnosticSecrets(stateRoot(), project, run["manifest"]))
 
 proc showRun(run: JsonNode, asJson = false) =
+  let summary = runSummary(run)
   if asJson:
-    var value = %*{"id": common.getStr(run, "id"), "project": common.getStr(run, "project"),
-      "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
-      "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
-    if run.hasKey("publication"): value["publication"] = run["publication"]
-    if run.hasKey("cleanup_status"): value["cleanup_status"] = run["cleanup_status"]
-    echo pretty(value)
+    echo pretty(summary)
   else:
-    var line = common.getStr(run, "id") & "  " & common.getStr(run, "project") & "  " & common.getStr(run, "status")
-    if run.hasKey("publication"): line.add "  publication=" & common.getStr(run["publication"], "status", "pending")
+    var line = common.getStr(summary, "id") & "  " & common.getStr(summary, "project") & "  " & common.getStr(summary, "status")
+    if summary.hasKey("publication"): line.add "  publication=" & common.getStr(summary["publication"], "status", "pending")
     echo line
+    if summary.hasKey("diagnostics"):
+      for entry in summary["diagnostics"]:
+        echo "  " & common.getStr(entry, "unit", "campaign") & ": " & common.getStr(entry, "reason")
 
 proc campaignExit(run: JsonNode): int =
   case common.getStr(run, "status")
@@ -116,7 +173,7 @@ proc dispatchRun(root: string, store: Store, initial: JsonNode)
 proc needsRecovery(run: JsonNode): bool =
   (getBool(run, "execution_complete") and not getBool(run, "complete")) or
     (not getBool(run, "execution_complete") and
-     common.getStr(run, "status") in ["queued", "running", "interrupted"])
+     common.getStr(run, "status") in ["queued", "running", "interrupted", "blocked"])
 
 proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
   var previous = ""
@@ -141,7 +198,7 @@ proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
           "Controller could not recover after three restarts; inspect logs and use omnitest resume " & id)
       inc restarts
       try: dispatchRun(root, store, run)
-      except OmniError:
+      except LockBusyError:
         # A concurrent controller can hold the lock before its identity is saved.
         # Leave it one startup interval, and bound repeated failures.
         discard
@@ -250,7 +307,7 @@ proc startProject(root: string, store: Store, name: string, args: Arguments): in
   0
 
 proc publishSelected(root: string, store: Store, selector: string): int =
-  let records = if selector.len == 0: listRuns(store) else: @[selectRun(store, selector)]
+  let records = if selector.len == 0: listRuns(store) else: @[selectRun(root, store, selector)]
   for run in records:
     if not getBool(run, "execution_complete"): continue
     if common.getStr(run, "status") notin ["passed", "failed", "blocked", "interrupted"]: continue
@@ -285,8 +342,9 @@ proc safeLogPrefix(data: string, secrets: seq[string], final: bool): tuple[text:
 
 proc logs(root: string, store: Store, selector: string, follow: bool) =
   var offsets = initTable[string, int]()
+  let runId = common.getStr(selectRun(root, store, selector), "id")
   while true:
-    let run = selectRun(store, selector)
+    let run = getRun(store, runId)
     let project = if run.hasKey("project_record"): run["project_record"]
       else: getProject(store, common.getStr(run, "project"))
     if project.kind == JNull:
@@ -364,13 +422,17 @@ proc serve(root: string, store: Store, once: bool) =
 
 proc main(): int =
   let args = parseArguments(commandLineParams())
-  if flag(args, "state"): putEnv("OMNITEST_HOME", absolutePath(expandTilde(opt(args, "state"))))
+  if flag(args, "state"):
+    if opt(args, "state").strip.len == 0:
+      raise newException(OmniError, "Option --state requires a non-empty directory path")
+    putEnv("OMNITEST_HOME", absolutePath(expandTilde(opt(args, "state"))))
   if flag(args, "version"):
     echo "omnitest " & Version
     return 0
   if flag(args, "help") or args.positional.len == 0:
     echo Help
     return 0
+  validateArguments(args)
   let root = stateRoot()
   ensureState(root)
   let command = args.positional[0]
@@ -395,7 +457,9 @@ proc main(): int =
         raise newException(OmniError, "Invalid results branch")
       config["results_branch"] = %branch
     if flag(args, "interval"):
-      let interval = parseInt(opt(args, "interval"))
+      var interval: int
+      try: interval = parseInt(opt(args, "interval"))
+      except ValueError: raise newException(OmniError, "Scan interval must be a positive integer")
       if interval < 1: raise newException(OmniError, "Scan interval must be positive")
       config["scan_seconds"] = %interval
     saveConfig(root, config)
@@ -409,7 +473,15 @@ proc main(): int =
     if flag(args, "json"): echo pretty(%listProjects(store))
     else:
       for project in listProjects(store):
-        echo common.getStr(project, "name") & "  " & common.getStr(project, "path")
+        var line = common.getStr(project, "name") & "  " & common.getStr(project, "path")
+        if project.hasKey("availability"):
+          let availability = project["availability"]
+          let status = common.getStr(availability, "status")
+          if status.len > 0 and status != "ready":
+            line.add "  [" & status & "] " & common.getStr(availability, "reason")
+          elif not getBool(availability, "syncable"):
+            line.add "  [offline only] " & common.getStr(availability, "reason")
+        echo line
   of "add":
     let project = addProject(root, store, at(args, 1, "Usage: omnitest add <git-url> [--name alias]"), opt(args, "name"))
     echo "Registered " & common.getStr(project, "name") & " at " & common.getStr(project, "path")
@@ -421,47 +493,62 @@ proc main(): int =
     let project = if dirExists(expandTilde(selector)):
       registerPath(root, store, absolutePath(expandTilde(selector)), opt(args, "name"))
     else: projectByName(root, store, selector)
-    let path = common.getStr(project, "path") / common.getStr(project, "manifest", ".omnitest.json")
-    if fileExists(path): raise newException(OmniError, "Manifest already exists: " & path)
+    let path = manifestPath(project)
+    if manifestEntryExists(path):
+      discard loadManifest(path)
+      echo "Manifest already exists and is valid: " & path
+      return 0
     writeJson(path, defaultManifest(common.getStr(project, "path"), common.getStr(project, "name")))
     echo "Created " & path & ". Review and commit it before testing."
   of "env":
     let action = at(args, 1, "Usage: omnitest env import|check <project>")
+    if action notin ["import", "check"]:
+      raise newException(OmniError, "Unknown environment action; use env check or env import --declared")
     let project = projectByName(root, store, at(args, 2, "Project required"))
-    let parsed = localManifest(project)
     if action == "import":
       if not flag(args, "declared"): raise newException(OmniError, "Use --declared to import only variables named by the manifest")
+      let parsed = localManifest(project)
       echo pretty(importEnvironment(root, project, parsed))
-    elif action == "check":
-      let report = checkEnvironment(root, project, parsed)
+    else:
+      let inspected = inspectManifest(project)
+      let report = inspectEnvironment(root, project, inspected.value, inspected.info)
+      echo pretty(redactDiagnostic(report, diagnosticSecrets(root, project, inspected.value)))
+      if not getBool(report, "ok") or common.getStr(inspected.info, "status") == "invalid": return 2
+  of "doctor":
+    if args.positional.len > 1:
+      let project = projectByName(root, store, args.positional[1])
+      let report = diagnoseProject(root, project)
       echo pretty(report)
-      if report.hasKey("missing") and report["missing"].len > 0: return 2
-    else: raise newException(OmniError, "Unknown environment action")
-  of "plan", "doctor":
+      if not getBool(report, "ok"): return 2
+    else:
+      discard discoverProjects(root, store, quiet = true)
+      var report = %*{"ok": true, "projects": [],
+        "scope": "Workspace inventory; project commands and version probes were not run."}
+      for project in listProjects(store):
+        let inspected = diagnoseProject(root, project, checkPrograms = false)
+        report["projects"].add inspected
+        if not getBool(inspected, "ok"): report["ok"] = %false
+      echo pretty(report)
+      if not getBool(report, "ok"): return 2
+  of "plan":
     let project = projectByName(root, store, at(args, 1, "Project required"))
     let parsed = localManifest(project)
     let report = %*{"project": common.getStr(project, "name"), "source_sha": currentSha(project),
       "environment": checkEnvironment(root, project, parsed), "units": initialUnits(parsed), "suites": parsed["suites"]}
-    var exitCode = 0
-    if command == "doctor":
-      if not getBool(report["environment"], "ok"):
-        exitCode = 2
-      else:
-        let preparedEnv = buildEnvironment(root, project, parsed)
-        report["toolchains"] = checkToolchains(common.getStr(project, "path"), parsed, preparedEnv)
-        if not getBool(report["toolchains"], "ok"): exitCode = 2
     # Plan output can contain user-written argv; redact imported credentials before display.
-    echo redact(pretty(report), secretValues(root, project, parsed))
-    return exitCode
+    echo pretty(redactDiagnostic(report, secretValues(root, project, parsed)))
+    if not getBool(report["environment"], "ok"): return 2
   of "status":
-    if args.positional.len > 1: showRun(selectRun(store, args.positional[1]), flag(args, "json"))
+    if args.positional.len > 1: showRun(selectRun(root, store, args.positional[1]), flag(args, "json"))
     elif flag(args, "json"):
-      for run in listRuns(store): showRun(run, true)
+      var reports = newJArray()
+      for run in listRuns(store): reports.add runSummary(run)
+      echo pretty(reports)
     else:
       for run in listRuns(store): showRun(run)
   of "run": return startProject(root, store, at(args, 1, "Project required"), args)
   of "resume":
-    let run = selectRun(store, at(args, 1, "Campaign or project required"))
+    let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     let id = common.getStr(run, "id")
     if getBool(run, "execution_complete") and getBool(run, "complete"):
       showRun(run, flag(args, "json"))
@@ -471,11 +558,11 @@ proc main(): int =
     showRun(run, flag(args, "json"))
   of "logs": logs(root, store, at(args, 1, "Campaign or project required"), flag(args, "follow"))
   of "stop":
-    let run = selectRun(store, at(args, 1, "Campaign or project required"))
+    let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     writeJson(root / "runs" / common.getStr(run, "id") / "stop.request", %*{"requested_at": nowIso()})
     echo "Stop requested for " & common.getStr(run, "id")
   of "report":
-    let run = selectRun(store, at(args, 1, "Campaign or project required"))
+    let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     echo writeReports(root, run)
   of "publish":
     return publishSelected(root, store, if args.positional.len > 1: args.positional[1] else: "")

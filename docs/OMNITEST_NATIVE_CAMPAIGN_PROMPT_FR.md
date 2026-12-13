@@ -2,7 +2,7 @@
 
 Date de la spécification : 13 décembre 2026.
 
-Ce document est un mandat pour les codeurs. Il décrit un travail à réaliser ; les nouveaux champs et commandes proposés ci-dessous ne sont pas encore disponibles dans Omnitest 0.1.2. L'inspection préparatoire a été faite en lecture seule, sans campagne, appel modèle ni accès aux clés du VPS.
+Ce document est un mandat pour les codeurs. Il décrit un travail à réaliser ; les nouveaux champs et commandes proposés ci-dessous ne sont pas encore disponibles dans Omnitest 0.1.3. L'inspection préparatoire a été faite en lecture seule, sans campagne, appel modèle ni accès aux clés du VPS. La version 0.1.3, arrivée pendant la revue, et son correctif de masquage des diagnostics ont été relus avant la livraison pour intégrer les changements intervenus.
 
 ## 1. Mission et résultat attendu
 
@@ -24,7 +24,7 @@ Commencez par relire les branches actuelles et leurs instructions locales. Les r
 
 | Projet | Révision inspectée | Situation constatée |
 | --- | --- | --- |
-| Omnitest | `ebd1a4cc49646a6ba33a157abdc362ee20be3622` | Version 0.1.2, fiches strictes v1, commandes et suites Nim/pytest, détachement Linux, reprise durable et publication centrale. Pas de backend tmux ni de protocole de campagne native. |
+| Omnitest | `2c8a79fc1e252a85f862c3961b8a203de363528e` | Version 0.1.3, fiches strictes v1, commandes et suites Nim/pytest, détachement Linux, reprise durable et publication centrale. Alias NimAgent, diagnostics résilients et masquage des diagnostics ajoutés. Pas de backend tmux ni de protocole de campagne native. |
 | NimAgentLibrary | `cbfbdfa65bedf2eb02f60332574e2a82d372f1ad` | Tête de la PR #203 au moment de l'inspection : campagne `context` et allocation OpenAI supplémentaire. La PR #202 est intégrée ; #203 reste à vérifier avant de choisir la source du premier lancement. |
 | NimFactory | `0bc23a064d48c7178d5375a94b826a47953ed503` | Tests Nim/commandes et runner `scripts/m12_campaign.py`, budget natif. Aucune fiche Omnitest trouvée dans l'arbre inspecté. Pas de reprise générale exposée par ce runner. |
 | Talevyr | `8718b7ed144605a411537b438f7798b6b3d1626c` | pytest, unittest, recettes Python/shell et Playwright. Aucune fiche Omnitest trouvée dans l'arbre inspecté. |
@@ -38,6 +38,8 @@ Omnitest publie déjà des rapports réels sur sa branche `results`. Le rapport 
 - Le contrôleur détaché et les workers survivent déjà à une simple coupure du terminal. `serve` et le service utilisateur savent reprendre certains travaux soumis.
 - `publisher.nim` produit des rapports sur liste de champs autorisés, les scelle et réessaie les publications indépendamment des tests. Il réconcilie déjà une publication dont l'accusé de réception a été perdu.
 - Les profils et la configuration locale identifient le projet, les secrets et la destination Git. Une fiche distante ne doit pas choisir une autre identité locale.
+- `selection.nim` résout désormais les alias NimAgent et les chemins sans renommer les historiques. `diagnostics.nim` traite les projets incomplets et la consultation des clés sans fiche. La v0.1.3 conserve les configurations partielles et bloque le replay lorsqu'un résultat durable existe mais est corrompu ; préserver ces protections.
+- Distinguer une contention de verrou (`LockBusyError`) d'une erreur de permissions ou d'OS, et un reçu absent d'un reçu illisible/incohérent. Conserver les diagnostics de checkout `runnable`/`syncable`, la lecture non bloquante des fiches et le suivi de logs attaché au run sélectionné au départ.
 
 ### Écarts à corriger
 
@@ -85,6 +87,8 @@ Chaque réponse porte la version du protocole, un identifiant de requête et les
 ## 4. Fiche versionnée et configuration locale
 
 Faites évoluer explicitement le schéma vers une v2 tout en conservant la lecture des fiches v1. Le parseur v1 actuel rejette les champs inconnus : documenter une nouvelle clé sans modifier le parseur n'est pas une livraison.
+
+La v0.1.3 valide également les projets et runs dans `storage.nim`, à la lecture comme à l'écriture. Faire évoluer ces validateurs avec le protocole : ils imposent actuellement des sections v1, des unités `prepare|test` à argv, des statuts limités et `project_record.path == run.path`. Définir les champs d'exécution native et leurs états sans déguiser un runner en unité argv ni remplacer arbitrairement `run.path`. Conserver la lecture des anciens runs et diagnostiquer les versions incompatibles sans réinitialiser la base.
 
 Gardez `.omnitest.json` comme point d'entrée commun. Une fiche peut nommer plusieurs campagnes et un lot par défaut. Si elle référence un fichier de campagne séparé, celui-ci doit appartenir au même commit et son empreinte doit être gelée ; aucun téléchargement mutable supplémentaire pendant la reprise.
 
@@ -138,7 +142,7 @@ Ces chemins sont des valeurs de migration propres au VPS, pas des constantes uni
 
 La commande `omnitest nimagent` doit fonctionner après cette installation initiale, sans repasser les références locales à chaque appel. En cas de référence manquante ou de plusieurs candidats incompatibles, afficher l'élément à résoudre et les candidats non secrets, pas relancer une campagne par défaut.
 
-Prévoir l'alias CLI stable `nimagent` vers le projet NimAgentLibrary déjà enregistré, en conservant ses profils et ses anciens runs. Aujourd'hui, l'équivalence `nimagent`/`nimagentlibrary` appartient au lecteur `.yek` ; la résolution CLI ne l'applique pas automatiquement. Le champ `name` d'une nouvelle fiche ne renomme pas non plus un projet déjà découvert. Ne créez pas deux enregistrements pour le même checkout afin de contourner ce point.
+Conserver l'alias CLI stable `nimagent` vers le projet NimAgentLibrary déjà enregistré, avec ses profils et ses anciens runs. Cette sélection est maintenant implémentée dans `selection.nim` en v0.1.3 : nom exact, comparaison insensible à la casse, alias documenté puis chemin ; les ambiguïtés sont signalées. Le champ `name` d'une nouvelle fiche ne renomme pas un projet déjà découvert. Ne réimplémentez pas cette sélection dans l'adaptateur et ne créez pas deux enregistrements pour le même checkout.
 
 ## 5. Sélection, source et identité d'une campagne
 
@@ -274,6 +278,8 @@ La persistance et les reçus sont la source de vérité ; tmux fournit le termin
 
 Étendre `serve` : il reprend les campagnes déjà soumises et récupérables après une perte involontaire, ainsi que les publications en attente. Il ne soumet pas une nouvelle campagne payante à chaque changement de branche, scan ou redémarrage. Conserver la distinction avec les arrêts volontaires.
 
+En v0.1.3, `needsRecovery` inclut les runs `blocked` dont `execution_complete` est faux. Cette possibilité de reprise après réparation d'un prérequis ne doit pas transformer un blocage financier natif en permission de relancer automatiquement une campagne payante.
+
 Documenter l'activation du service utilisateur/linger pour une reprise automatique après reboot. Sans ce service, le prochain `omnitest nimagent` doit suffire à reprendre. Ne prétendez pas avoir testé un vrai reboot ou une coupure d'alimentation si seule une simulation de boot ID a été exécutée.
 
 ## 10. Préqualification et durée des reprises
@@ -295,7 +301,7 @@ Différence constatée : Omnitest accepte aujourd'hui `[nimagent]`/`[NimAgentLib
 **Solution prioritaire pour ce lot : credentials délégués au runner natif.**
 
 - Omnitest résout localement la référence du fichier et le projet attendu ; il transmet `--key-file` et le mode partagé déjà autorisé.
-- Le chemin `plan`/`prepare` ne doit pas charger les clés ni être bloqué par le préparseur INI d'Omnitest. Adapter aussi l'appel précoce actuel à `buildEnvironment`.
+- Le chemin `plan`/`prepare` ne doit pas charger les clés ni être bloqué par le préparseur INI d'Omnitest. Adapter aussi l'appel précoce actuel à `buildEnvironment`, ainsi que `diagnosticSecrets`, `inspectEnvironment`, `diagnoseProject` et le masquage de `runSummary` ajoutés en v0.1.3 : un `doctor` ne doit pas refuser un format valide pour le lecteur natif. Préserver la consultation actuelle des clés sans fiche pour les projets classiques.
 - Le lecteur natif sélectionne uniquement NimAgent/NimAgentLibrary. Ne pas copier le fichier multi-projets dans un worker ou un dépôt.
 - L'environnement de départ reste filtré ; ni le serveur tmux ni les autres projets ne reçoivent toutes les clés du parent.
 - Les événements communs et exports publics utilisent une projection sans valeurs sensibles. Les logs privés ne deviennent pas publiables parce que la lecture des credentials est déléguée ; traiter explicitement leur masquage et l'affichage après rotation.
@@ -356,7 +362,7 @@ omnitest publish --pending
 omnitest doctor nimagent
 ```
 
-Rendre explicite dans l'aide quelles commandes sont nouvelles et leur syntaxe finale. `plan`, `status`, `report` et `publish` ne doivent pas déclencher des appels modèle. Les permissions déjà accordées doivent suffire aux reprises ordinaires ; ne redemandez pas une confirmation à chaque sous-étape.
+Rendre explicite dans l'aide quelles commandes sont nouvelles et leur syntaxe finale, et adapter la validation des options par commande ajoutée en v0.1.3. `plan`, `status`, `report` et `publish` ne doivent pas déclencher des appels modèle. Les permissions déjà accordées doivent suffire aux reprises ordinaires ; ne redemandez pas une confirmation à chaque sous-étape.
 
 Le statut humain affiche en peu de lignes : lot, source, identité native, session, phase, progression, résultats déterminés/indéterminés/bloqués, disponibilité par fournisseur et publication. Afficher « reprend la campagne X » ou « campagne déjà terminée » lorsque c'est le cas. En cas de refus, préciser le prérequis et l'action utile, sans 148 lignes de compilation inutiles.
 
@@ -378,8 +384,9 @@ Ne migrez pas tous les projets pour terminer ce lot. Livrez le contrat, le chemi
 | --- | --- |
 | `src/omnitest/manifest.nim` | Schéma v2, campagnes et validation des capacités ; compatibilité v1. |
 | `src/omnitest.nim` | Sélection/reprise idempotente, `attach`, statuts, erreurs, service et absence de nouveau run implicite après un résultat payé. |
+| `src/omnitest/selection.nim`, `diagnostics.nim` | Conserver alias, historiques et diagnostics v0.1.3 ; rendre ces contrôles cohérents avec les campagnes et credentials délégués. |
 | `src/omnitest/runtime.nim` | Backend tmux, protocole externe, réconciliation sans replay générique, états d'arrêt distincts. |
-| `src/omnitest/common.nim`, `storage.nim` | Réutilisation des primitives durables ; migrations compatibles et identités natives. |
+| `src/omnitest/common.nim`, `storage.nim` | Primitives durables, validateurs persistants v2, migrations compatibles, états natifs et séparation checkout enregistré/exécution historique. |
 | `src/omnitest/projects.nim` | Récupération et gel des fiches ; aucun changement de source lors d'une reprise. |
 | `src/omnitest/environment.nim`, `yek.nim` | Credentials délégués ou parseur compatible, environnement filtré, logs et priorités cohérentes. |
 | `src/omnitest/publisher.nim` | Projection native autorisée, états par destination, liens et reçus sans altérer un rapport scellé. |
@@ -446,9 +453,9 @@ Ne qualifiez pas cette intégration de terminée si elle se contente de lancer u
 
 ## Sources de l'inspection
 
-- [Omnitest, README à la révision auditée](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/README.md).
-- [Contrat d'implémentation Omnitest](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/docs/IMPLEMENTATION_CONTRACT.md).
-- [Manifestes Omnitest](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/src/omnitest/manifest.nim), [runtime](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/src/omnitest/runtime.nim), [CLI](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/src/omnitest.nim), [publication](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/src/omnitest/publisher.nim), [lecteur .yek](https://github.com/ThomasValbret/Omnitest/blob/ebd1a4cc49646a6ba33a157abdc362ee20be3622/src/omnitest/yek.nim).
+- [Omnitest, README à la révision auditée](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/README.md).
+- [Contrat d'implémentation Omnitest](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/docs/IMPLEMENTATION_CONTRACT.md).
+- [Manifestes Omnitest](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/src/omnitest/manifest.nim), [runtime](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/src/omnitest/runtime.nim), [CLI](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/src/omnitest.nim), [publication](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/src/omnitest/publisher.nim), [lecteur .yek](https://github.com/ThomasValbret/Omnitest/blob/2c8a79fc1e252a85f862c3961b8a203de363528e/src/omnitest/yek.nim).
 - [Rapport Omnitest publié inspecté](https://github.com/ThomasValbret/Omnitest/blob/22e5d321f6faf87c2bed561760305b64c5a41687/runs/run-20261213T054551-a92e58e952f1871c/report.json).
 - [NimAgent PR #203](https://github.com/ThomasValbret/NimAgentLibrary/pull/203), [contrat context](https://github.com/ThomasValbret/NimAgentLibrary/blob/cbfbdfa65bedf2eb02f60332574e2a82d372f1ad/docs/qa/context_comparison.md), [CLI native](https://github.com/ThomasValbret/NimAgentLibrary/blob/cbfbdfa65bedf2eb02f60332574e2a82d372f1ad/scripts/qa/campaign.py), [résultats et reprise](https://github.com/ThomasValbret/NimAgentLibrary/blob/cbfbdfa65bedf2eb02f60332574e2a82d372f1ad/scripts/qa/campaign_live.py).
 - [NimFactory, campagne M12 inspectée](https://github.com/ThomasValbret/nimfactory/blob/0bc23a064d48c7178d5375a94b826a47953ed503/scripts/m12_campaign.py).

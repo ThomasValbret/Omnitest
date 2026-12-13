@@ -1,5 +1,5 @@
 ## Minimal prepared-statement binding keeps Omnitest independent of Nimble downloads.
-import std/[json, os]
+import std/[json, os, strutils]
 import ./common
 
 type
@@ -56,7 +56,7 @@ proc close*(store: Store) =
     discard sqliteClose(store.handle)
     store.handle = nil
 
-proc execute(store: Store, sql: string, parameters: seq[string]): seq[string] =
+proc execute(store: Store, sql: string, parameters: seq[string], columns = 1): seq[seq[string]] =
   var statement: ptr Statement
   if sqlitePrepare(store.handle, sql.cstring, -1, statement, nil) != 0:
     raise newException(OmniError, "Cannot prepare campaign database operation")
@@ -67,30 +67,169 @@ proc execute(store: Store, sql: string, parameters: seq[string]): seq[string] =
   while true:
     let status = sqliteStep(statement)
     if status == 100:
-      let data = sqliteColumn(statement, 0)
-      result.add(if data == nil: "" else: $data)
+      var row: seq[string]
+      for column in 0 ..< columns:
+        let data = sqliteColumn(statement, cint(column))
+        row.add(if data == nil: "" else: $data)
+      result.add(row)
     elif status == 101: break
     else: raise newException(OmniError, "Campaign database operation failed")
 
+proc validRecordId(value: string): bool =
+  if value.len == 0 or value in [".", ".."]: return false
+  for character in value:
+    if character notin {'a'..'z', 'A'..'Z', '0'..'9', '_', '-', '.'}: return false
+  true
+
+proc recordContext(kind, id: string): string =
+  "Invalid " & kind & " record " &
+    (if validRecordId(id): "'" & id & "'" else: "(invalid identifier)")
+
+proc invalidRecord(context, reason: string) {.noreturn.} =
+  raise newException(OmniError, context & ": " & reason & "; registry data was preserved")
+
+proc requireKind(node: JsonNode, key: string, kind: JsonNodeKind, context: string): JsonNode =
+  if not node.hasKey(key) or node[key].kind != kind:
+    invalidRecord(context, "missing or invalid " & key & " field")
+  node[key]
+
+proc requireString(node: JsonNode, key, context: string, nonempty = true): string =
+  result = requireKind(node, key, JString, context).getStr
+  if '\0' in result or (nonempty and result.len == 0):
+    invalidRecord(context, "invalid " & key & " field")
+
+proc requireArray(node: JsonNode, key: string, elementKind: JsonNodeKind,
+                  context: string): JsonNode =
+  result = requireKind(node, key, JArray, context)
+  for item in result:
+    if item.kind != elementKind:
+      invalidRecord(context, "invalid entry in " & key)
+
+proc requireAbsolutePath(node: JsonNode, key, context: string) =
+  if not requireString(node, key, context).isAbsolute:
+    invalidRecord(context, key & " must be a nonempty absolute path")
+
+proc decodeRecord(document, kind, id: string): JsonNode =
+  let context = recordContext(kind, id)
+  try:
+    result = parseJson(document)
+  except CatchableError:
+    invalidRecord(context, "document is not valid JSON")
+  if result.kind != JObject: invalidRecord(context, "document must be a JSON object")
+
+proc validateProject(project: JsonNode, id: string, ownerContext = "") =
+  let context = if ownerContext.len > 0: ownerContext else: recordContext("project", id)
+  if project.isNil or project.kind != JObject:
+    invalidRecord(context, "document must be a JSON object")
+  let name = requireString(project, "name", context)
+  if not validRecordId(name) or name != id:
+    invalidRecord(context, "name does not match the registry identifier")
+  requireAbsolutePath(project, "path", context)
+  for key in ["remote", "branch", "profile", "manifest"]:
+    if project.hasKey(key): discard requireString(project, key, context, false)
+  if project.hasKey("profile") and common.getStr(project, "profile").len > 0 and
+      not validRecordId(common.getStr(project, "profile")):
+    invalidRecord(context, "invalid profile field")
+  if project.hasKey("manifest"):
+    let path = requireString(project, "manifest", context)
+    if path.isAbsolute or '\\' in path:
+      invalidRecord(context, "manifest must be a relative filename")
+    for component in path.split('/'):
+      if component in ["..", ".git"]:
+        invalidRecord(context, "manifest cannot traverse parents or Git metadata")
+
+proc validateRun(run: JsonNode, id: string) =
+  let context = recordContext("campaign", id)
+  if run.isNil or run.kind != JObject:
+    invalidRecord(context, "document must be a JSON object")
+  if requireString(run, "id", context) != id or not validRecordId(id):
+    invalidRecord(context, "id does not match the registry identifier")
+  let project = requireString(run, "project", context)
+  if not validRecordId(project): invalidRecord(context, "invalid project field")
+  requireAbsolutePath(run, "path", context)
+  for key in ["source_sha", "created_at", "updated_at"]:
+    discard requireString(run, key, context)
+  if requireString(run, "status", context) notin
+      ["queued", "running", "passed", "failed", "blocked", "interrupted"]:
+    invalidRecord(context, "unknown campaign status")
+  for key in ["complete", "execution_complete", "suites_expanded"]:
+    if run.hasKey(key): discard requireKind(run, key, JBool, context)
+  discard requireKind(run, "publication", JObject, context)
+  let manifest = requireKind(run, "manifest", JObject, context)
+  for key in ["environment", "cleanup", "publication", "workspace", "toolchains", "source"]:
+    discard requireKind(manifest, key, JObject, context & " manifest")
+  for key in ["prepare", "tests", "suites"]:
+    discard requireArray(manifest, key, JObject, context & " manifest")
+  for key in ["required", "inherit"]:
+    discard requireArray(manifest["environment"], key, JString, context & " environment")
+  for key in ["values", "map"]:
+    discard requireKind(manifest["environment"], key, JObject, context & " environment")
+  discard requireArray(manifest["cleanup"], "paths", JString, context & " cleanup")
+  discard requireArray(manifest["workspace"], "ignore_paths", JString, context & " workspace")
+  if run.hasKey("project_record"):
+    validateProject(run["project_record"], project, context & " project snapshot")
+    if common.getStr(run["project_record"], "path") != common.getStr(run, "path"):
+      invalidRecord(context, "project snapshot path differs from campaign path")
+  for unit in requireArray(run, "units", JObject, context):
+    let unitContext = context & " unit"
+    if not validRecordId(requireString(unit, "id", unitContext)):
+      invalidRecord(unitContext, "invalid id field")
+    if requireString(unit, "kind", unitContext) notin ["prepare", "test"]:
+      invalidRecord(unitContext, "invalid kind field")
+    let status = requireString(unit, "status", unitContext)
+    if status notin ["pending", "dispatching", "running", "passed", "failed",
+                     "crashed", "timeout", "interrupted", "blocked"]:
+      invalidRecord(unitContext, "unknown unit status")
+    discard requireArray(unit, "depends_on", JString, unitContext)
+    if status != "blocked":
+      let argv = requireArray(unit, "argv", JString, unitContext)
+      if argv.len == 0 or argv[0].getStr.len == 0:
+        invalidRecord(unitContext, "command argv must not be empty")
+      for argument in argv:
+        if '\0' in argument.getStr: invalidRecord(unitContext, "invalid command argument")
+      discard requireString(unit, "cwd", unitContext)
+      for key in ["timeout_seconds", "max_attempts"]:
+        if requireKind(unit, key, JInt, unitContext).getBiggestInt <= 0:
+          invalidRecord(unitContext, "invalid " & key & " field")
+      discard requireKind(unit, "replayable", JBool, unitContext)
+    let attempts = requireArray(unit, "attempts", JObject, unitContext)
+    if status in ["running", "dispatching"] and attempts.len == 0:
+      invalidRecord(unitContext, "active unit has no attempt")
+    for attempt in attempts:
+      let attemptContext = context & " attempt"
+      if not validRecordId(requireString(attempt, "id", attemptContext)):
+        invalidRecord(attemptContext, "invalid id field")
+      if requireString(attempt, "status", attemptContext) notin
+          ["dispatching", "running", "passed", "failed", "crashed", "timeout", "interrupted", "blocked"]:
+        invalidRecord(attemptContext, "unknown attempt status")
+      for key in ["spec_path", "result_path", "pid_path", "log_path"]:
+        requireAbsolutePath(attempt, key, attemptContext)
+
 proc putProject*(store: Store, project: JsonNode) =
   let name = common.getStr(project, "name")
-  if name.len == 0: raise newException(OmniError, "Project name is required")
+  validateProject(project, name)
   discard execute(store, "INSERT INTO projects(name,document) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET document=excluded.document",
     @[name, $project])
 
 proc getProject*(store: Store, name: string): JsonNode =
   let rows = execute(store, "SELECT document FROM projects WHERE name=?", @[name])
   if rows.len == 0: return newJNull()
-  parseJson(rows[0])
+  result = decodeRecord(rows[0][0], "project", name)
+  validateProject(result, name)
 
 proc listProjects*(store: Store): seq[JsonNode] =
-  for row in execute(store, "SELECT document FROM projects ORDER BY name", @[]): result.add parseJson(row)
+  for row in execute(store, "SELECT name,document FROM projects ORDER BY name", @[], 2):
+    let project = decodeRecord(row[1], "project", row[0])
+    validateProject(project, row[0])
+    result.add(project)
 
 proc putRun*(store: Store, run: JsonNode) =
   let id = common.getStr(run, "id")
-  if id.len == 0: raise newException(OmniError, "Campaign id is required")
+  if run.isNil or run.kind != JObject:
+    invalidRecord(recordContext("campaign", id), "document must be a JSON object")
   if not run.hasKey("created_at"): run["created_at"] = %nowIso()
   run["updated_at"] = %nowIso()
+  validateRun(run, id)
   discard execute(store, """INSERT INTO runs(id,project,created_at,updated_at,status,document)
     VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,
     status=excluded.status,document=excluded.document""",
@@ -99,14 +238,18 @@ proc putRun*(store: Store, run: JsonNode) =
 proc getRun*(store: Store, id: string): JsonNode =
   let rows = execute(store, "SELECT document FROM runs WHERE id=?", @[id])
   if rows.len == 0: return newJNull()
-  parseJson(rows[0])
+  result = decodeRecord(rows[0][0], "campaign", id)
+  validateRun(result, id)
 
 proc listRuns*(store: Store, project = ""): seq[JsonNode] =
   let rows = if project.len == 0:
-    execute(store, "SELECT document FROM runs ORDER BY created_at DESC,id DESC", @[])
+    execute(store, "SELECT id,document FROM runs ORDER BY created_at DESC,id DESC", @[], 2)
   else:
-    execute(store, "SELECT document FROM runs WHERE project=? ORDER BY created_at DESC,id DESC", @[project])
-  for row in rows: result.add parseJson(row)
+    execute(store, "SELECT id,document FROM runs WHERE project=? ORDER BY created_at DESC,id DESC", @[project], 2)
+  for row in rows:
+    let run = decodeRecord(row[1], "campaign", row[0])
+    validateRun(run, row[0])
+    result.add(run)
 
 proc appendEvent*(store: Store, runId, kind: string, detail: JsonNode) =
   discard execute(store, "INSERT INTO events(run_id,created_at,kind,detail) VALUES(?,?,?,?)",

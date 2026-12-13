@@ -139,7 +139,7 @@ suite "yek source selection":
     let root = createTempDir("omnitest-yek-invalid-", "")
     defer: removeDir(root)
     let project = %*{"name": "selected"}
-    saveConfig(root, %*{"secrets_file": 123})
+    writeJson(root / "config.json", %*{"secrets_file": 123})
     expect OmniError: discard projectSecrets(root, project)
     fixtureConfig(root, root)
     expect OmniError: discard projectSecrets(root, project)
@@ -147,5 +147,5 @@ suite "yek source selection":
     check mkfifo(fifo.cstring, Mode(0o600)) == 0
     fixtureConfig(root, fifo)
     expect OmniError: discard projectSecrets(root, project)
-    fixtureConfig(root, "invalid\0fixture")
+    writeJson(root / "config.json", %*{"secrets_file": "invalid\0fixture"})
     expect OmniError: discard projectSecrets(root, project)

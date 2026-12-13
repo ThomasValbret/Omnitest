@@ -23,10 +23,14 @@ def main() -> None:
     commands = [
         [nim, "c", "-r", "--path:src", "-o:bin/test_manifest_environment", "tests/test_manifest_environment.nim"],
         [nim, "c", "-r", "--path:src", "-o:bin/test_yek", "tests/test_yek.nim"],
+        [nim, "c", "-r", "--path:src", "-o:bin/test_config_resilience", "tests/test_config_resilience.nim"],
         [sys.executable, "tests/integration.py", str(binary)],
         [sys.executable, "tests/yek_integration.py", str(binary)],
+        [sys.executable, "tests/cli_resilience.py", str(binary)],
+        [sys.executable, "tests/discovery_resilience.py", str(binary)],
         [sys.executable, "tests/installation.py", nim],
         [sys.executable, "tests/runtime_recovery.py", str(binary)],
+        [sys.executable, "tests/runtime_resilience.py", str(binary)],
         [sys.executable, "tests/git_projects.py", str(binary)],
         [sys.executable, "tests/git_publication.py", str(binary)],
     ]

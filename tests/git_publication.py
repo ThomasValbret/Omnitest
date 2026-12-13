@@ -95,6 +95,12 @@ def main(binary):
         profile.write_text(json.dumps({"version": "fixture", "variables": {"TEST_SECRET": secret}}))
         profile.chmod(0o600)
 
+        # Start from an actual normalized, completed campaign. The publication
+        # fixture changes only fields whose sanitization/sealing it exercises;
+        # it must not rely on malformed persisted state being accepted.
+        seeded = json.loads(omni("demo", "--offline", "--wait", "--no-publish", "--json").stdout)
+        template_run = read_run(state, seeded["id"])
+
         # Publishing must leave even a staged user change and source hooks alone.
         (source / "user-note.txt").write_text("personal staged work\n")
         git(source, "add", "user-note.txt")
@@ -105,16 +111,12 @@ def main(binary):
         before_index = (source / ".git/index").read_bytes()
         before_status = git(source, "status", "--porcelain=v1", "--untracked-files=all")
         before_heads = git(source, "for-each-ref", "--format=%(refname)", "refs/heads")
-        run = {
-            "id": "run-fixture-publication", "project": "demo", "path": str(source),
-            "source_sha": source_sha, "created_at": "2026-01-01T00:00:00Z",
-            "updated_at": "2026-01-01T00:00:01Z", "status": "passed", "execution_complete": True,
-            "manifest": spec, "publication": {"status": "pending"},
-            "units": [{"id": "unit_" + secret, "kind": "test", "status": "passed",
-                       "argv": ["echo", secret], "log": secret,
-                       "attempts": [{"status": "passed", "exit_code": 0, "duration_ms": 1,
-                                     "error": secret, "log_path": secret}]}],
-        }
+        run = copy.deepcopy(template_run)
+        run.update(id="run-fixture-publication", created_at="2026-01-01T00:00:00Z",
+                   updated_at="2026-01-01T00:00:01Z", publication={"status": "pending"})
+        run["manifest"]["publication"]["enabled"] = True
+        run["units"][0].update(id="unit_" + secret, argv=["echo", secret], log=secret)
+        run["units"][0]["attempts"][0].update(error=secret, log_path=str(root / secret))
         write_run(state, run)
         omni("publish", run["id"])
         assert read_run(state, run["id"])["publication"]["status"] == "published"
