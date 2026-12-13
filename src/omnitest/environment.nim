@@ -138,6 +138,17 @@ proc buildEnvironment*(root: string, project: JsonNode,
                        manifest: JsonNode): StringTableRef =
   snapshotEnvironment(root, project, manifest).env
 
+proc nativeControlEnvironment*(root: string, project, manifest: JsonNode): StringTableRef =
+  ## A delegated adapter owns credential parsing. Its control plane must not
+  ## read the shared key file or profiles, even during plan/prepare/diagnostics.
+  ## The remote manifest cannot add inherited variables to this environment.
+  discard profileName(project, manifest)
+  result = newStringTable(modeCaseSensitive)
+  for name in BaseInherited:
+    if existsEnv(name): result[name] = getEnv(name)
+  if not result.hasKey("PATH"): result["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+  result["PYTHONDONTWRITEBYTECODE"] = "1"
+
 proc environmentFingerprint*(env: StringTableRef): string =
   ## Compare the complete effective environment across controller/worker restarts.
   ## Only the digest is persisted, locally; neither values nor this fingerprint

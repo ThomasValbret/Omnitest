@@ -34,6 +34,17 @@ proc openStore*(root: string): Store =
     raise newException(OmniError, "Cannot open campaign database")
   discard sqliteTimeout(result.handle, 10000)
   try:
+    var versionStatement: ptr Statement
+    if sqlitePrepare(result.handle, "PRAGMA user_version", -1, versionStatement, nil) != 0:
+      raise newException(OmniError, "Cannot inspect campaign database format")
+    var version = -1
+    try:
+      if sqliteStep(versionStatement) == 100:
+        let value = sqliteColumn(versionStatement, 0)
+        if value != nil: version = parseInt($value)
+    finally: discard sqliteFinalize(versionStatement)
+    if version < 0 or version > 2:
+      raise newException(OmniError, "Campaign database format is incompatible; state was preserved")
     rawExec(result, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
     rawExec(result, """
       CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, document TEXT NOT NULL);
@@ -43,7 +54,10 @@ proc openStore*(root: string): Store =
       CREATE INDEX IF NOT EXISTS runs_project ON runs(project, created_at DESC);
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL, created_at TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
-      PRAGMA user_version=1;
+      CREATE TABLE IF NOT EXISTS native_requests(project TEXT NOT NULL,
+        request_id TEXT NOT NULL, run_id TEXT NOT NULL UNIQUE,
+        PRIMARY KEY(project,request_id), FOREIGN KEY(run_id) REFERENCES runs(id));
+      PRAGMA user_version=2;
     """)
     setFilePermissions(root / "state.sqlite3", {fpUserRead, fpUserWrite})
   except:
@@ -138,6 +152,41 @@ proc validateProject(project: JsonNode, id: string, ownerContext = "") =
       if component in ["..", ".git"]:
         invalidRecord(context, "manifest cannot traverse parents or Git metadata")
 
+proc validateNativeRun(run: JsonNode, context: string) =
+  if requireKind(run, "record_schema_version", JInt, context).getInt != 2:
+    invalidRecord(context, "unsupported native record version")
+  let native = requireKind(run, "native", JObject, context)
+  if requireString(native, "protocol", context) != "omnitest-native-campaign/1":
+    invalidRecord(context, "unsupported native protocol")
+  discard requireString(native, "adapter", context)
+  let campaign = requireKind(native, "campaign", JObject, context)
+  discard requireString(campaign, "id", context)
+  discard requireString(campaign, "request_id", context)
+  discard requireKind(campaign, "parameters", JObject, context)
+  discard requireKind(native, "bindings", JObject, context)
+  let execution = requireKind(native, "execution", JObject, context)
+  for key in ["repository", "output"]: requireAbsolutePath(execution, key, context)
+  if execution.hasKey("argv"):
+    discard requireArray(execution, "argv", JString, context)
+  let adapterExecution = requireKind(native, "adapter_execution", JObject, context)
+  requireAbsolutePath(adapterExecution, "repository", context)
+  let argv = requireArray(adapterExecution, "argv", JString, context)
+  if argv.len == 0 or argv[0].getStr.len == 0:
+    invalidRecord(context, "native adapter argv must not be empty")
+  for argument in argv:
+    if '\0' in argument.getStr: invalidRecord(context, "invalid native adapter argument")
+  if requireKind(native, "generation", JInt, context).getBiggestInt < 0:
+    invalidRecord(context, "invalid native generation")
+  for key in ["native_campaign_id", "plan_sha256"]:
+    discard requireString(native, key, context, false)
+  let ownership = requireKind(native, "ownership", JObject, context)
+  for key in ["lock_path", "gate_path", "permit_path", "receipt_path"]:
+    requireAbsolutePath(ownership, key, context)
+  for key in ["resume_requested", "user_paused"]:
+    if native.hasKey(key): discard requireKind(native, key, JBool, context)
+  if run["units"].len != 0:
+    invalidRecord(context, "native campaign cannot masquerade as command units")
+
 proc validateRun(run: JsonNode, id: string) =
   let context = recordContext("campaign", id)
   if run.isNil or run.kind != JObject:
@@ -149,13 +198,28 @@ proc validateRun(run: JsonNode, id: string) =
   requireAbsolutePath(run, "path", context)
   for key in ["source_sha", "created_at", "updated_at"]:
     discard requireString(run, key, context)
-  if requireString(run, "status", context) notin
-      ["queued", "running", "passed", "failed", "blocked", "interrupted"]:
+  let native = run.hasKey("native")
+  let status = requireString(run, "status", context)
+  if status notin ["queued", "running", "passed", "failed", "blocked", "interrupted"] and
+      not (native and status in ["planned", "prepared", "paused"]):
     invalidRecord(context, "unknown campaign status")
   for key in ["complete", "execution_complete", "suites_expanded"]:
     if run.hasKey(key): discard requireKind(run, key, JBool, context)
   discard requireKind(run, "publication", JObject, context)
   let manifest = requireKind(run, "manifest", JObject, context)
+  discard requireArray(run, "units", JObject, context)
+  if run.hasKey("project_record"):
+    validateProject(run["project_record"], project, context & " project snapshot")
+    if common.getStr(run["project_record"], "path") != common.getStr(run, "path"):
+      invalidRecord(context, "project snapshot path differs from campaign path")
+  if native:
+    if requireKind(manifest, "schema_version", JInt, context).getInt != 2:
+      invalidRecord(context, "native campaign requires a v2 manifest")
+    validateNativeRun(run, context)
+    return
+  if run.hasKey("record_schema_version") and
+      requireKind(run, "record_schema_version", JInt, context).getInt != 1:
+    invalidRecord(context, "unsupported campaign record version")
   for key in ["environment", "cleanup", "publication", "workspace", "toolchains", "source"]:
     discard requireKind(manifest, key, JObject, context & " manifest")
   for key in ["prepare", "tests", "suites"]:
@@ -254,3 +318,32 @@ proc listRuns*(store: Store, project = ""): seq[JsonNode] =
 proc appendEvent*(store: Store, runId, kind: string, detail: JsonNode) =
   discard execute(store, "INSERT INTO events(run_id,created_at,kind,detail) VALUES(?,?,?,?)",
     @[runId, nowIso(), kind, $detail])
+
+proc getNativeRun*(store: Store, project, requestId: string): JsonNode =
+  let rows = execute(store,
+    "SELECT run_id FROM native_requests WHERE project=? AND request_id=?", @[project, requestId])
+  if rows.len == 0: return newJNull()
+  result = getRun(store, rows[0][0])
+  if result.kind == JNull or not result.hasKey("native") or
+      common.getStr(result, "project") != project or
+      common.getStr(result["native"]["campaign"], "request_id") != requestId:
+    raise newException(OmniError, "Native request identity is inconsistent; state was preserved")
+
+proc reserveNativeRun*(store: Store, run: JsonNode): JsonNode =
+  ## A durable unique request binding precedes plan/prepare and every paid effect.
+  validateRun(run, common.getStr(run, "id"))
+  let project = common.getStr(run, "project")
+  let requestId = common.getStr(run["native"]["campaign"], "request_id")
+  rawExec(store, "BEGIN IMMEDIATE")
+  try:
+    result = getNativeRun(store, project, requestId)
+    if result.kind == JNull:
+      putRun(store, run)
+      discard execute(store,
+        "INSERT INTO native_requests(project,request_id,run_id) VALUES(?,?,?)",
+        @[project, requestId, common.getStr(run, "id")])
+      result = run
+    rawExec(store, "COMMIT")
+  except:
+    rawExec(store, "ROLLBACK")
+    raise

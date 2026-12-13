@@ -1,7 +1,7 @@
 ## Non-destructive diagnostics continue collecting independent project problems.
 import std/[json, os, strtabs, strutils]
-from posix import access, X_OK, lstat, Stat, errno, ENOENT
-import ./common, ./environment, ./manifest, ./projects, ./yek
+from posix import access, X_OK, R_OK, lstat, stat, Stat, S_ISREG, errno, ENOENT
+import ./common, ./environment, ./manifest, ./projects, ./yek, ./native_bindings
 
 proc manifestPath*(project: JsonNode): string =
   safePath(common.getStr(project, "path"),
@@ -40,6 +40,9 @@ proc inspectManifest*(project: JsonNode): tuple[value, info: JsonNode] =
     result.info["hint"] = %"Correct the existing manifest; omnitest init will not overwrite it."
 
 proc diagnosticSecrets*(root: string, project, parsed: JsonNode): seq[string] =
+  # Native public diagnostics are an allowlisted projection, not raw logs.
+  # Their delegated reader is the only component allowed to parse credentials.
+  if isNativeManifest(parsed): return @[]
   let source = if parsed != nil and parsed.kind == JObject: parsed
     else: %*{"environment": {}}
   try: return snapshotEnvironment(root, project, source, strict = false).secrets
@@ -51,15 +54,41 @@ proc diagnosticSecrets*(root: string, project, parsed: JsonNode): seq[string] =
         if value.len > 0: result.add(value)
     except CatchableError: discard
 
+proc inspectNativeEnvironment(root: string, project, parsed: JsonNode): JsonNode =
+  let campaign = selectedNativeCampaign(parsed)
+  discard nativeControlEnvironment(root, project, parsed)
+  let bindings = loadNativeBindings(root, project, campaign)
+  result = %*{"ok": true, "profile": profileName(project, parsed), "present": [], "missing": [],
+    "mode": "native_control", "bindings_status": "resolved", "credentials_checked": false,
+    "authorization_status": "not_verified", "secrets_source": {"status": "not_required"},
+    "scope": "Local reference and file metadata only; the native adapter validates credentials and plan authorization."}
+  if bindings.hasKey("credentials"):
+    let credentials = bindings["credentials"]
+    let path = common.getStr(credentials, "key_file")
+    var fileStatus = "available"
+    var information: Stat
+    if stat(path.cstring, information) != 0: fileStatus = "missing_or_inaccessible"
+    elif not S_ISREG(information.st_mode): fileStatus = "not_regular"
+    elif access(path.cstring, R_OK) != 0: fileStatus = "unreadable"
+    result["secrets_source"] = %*{"status": "delegated", "reader": common.getStr(campaign, "adapter"),
+      "path": path, "section": common.getStr(credentials, "section"), "file_status": fileStatus,
+      "allow_shared_key_file": getBool(credentials, "allow_shared_key_file"), "values_loaded": false}
+    if fileStatus != "available":
+      result["ok"] = %false
+      result["reason"] = %"The configured native credential source is not an accessible regular file."
+
 proc inspectEnvironment*(root: string, project, parsed, manifestInfo: JsonNode): JsonNode =
   let hasManifest = parsed != nil and parsed.kind == JObject
+  let native = hasManifest and isNativeManifest(parsed)
   let source = if hasManifest: parsed else: %*{"environment": {}}
   try:
-    result = checkEnvironment(root, project, source)
+    result = if native: inspectNativeEnvironment(root, project, parsed)
+      else: checkEnvironment(root, project, source)
   except CatchableError as error:
     result = %*{"ok": false, "status": "unavailable", "reason": error.msg,
-      "hint": "Check the local profile and configured .yek file; do not copy secret values into the manifest."}
-  result["requirements_checked"] = %hasManifest
+      "hint": if native: "Configure this project's native bindings; credential contents remain delegated to its adapter."
+        else: "Check the local profile and configured .yek file; do not copy secret values into the manifest."}
+  result["requirements_checked"] = %(hasManifest and not native)
   result["manifest"] = manifestInfo
   result["manifest_ready"] = %hasManifest
 
@@ -107,6 +136,16 @@ proc commandChecks(project, parsed: JsonNode, env: StringTableRef): JsonNode =
         "command": command, "status": status, "ok": ready,
         "hint": if ready: "" else: "Install this executable or satisfy the declared preparation, then check again."})
 
+proc nativeCommandChecks(project, parsed: JsonNode, env: StringTableRef): JsonNode =
+  let campaign = selectedNativeCampaign(parsed)
+  result = %*{"ok": true, "checks": [], "probes_executed": false}
+  for item in [("native-adapter", strings(campaign["adapter_argv"])[0]), ("tmux", "tmux")]:
+    let ready = executableAvailable(item[1], common.getStr(project, "path"), env)
+    result["checks"].add(%*{"id": item[0], "phase": "native", "command": item[1],
+      "ok": ready, "status": if ready: "ready" else: "missing_executable",
+      "hint": if ready: "" else: "Install the declared executable before starting this native campaign."})
+    if not ready: result["ok"] = %false
+
 proc diagnoseProject*(root: string, project: JsonNode, checkPrograms = true): JsonNode =
   result = %*{"project": common.getStr(project, "name"), "path": common.getStr(project, "path"),
     "ok": true, "issues": []}
@@ -139,12 +178,19 @@ proc diagnoseProject*(root: string, project: JsonNode, checkPrograms = true): Js
   result["commands"] = %*{"status": "not_checked", "checks": []}
   if inspected.value.kind == JObject and checkPrograms and getBool(repository, "runnable"):
     try:
-      let snapshot = snapshotEnvironment(root, project, inspected.value, strict = false)
-      for secret in snapshot.secrets:
-        if secret notin secrets: secrets.add secret
-      result["commands"] = commandChecks(project, inspected.value, snapshot.env)
-      result["toolchains"] = checkToolchains(common.getStr(project, "path"), inspected.value, snapshot.env)
-      for area in ["commands", "toolchains"]:
+      let native = isNativeManifest(inspected.value)
+      if native:
+        result["commands"] = nativeCommandChecks(project, inspected.value,
+          nativeControlEnvironment(root, project, inspected.value))
+        result["toolchains"] = %*{"status": "delegated", "checks": [],
+          "reason": "Native preparation verifies its own executable identities and reusable receipts."}
+      else:
+        let snapshot = snapshotEnvironment(root, project, inspected.value, strict = false)
+        for secret in snapshot.secrets:
+          if secret notin secrets: secrets.add secret
+        result["commands"] = commandChecks(project, inspected.value, snapshot.env)
+        result["toolchains"] = checkToolchains(common.getStr(project, "path"), inspected.value, snapshot.env)
+      for area in (if native: @["commands"] else: @["commands", "toolchains"]):
         if not getBool(result[area], "ok"):
           result["ok"] = %false
           result["issues"].add(%*{"area": area, "status": "unavailable",

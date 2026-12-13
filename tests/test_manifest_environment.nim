@@ -28,7 +28,7 @@ suite "manifest contracts":
   test "invalid graphs, versions and cleanup never become runnable plans":
     var invalid: seq[JsonNode]
     var m = simpleManifest()
-    m["schema_version"] = %2
+    m["schema_version"] = %3
     invalid.add(m)
     m = simpleManifest()
     m["tests"][0]["depends_on"] = %*["missing"]

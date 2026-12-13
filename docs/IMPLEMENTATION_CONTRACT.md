@@ -15,6 +15,10 @@ libraries and libsqlite3 via a small local binding; no Nimble dependency downloa
 - `projects.nim`, `publisher.nim`: checkout management and central report publication.
 - `runtime.nim`: detached controllers, workers, process recovery and campaign scheduling.
 - `cache.nim`: explicit preparation caching with input and output checks.
+- `campaign_protocol.nim`, `native_bindings.nim`: versioned native transport and locally owned references.
+- `native_runtime.nim`, `backends/tmux.nim`: native request ownership, private sessions and receipt-based recovery.
+- `native_projection.nim`, `native_publication.nim`: typed public outcomes and independent publication outboxes.
+- `adapters/nimagent.nim`: explicit, bounded initialization of the approved context migration.
 
 All modules live in `src/omnitest/`. Prefer JsonNode records at boundaries.
 All public errors use `OmniError` from common and contain no secret values.
@@ -77,7 +81,7 @@ Redact diagnostic JSON string values recursively, never its serialized syntax or
 ## Manifest and environment API
 
 `loadManifest(path: string): JsonNode` reads a regular file through one nonblocking descriptor,
-validates version 1 and normalizes defaults. Special files must not hang or become absent-file fallbacks.
+validates versions 1/2 and normalizes defaults. Special files must not hang or become absent-file fallbacks.
 `initialUnits(manifest: JsonNode): seq[JsonNode]` returns prepare + command tests (not suites).
 `expandSuite(suite: JsonNode, projectPath: string, env: StringTableRef, runDir: string): seq[JsonNode]`.
 `defaultManifest(projectPath, name: string): JsonNode` for init.
@@ -168,6 +172,25 @@ Configuration chooses results repository; default setup for this user's installa
 https://github.com/ThomasValbret/Omnitest.git branch results (branch already exists).
 
 ## Validation
+
+Native campaigns have an additive v2 storage format and a unique project/request
+mapping. `native.adapter_execution` identifies the pinned protocol bridge;
+`native.execution` identifies the original native operator, interpreter, argv and
+output. Never substitute discovery paths or caller environment for historical
+execution evidence. Planned requests are not submitted. Native resume requires a
+positive adapter reconciliation decision and a generation-specific owned permit.
+Deliberate pauses and financial conflicts do not become automatic service retries.
+
+The protocol passes separate request/response files and validates every known
+identity. Public native metadata is an allowlist; delegated credentials never
+enter the generic environment reader. The native runner remains the sole ledger
+authority. Core code must not infer success from tmux creation or process exit.
+See [NATIVE_CAMPAIGNS.md](NATIVE_CAMPAIGNS.md) for the concrete v2 contract and CLI.
+
+Central final execution reports are immutable. Native destination receipts have
+independent immutable paths under `native-publications/<run-id>/<fingerprint>/`.
+Publication-only retries cannot call native start/resume. A disabled native
+publication policy requires its declared capability before live execution.
 
 End-to-end fixtures must test same-checkout integrity, two-language execution, child crash + continue,
 controller kill + resume, timeout process group cleanup, environment separation, source drift,

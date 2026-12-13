@@ -132,16 +132,57 @@ proc normalizeSuite(node: JsonNode, defaultDeps: seq[string]): JsonNode =
     "compiler": compiler, "flags": stringArray(node, "flags"),
     "description": stringField(node, "description")}
 
+proc normalizeNativeCampaign(node: JsonNode): JsonNode =
+  if node.kind != JObject: fail("campaign entries must be objects")
+  allowed(node, ["id", "request_id", "driver", "adapter", "protocol", "backend",
+    "parameters", "bindings", "recovery", "publication", "adapter_argv"], "campaign")
+  let id = stringField(node, "id")
+  let requestId = stringField(node, "request_id")
+  if not validName(id): fail("campaign id must identify a campaign")
+  if not validName(requestId): fail("campaign request_id must identify a stable request")
+  if stringField(node, "driver") != "native_campaign":
+    fail("campaign driver must be native_campaign")
+  let adapter = stringField(node, "adapter")
+  if not validName(adapter): fail("campaign adapter must identify an adapter")
+  if stringField(node, "protocol") != "omnitest-native-campaign/1":
+    fail("unsupported native campaign protocol")
+  if stringField(node, "backend") != "tmux":
+    fail("native campaign backend must be tmux")
+  let recovery = stringField(node, "recovery")
+  if recovery notin ["native", "none"]: fail("campaign recovery must be native or none")
+  let publication = stringField(node, "publication")
+  if publication notin ["native_with_central_index", "central_only", "disabled"]:
+    fail("unsupported native campaign publication mode")
+  let parameters = objectField(node, "parameters")
+  let bindings = objectField(node, "bindings")
+  allowed(bindings, ["financial_parent", "offline_evidence", "credentials", "authorization",
+    "budget_allowance"], "campaign bindings")
+  for role, reference in bindings:
+    if reference.kind != JString or not validName(reference.getStr):
+      fail("campaign bindings must contain local reference identifiers")
+  let argv = stringArray(node, "adapter_argv", if adapter == "nimagent":
+    @["python3", "scripts/qa/omnitest_native.py"] else: @[])
+  if argv.len == 0 or argv[0].len == 0:
+    fail("campaign adapter_argv must specify an executable for this adapter")
+  # Native operations and recovery are separate from argv test units. Their
+  # capabilities and recognized parameters are verified by the protocol peer.
+  %*{"id": id, "request_id": requestId, "driver": "native_campaign", "adapter": adapter,
+    "protocol": "omnitest-native-campaign/1", "backend": "tmux", "parameters": parameters,
+    "bindings": bindings, "recovery": recovery, "publication": publication, "adapter_argv": argv}
+
 proc validateManifest*(value: JsonNode): JsonNode =
-  if value.kind != JObject: fail("root must be an object")
-  allowed(value, ["schema_version", "name", "description", "environment", "prepare", "tests",
-    "suites", "cleanup", "publication", "workspace", "toolchains", "source"], "root")
+  if value == nil or value.kind != JObject: fail("root must be an object")
   if not value.hasKey("schema_version") or value["schema_version"].kind != JInt or
-      value["schema_version"].getInt != 1:
-    fail("schema_version must be 1")
+      value["schema_version"].getBiggestInt notin [1.BiggestInt, 2.BiggestInt]:
+    fail("schema_version must be 1 or 2")
+  let version = value["schema_version"].getInt
+  var rootFields = @["schema_version", "name", "description", "environment", "prepare", "tests",
+    "suites", "cleanup", "publication", "workspace", "toolchains", "source"]
+  if version == 2: rootFields.add @["default_campaign", "campaigns"]
+  allowed(value, rootFields, "root")
   let name = stringField(value, "name")
   if not validName(name): fail("name must identify the project")
-  result = %*{"schema_version": 1, "name": name,
+  result = %*{"schema_version": version, "name": name,
     "description": stringField(value, "description"),
     "environment": normalizeEnvironment(objectField(value, "environment", true)),
     "prepare": [], "tests": [], "suites": []}
@@ -166,7 +207,30 @@ proc validateManifest*(value: JsonNode): JsonNode =
         if id in ids: fail("duplicate id: " & id)
         ids.incl(id)
         result[key].add(normalized)
-  if result["tests"].len == 0 and result["suites"].len == 0:
+  if version == 2:
+    if value.hasKey("campaigns") and value["campaigns"].kind != JArray:
+      fail("campaigns must be an array")
+    result["campaigns"] = newJArray()
+    var campaignIds = initHashSet[string]()
+    var requestIds = initHashSet[string]()
+    if value.hasKey("campaigns"):
+      for campaign in value["campaigns"]:
+        let normalized = normalizeNativeCampaign(campaign)
+        let id = normalized["id"].getStr
+        let requestId = normalized["request_id"].getStr
+        if id in campaignIds: fail("duplicate campaign id")
+        if requestId in requestIds: fail("duplicate campaign request_id")
+        campaignIds.incl(id)
+        requestIds.incl(requestId)
+        result["campaigns"].add(normalized)
+    let defaultCampaign = stringField(value, "default_campaign")
+    if result["campaigns"].len > 0 and defaultCampaign notin campaignIds:
+      fail("default_campaign must identify a declared campaign")
+    if result["campaigns"].len == 0 and defaultCampaign.len > 0:
+      fail("default_campaign requires a declared campaign")
+    result["default_campaign"] = %defaultCampaign
+  if result["tests"].len == 0 and result["suites"].len == 0 and
+      (version == 1 or result["campaigns"].len == 0):
     fail("at least one test or suite is required")
   var graph = initTable[string, seq[string]]()
   for key in ["prepare", "tests", "suites"]:
@@ -220,6 +284,19 @@ proc validateManifest*(value: JsonNode): JsonNode =
       if stringField(constraint, "version").len == 0: fail("toolchain version is required")
     else: fail("toolchain must be a version string or an argv/version object")
   result["toolchains"] = toolchains
+
+proc isNativeManifest*(manifest: JsonNode): bool =
+  manifest != nil and manifest.kind == JObject and
+    getInt(manifest, "schema_version") == 2 and manifest.hasKey("campaigns") and
+    manifest["campaigns"].kind == JArray and manifest["campaigns"].len > 0
+
+proc selectedNativeCampaign*(manifest: JsonNode, selector = ""): JsonNode =
+  if not isNativeManifest(manifest):
+    raise newException(OmniError, "This project has no native campaign manifest")
+  let selected = if selector.len > 0: selector else: common.getStr(manifest, "default_campaign")
+  for campaign in manifest["campaigns"]:
+    if common.getStr(campaign, "id") == selected: return campaign.copy()
+  raise newException(OmniError, "Native campaign selection is missing or unknown; choose a declared campaign")
 
 proc loadManifest*(path: string): JsonNode =
   # A nonblocking open plus fstat on that same descriptor rejects pipes,

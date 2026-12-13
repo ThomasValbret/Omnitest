@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "name": "nimagent",
+  "description": "Native context comparison; the NimAgent ledger remains the financial authority.",
+  "default_campaign": "context-comparison",
+  "campaigns": [
+    {
+      "id": "context-comparison",
+      "request_id": "nimagent-context-2026-12-13",
+      "driver": "native_campaign",
+      "adapter": "nimagent",
+      "protocol": "omnitest-native-campaign/1",
+      "backend": "tmux",
+      "adapter_argv": ["python3", "scripts/qa/omnitest_native.py"],
+      "parameters": {
+        "campaign_version": "context",
+        "request_seconds": 120,
+        "repetitions": 2
+      },
+      "bindings": {
+        "financial_parent": "nimagent-context-parent",
+        "offline_evidence": "nimagent-qualified-offline",
+        "credentials": "nimagent-project-keys",
+        "authorization": "nimagent-context-authorized",
+        "budget_allowance": "openai-eur5-2026-12-13"
+      },
+      "recovery": "native",
+      "publication": "native_with_central_index"
+    }
+  ],
+  "cleanup": {"paths": []},
+  "publication": {"enabled": true}
+}
