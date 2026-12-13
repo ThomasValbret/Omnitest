@@ -46,10 +46,19 @@ jobs:
           echo "${RUNNER_TEMP}/nim-2.4.2/bin" >> "${GITHUB_PATH}"
       - name: Install test dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y tmux
           python3 -m venv .venv
           .venv/bin/python -m pip install -r requirements-test.txt
       - name: Build
         run: nim c -d:release --path:src -o:bin/omnitest src/omnitest.nim
+      - name: Fetch pinned native bridge for the cross-repository contract
+        run: |
+          git init "${RUNNER_TEMP}/nimagent-native"
+          git -C "${RUNNER_TEMP}/nimagent-native" remote add origin https://github.com/ThomasValbret/NimAgentLibrary.git
+          git -C "${RUNNER_TEMP}/nimagent-native" fetch --depth=1 origin 7da7332aa7f3739bde0d8a3aa95b2b97f8516ba0
+          git -C "${RUNNER_TEMP}/nimagent-native" checkout --detach FETCH_HEAD
+          echo "OMNITEST_NIMAGENT_REPO=${RUNNER_TEMP}/nimagent-native" >> "${GITHUB_ENV}"
       - name: Validate recovery, Python, Nim and Git
         run: .venv/bin/python tests/run_all.py bin/omnitest
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -92,6 +101,13 @@ jobs:
           OMNITEST_HOME: ${{ runner.temp }}/omnitest-state
         run: |
           set -eu
+          sudo apt-get update
+          sudo apt-get install -y tmux
+          git init "${RUNNER_TEMP}/nimagent-native"
+          git -C "${RUNNER_TEMP}/nimagent-native" remote add origin https://github.com/ThomasValbret/NimAgentLibrary.git
+          git -C "${RUNNER_TEMP}/nimagent-native" fetch --depth=1 origin 7da7332aa7f3739bde0d8a3aa95b2b97f8516ba0
+          git -C "${RUNNER_TEMP}/nimagent-native" checkout --detach FETCH_HEAD
+          export OMNITEST_NIMAGENT_REPO="${RUNNER_TEMP}/nimagent-native"
           nim c -d:release --path:src -o:"${RUNNER_TEMP}/omnitest" src/omnitest.nim
           "${RUNNER_TEMP}/omnitest" setup --root "${RUNNER_TEMP}/work" --results-repo "https://github.com/${GITHUB_REPOSITORY}.git" --results-branch results --secrets-file ""
           "${RUNNER_TEMP}/omnitest" register "${GITHUB_WORKSPACE}" --name omnitest

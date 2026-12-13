@@ -24,6 +24,9 @@ def main() -> None:
         [nim, "c", "-r", "--path:src", "-o:bin/test_manifest_environment", "tests/test_manifest_environment.nim"],
         [nim, "c", "-r", "--path:src", "-o:bin/test_yek", "tests/test_yek.nim"],
         [nim, "c", "-r", "--path:src", "-o:bin/test_config_resilience", "tests/test_config_resilience.nim"],
+        [nim, "c", "-r", "--path:src", "-o:bin/test_campaign_protocol", "tests/test_campaign_protocol.nim"],
+        [nim, "c", "-r", "--path:src", "-o:bin/test_native_manifest", "tests/test_native_manifest.nim"],
+        [nim, "c", "-r", "--path:src", "-o:bin/test_native_projection", "tests/test_native_projection.nim"],
         [sys.executable, "tests/integration.py", str(binary)],
         [sys.executable, "tests/yek_integration.py", str(binary)],
         [sys.executable, "tests/cli_resilience.py", str(binary)],
@@ -31,6 +34,8 @@ def main() -> None:
         [sys.executable, "tests/installation.py", nim],
         [sys.executable, "tests/runtime_recovery.py", str(binary)],
         [sys.executable, "tests/runtime_resilience.py", str(binary)],
+        [sys.executable, "tests/native_recovery.py", str(binary)],
+        [sys.executable, "tests/native_bridge_contract.py", str(binary)],
         [sys.executable, "tests/git_projects.py", str(binary)],
         [sys.executable, "tests/git_publication.py", str(binary)],
     ]

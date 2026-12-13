@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "omnitest",
   "environment": {
-    "inherit": ["OMNITEST_TEST_NIM"]
+    "inherit": ["OMNITEST_TEST_NIM", "OMNITEST_NIMAGENT_REPO"]
   },
   "workspace": {"ignore_paths": [".venv", "bin"]},
   "prepare": [
@@ -31,7 +31,7 @@
     {
       "id": "validation",
       "argv": [".venv/bin/python", "tests/run_all.py", "bin/omnitest-tests"],
-      "timeout_seconds": 300
+      "timeout_seconds": 600
     }
   ],
   "toolchains": {"nim": "2.4"},

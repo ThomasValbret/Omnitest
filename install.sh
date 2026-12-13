@@ -21,6 +21,7 @@ Fresh configuration uses https://github.com/ThomasValbret/Omnitest.git, branch r
 An existing results repository/branch is preserved unless explicitly overridden.
 The selected work root replaces the configured scan roots. State, profiles and
 registered projects are preserved. No service is installed and no tests are run.
+Native campaigns require tmux 3.2 or newer. Classic Nim/pytest/argv suites do not.
 USAGE
 }
 
@@ -176,3 +177,6 @@ if [[ "$state_explicit" == true ]]; then
   printf 'To use this selected state in later commands:\n  export OMNITEST_HOME=%q\n' "$state_path"
 fi
 printf 'Installation complete. Start a campaign with: omnitest <project>\n'
+if ! command -v tmux >/dev/null 2>&1; then
+  printf 'Native campaign prerequisite: install tmux 3.2 or newer before using a tmux campaign.\n'
+fi

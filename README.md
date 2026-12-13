@@ -16,6 +16,8 @@ Prérequis : Linux avec `/proc`, Git, un compilateur C, Nim 2.x, `libsqlite3` et
 OpenSSL. Le développement est vérifié avec Nim 2.4.2. Python et pytest sont nécessaires seulement
 aux projets et aux tests qui les utilisent. La CI est configurée pour construire et vérifier
 séparément les binaires Linux x86_64 et ARM64.
+Les campagnes natives v2 nécessitent également **tmux 3.2 ou ultérieur**. Les suites
+classiques Nim, pytest et argv conservent leur backend détaché et n'en dépendent pas.
 
 ```bash
 mkdir -p /home/work
@@ -129,21 +131,26 @@ omnitest logs nimagent --follow
 omnitest resume nimagent --wait
 ```
 
-La commande courte lance une nouvelle campagne, ou retrouve la dernière campagne inachevée.
+Pour une fiche classique v1, la commande courte lance une nouvelle campagne ou retrouve
+la dernière campagne inachevée. Pour une campagne native v2, elle retrouve la demande
+versionnée par son `request_id`, y compris si celle-ci est déjà terminée : aucun nouvel
+essai payant n'est alors soumis.
 L'exécution est détachée du terminal. `--wait` attend le résultat sans rendre le test dépendant
 de la connexion SSH. Une nouvelle campagne est explicitement demandée avec `--new`.
 
 | Commande | Fonction |
 |---|---|
 | `omnitest projet --wait` | Attendre la fin et retourner le statut des tests |
-| `omnitest projet --new` | Créer une nouvelle campagne |
+| `omnitest projet --new` | Nouvelle campagne classique ; une demande native existante ne peut pas être dupliquée |
 | `omnitest projet --offline` | Tester explicitement le checkout local sans synchronisation distante |
 | `omnitest projet --suite identifiant` | Sélectionner une suite ou une unité avec ses prérequis transitifs |
+| `omnitest projet --campaign identifiant` | Sélectionner un lot natif v2, par défaut celui de la fiche |
 | `omnitest projet --no-publish` | Exécuter sans publication pour cette campagne |
 | `omnitest plan projet` | Examiner le plan local sans exécuter les tests |
 | `omnitest doctor projet` | Diagnostiquer dépôt, fiche, variables, exécutables et versions |
 | `omnitest doctor` | Inventorier les problèmes des projets sans exécuter leurs commandes de vérification |
 | `omnitest stop projet` | Arrêter l'exécution active et conserver l'état |
+| `omnitest attach projet` | Rejoindre la session tmux vérifiée d'une campagne native |
 | `omnitest resume identifiant-campagne` | Reprendre une campagne précise |
 | `omnitest report projet` | Produire ou retrouver les rapports locaux |
 | `omnitest publish --pending` | Réessayer les publications en attente |
@@ -157,6 +164,49 @@ des tests. `--state /chemin` ou `OMNITEST_HOME` choisit un état distinct.
 blocage ou d'un échec de tentative sont affichées dans `status`, même lorsque le programme
 n'a pas pu démarrer et que son journal est vide. `logs --follow` reste attaché à la campagne
 initialement sélectionnée si une nouvelle campagne est créée entre-temps.
+
+## Campagne native NimAgent
+
+La version 0.2 ajoute le protocole `omnitest-native-campaign/1` et un backend tmux
+réel. La fiche de NimAgent choisit le lot `context` ; son propre runner conserve
+l'autorité sur le plan, les preuves offline, chaque POST, les réservations et le
+budget. Les reprises conservent la même campagne et son checkout opérateur historique.
+
+Il faut la version NimAgent contenant `scripts/qa/omnitest_native.py` et sa fiche
+v2, ainsi que le correctif d'allocation de la PR #203. Après mise à jour des deux
+projets, l'initialisation **unique** des références connues de ce VPS est :
+
+```bash
+omnitest native configure nimagent --context-parent /root/.local/state/nimagent/campaigns/live-e14d995a336d-637c77f4a098
+omnitest doctor nimagent
+omnitest plan nimagent
+omnitest nimagent
+```
+
+Le chemin du parent est propre à cette installation. La configuration ne lit pas
+les clés et ne dépense rien. Elle mémorise la portée déjà approuvée : contexte,
+120 secondes, deux répétitions, au plus 384 POST physiques et l'allocation nommée
+`openai-eur5-2026-12-13`. Le runner vérifie le ledger, l'héritage et l'unicité de
+cette allocation. Un successeur existant doit être adopté, jamais remplacé.
+
+Après déconnexion, `omnitest nimagent` retrouve cette même demande. `plan`,
+`status`, `report` et `publish` n'effectuent aucune inférence. Un `stop` volontaire
+reste en pause jusqu'à `resume`. Le service ne soumet pas un plan encore jamais lancé.
+
+Le résultat distingue **exécution, validité du banc, résultats des modèles, budget
+et publication**. Pour le pilote natif, le code 0 de `--wait` indique une exécution
+qualifiée ; des modèles peuvent néanmoins avoir échoué, avec leurs compteurs conservés.
+Les logs affichés sont une observation structurée ; les logs privés ne sont pas publiés.
+
+NimAgent publie son bundle sur `qa/live-campaigns`. Omnitest publie sa synthèse sur
+`results` et les reçus de transport séparément, sans modifier le rapport scellé.
+`--no-publish` désactive les deux destinations ; la préférence locale `auto_publish`
+est également respectée. Une panne de publication ne relance aucun essai.
+
+Le [contrat des campagnes natives](docs/NATIVE_CAMPAIGNS.md) décrit les références
+locales, capacités, états, migrations, limites et recettes. Les quatre exemples
+validés sont [argv](examples/argv.omnitest.json), [Nim](examples/nim.omnitest.json),
+[pytest](examples/python.omnitest.json) et [NimAgent](examples/nimagent.omnitest.json).
 
 ## Diagnostics et situations incomplètes
 

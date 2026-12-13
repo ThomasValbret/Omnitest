@@ -3,6 +3,7 @@
 import std/[os, json, strutils, strtabs]
 import posix
 import ./common, ./storage, ./environment, ./projects
+import ./native_projection
 
 const ReportFiles = ["report.json", "report.md", "junit.xml"]
 
@@ -44,6 +45,10 @@ proc durableText(path, content: string) =
     if fileExists(temporary): removeFile(temporary)
 
 proc reportSecrets(root: string, run: JsonNode): seq[string] =
+  if run.hasKey("native"):
+    # Native reports contain the typed public projection only. Its adapter is
+    # responsible for exporting/scanning its native bundle; don't parse .yek.
+    return @[]
   let store = openStore(root)
   defer: store.close()
   var project = getProject(store, common.getStr(run, "project"))
@@ -114,6 +119,15 @@ proc reportMetadata(run: JsonNode): JsonNode =
             copyScalar(attempt, entry, field)
           item["attempts"].add entry
       result["units"].add item
+  if run.hasKey("native"):
+    result["schema_version"] = %2
+    result["driver"] = %"native_campaign"
+    result["outcome_policy"] = %"qualified_execution"
+    result["native"] = nativeProjection(run, includePublication = false)
+    result["discovery_source_sha"] = result["source_sha"]
+    let operatorSource = common.getStr(result["native"], "source_sha")
+    if operatorSource.len > 0: result["source_sha"] = %operatorSource
+    result["publication_receipts_path"] = %("native-publications/" & common.getStr(run, "id") & "/")
 proc md(text: string): string =
   text.replace("|", "\\|").replace("\r", " ").replace("\n", " ").replace("`", "'")
 
@@ -138,6 +152,24 @@ proc makeMarkdown(report: JsonNode): string =
   if host.kind == JObject:
     result.add "- Host: " & md(common.getStr(host, "os")) & " / " & md(common.getStr(host, "architecture")) & "\n"
   result.add "\nThe source commit above identifies what was tested. Publication does not validate a newer revision.\n\n"
+  if report.hasKey("native"):
+    let native = report["native"]
+    let execution = native["result"]["execution"]
+    let harness = native["result"]["harness"]
+    let counts = native["result"]["results"]["counts"]
+    result.add "## Native campaign\n\n" &
+      "- Adapter: `" & md(common.getStr(native, "adapter")) & "`\n" &
+      "- Campaign: `" & md(common.getStr(native, "native_campaign_id")) & "`\n" &
+      "- Plan SHA-256: `" & md(common.getStr(native, "plan_sha256")) & "`\n" &
+      "- Execution: **" & md(common.getStr(execution, "state", "unknown")) & "**\n" &
+      "- Harness qualified: **" & $getBool(harness, "qualified") & "**\n\n" &
+      "The exit policy is qualified execution. Model results remain separate:\n\n" &
+      "| Passed | Failed | Blocked | Indeterminate | Not started |\n|---:|---:|---:|---:|---:|\n| " &
+      $getInt(counts, "passed") & " | " & $getInt(counts, "failed") & " | " &
+      $getInt(counts, "blocked") & " | " & $getInt(counts, "indeterminate") & " | " &
+      $getInt(counts, "not_started") & " |\n\n" &
+      "Verified destination receipts are published separately under `" &
+      md(common.getStr(report, "publication_receipts_path")) & "`. This execution report stays immutable.\n\n"
   let toolchains = nodeField(report, "toolchains")
   if toolchains.kind == JObject and toolchains["checks"].len > 0:
     result.add "## Toolchain versions\n\n| Tool | Required | Observed | Status |\n|---|---|---|---|\n"
@@ -156,6 +188,18 @@ proc makeMarkdown(report: JsonNode): string =
 proc makeJunit(report: JsonNode): string =
   var cases = ""
   var failures, errors, skipped, tests: int
+  if report.hasKey("native"):
+    let native = report["native"]
+    let counts = native["result"]["results"]["counts"]
+    inc tests
+    cases.add "    <testcase name=\"native-campaign-qualification\" classname=\"" &
+      xml(common.getStr(report, "project")) & "\">\n"
+    if not getBool(native["result"]["harness"], "qualified"):
+      inc errors
+      cases.add "      <error message=\"Native harness did not qualify the execution\"/>\n"
+    cases.add "      <system-out>Business results: passed=" & $getInt(counts, "passed") &
+      "; failed=" & $getInt(counts, "failed") & "; blocked=" & $getInt(counts, "blocked") &
+      "; indeterminate=" & $getInt(counts, "indeterminate") & "</system-out>\n    </testcase>\n"
   for unit in report["units"]:
     inc tests
     cases.add "    <testcase name=\"" & xml(common.getStr(unit, "id")) & "\" classname=\"" &
@@ -231,29 +275,23 @@ proc gitMust(args: seq[string], cwd: string, env: StringTableRef): string =
 proc branchValid(branch: string, cwd: string, env: StringTableRef): bool =
   branch.len > 0 and git(@["check-ref-format", "refs/heads/" & branch], cwd, env).code == 0
 
-proc existingMatches(base, prefix, directory, cwd: string, env: StringTableRef): int =
+proc existingMatches(base, prefix, directory, cwd: string, env: StringTableRef,
+                     files: seq[string]): int =
   ## 0 absent, 1 exact match, -1 existing but different/incomplete.
   let exists = git(@["cat-file", "-e", base & ":" & prefix], cwd, env)
   if exists.code != 0: return 0
-  for filename in ReportFiles:
+  for filename in files:
     let objectId = git(@["rev-parse", "--verify", base & ":" & prefix & "/" & filename], cwd, env)
     let localId = git(@["hash-object", "--no-filters", directory / filename], cwd, env)
     if objectId.code != 0 or localId.code != 0 or objectId.output.strip != localId.output.strip:
       return -1
   let entries = gitMust(@["ls-tree", "--name-only", base & ":" & prefix], cwd, env).splitLines
-  if entries.len != ReportFiles.len: return -1
+  if entries.len != files.len: return -1
   1
 
-proc publishRun*(root: string, run: JsonNode): JsonNode =
+proc publishDirectory(root: string, run: JsonNode, directory, prefix: string,
+                      files: seq[string]): JsonNode =
   ensureState(root)
-  let manifest = nodeField(run, "manifest")
-  if not getBool(nodeField(manifest, "publication"), "enabled", true):
-    return publication("disabled", "Publication is disabled for this project", false)
-  if not getBool(run, "execution_complete"):
-    return publication("pending", "Campaign execution is not sealed", true)
-  let status = common.getStr(run, "status")
-  if status notin ["passed", "failed", "blocked", "interrupted"]:
-    return publication("pending", "Campaign is not terminal", true)
   let config = loadConfig(root)
   let repository = common.getStr(config, "results_repository")
   let branch = common.getStr(config, "results_branch", "results")
@@ -263,10 +301,11 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
     validateRepositoryUrl(repository)
   except OmniError:
     return publication("blocked", "Invalid results repository", false)
-  let cwd = common.getStr(run, "path")
+  let native = nodeField(run, "native")
+  let historical = common.getStr(nodeField(native, "execution"), "repository")
+  let cwd = if historical.len > 0 and dirExists(historical): historical
+    else: common.getStr(run, "path")
   if not dirExists(cwd): return publication("pending", "Project checkout is unavailable")
-  let directory = writeReports(root, run)
-  let prefix = "runs/" & common.getStr(run, "id")
   let lock = acquireLock(root / "locks" / "publish.lock")
   defer: releaseLock(lock)
   let index = root / "publish" / newId("index")
@@ -291,7 +330,7 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
       if fetched.code != 0:
         return publication("pending", "Cannot fetch the existing results branch; check network, access and branch")
       let base = gitMust(@["rev-parse", "--verify", privateRef & "^{commit}"], cwd, env)
-      case existingMatches(base, prefix, directory, cwd, env)
+      case existingMatches(base, prefix, directory, cwd, env, files)
       of 1:
         result = publication("published", "Identical campaign results already exist", false)
         result["commit"] = %base
@@ -302,7 +341,7 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
         return publication("blocked", "Run identifier already exists with different results", false)
       else: discard
       discard gitMust(@["read-tree", base], cwd, env)
-      for filename in ReportFiles:
+      for filename in files:
         let blob = gitMust(@["hash-object", "-w", "--no-filters", directory / filename], cwd, env)
         discard gitMust(@["update-index", "--add", "--cacheinfo",
           "100644," & blob & "," & prefix & "/" & filename], cwd, env)
@@ -311,13 +350,50 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
         "-m", "Omnitest results " & common.getStr(run, "id")], cwd, env)
       let pushed = git(@["push", "--porcelain", repository, commit & ":" & remoteRef], cwd, env)
       if pushed.code == 0:
-        result = publication("published", "Results published", false)
-        result["commit"] = %commit
-        result["branch"] = %branch
-        result["path"] = %prefix
-        return
+        let verified = git(@["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", repository,
+          "+" & remoteRef & ":" & privateRef], cwd, env)
+        if verified.code == 0:
+          let remoteCommit = gitMust(@["rev-parse", "--verify", privateRef & "^{commit}"], cwd, env)
+          if existingMatches(remoteCommit, prefix, directory, cwd, env, files) == 1:
+            result = publication("published", "Results published and remote blobs verified", false)
+            result["commit"] = %remoteCommit
+            result["branch"] = %branch
+            result["path"] = %prefix
+            return
       # A competing writer, a lost success response, and an unavailable network
       # are all reconciled by refetching and checking the immutable run path.
     publication("pending", "Push did not complete after bounded retries; results remain local")
   except CatchableError:
     publication("pending", "Publication could not complete; results remain local")
+
+proc publishRun*(root: string, run: JsonNode): JsonNode =
+  let manifest = nodeField(run, "manifest")
+  if not getBool(nodeField(manifest, "publication"), "enabled", true):
+    return publication("disabled", "Publication is disabled for this project", false)
+  if not getBool(run, "execution_complete"):
+    return publication("pending", "Campaign execution is not sealed", true)
+  if common.getStr(run, "status") notin ["passed", "failed", "blocked", "interrupted"]:
+    return publication("pending", "Campaign is not terminal", true)
+  let directory = writeReports(root, run)
+  publishDirectory(root, run, directory, "runs/" & common.getStr(run, "id"), @ReportFiles)
+
+proc publishNativeIndex*(root: string, run: JsonNode): JsonNode =
+  ## Receipt updates have their own immutable identity; they never rewrite a
+  ## sealed execution report or race a second publisher on the native branch.
+  if not getBool(nodeField(nodeField(run, "manifest"), "publication"), "enabled", true):
+    return publication("disabled", "Publication is disabled for this project", false)
+  if not getBool(run, "execution_complete"):
+    return publication("pending", "Native campaign remains resumable", false)
+  let projected = nativeProjection(run)
+  var snapshot = %*{"schema_version": 1, "run_id": common.getStr(run, "id"),
+    "native_campaign_id": common.getStr(projected, "native_campaign_id"),
+    "plan_sha256": common.getStr(projected, "plan_sha256"),
+    "publication": nodeField(projected, "publication")}
+  let identity = digest($snapshot)
+  let directory = safePath(root / "runs", common.getStr(run, "id") & "/publication-receipts/" & identity)
+  if not fileExists(directory / "receipt.json"):
+    writeJson(directory / "receipt.json", snapshot)
+  elif readJson(directory / "receipt.json") != snapshot:
+    raise newException(OmniError, "Native publication receipt snapshot changed; evidence was preserved")
+  publishDirectory(root, run, directory, "native-publications/" &
+    common.getStr(run, "id") & "/" & identity, @["receipt.json"])

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "name": "unittest-example",
+  "description": "Python unittest as one explicit argv unit. A retry reruns the whole command; this does not provide native campaign recovery.",
+  "environment": {"required": []},
+  "tests": [
+    {
+      "id": "unittest",
+      "argv": ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+      "timeout_seconds": 300,
+      "max_attempts": 1,
+      "replayable": true
+    }
+  ],
+  "cleanup": {"paths": []},
+  "publication": {"enabled": true}
+}

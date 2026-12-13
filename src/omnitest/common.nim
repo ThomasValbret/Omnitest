@@ -6,7 +6,7 @@ type
   OmniError* = object of CatchableError
   LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.1.3"
+const OmnitestVersion* = "0.2.0"
 
 proc cFlock(fd, operation: cint): cint {.importc: "flock", header: "<sys/file.h>".}
 const LockExclusive = 2.cint
