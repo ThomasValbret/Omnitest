@@ -11,6 +11,7 @@ libraries and libsqlite3 via a small local binding; no Nimble dependency downloa
 - `src/omnitest.nim`: CLI, background supervisor and user service installation.
 - `manifest.nim`, `environment.nim`, `adapters/omnitest_pytest.py`: project contracts, isolated profiles and language adapters.
 - `yek.nim`: read-only project secret sections from the configured `.yek` file.
+- `selection.nim`, `diagnostics.nim`: consistent project/history selectors and independent readiness diagnostics.
 - `projects.nim`, `publisher.nim`: checkout management and central report publication.
 - `runtime.nim`: detached controllers, workers, process recovery and campaign scheduling.
 - `cache.nim`: explicit preparation caching with input and output checks.
@@ -36,6 +37,9 @@ Config JSON: `roots` array, `results_repository` string, `results_branch` defaul
 `scan_seconds` integer, `auto_publish` boolean, `secrets_file` default `/home/work/.sec/.yek`
 (empty disables it, a missing field uses that default for existing configurations).
 Profiles are root/profiles/<name>.json.
+Missing known config fields are completed in memory. Preserve unknown fields and explicit
+empty/false choices. Validate before saving; never reset malformed configuration or state.
+`LockBusyError` is an `OmniError` subtype only for lock contention (EAGAIN/EWOULDBLOCK).
 
 ## storage API
 
@@ -54,10 +58,26 @@ Execution changes are serialized by a per-project OS lock; reload the run after 
 Workers write atomic files instead of accessing SQLite. CLI publication bookkeeping must reread the current run.
 `execution_complete` marks resolved test execution; `complete` marks the end of the current controller pass.
 An interrupted run may have complete=true and execution_complete=false and remain resumable.
+Validate stored record shapes before use; malformed records produce a targeted error without
+printing or deleting their contents. An invalid project path must never fall back to cwd.
+
+## Selection and diagnostics API
+
+`registeredProject(store, selector): JsonNode` prefers exact stored names, then unique case-insensitive
+names, then the documented NimAgent alias, then checkout paths. Ambiguity is an error with choices.
+`projectByName(root, store, selector, refresh = true)` quietly rescans only after registered matching fails.
+`selectRun(root, store, selector)` preserves exact run IDs and applies the same project selectors to history.
+Do not rename stored profiles or runs when normalizing a selector.
+`diagnoseProject(root, project, checkPrograms = true): JsonNode` combines repository, manifest,
+environment, command and version checks. With false, inventory only: no project command probes.
+`inspectEnvironment` can report `.yek` presence without a manifest, with requirements_checked=false.
+Invalid manifests still produce diagnostics and never become executable fallback plans.
+Redact diagnostic JSON string values recursively, never its serialized syntax or booleans.
 
 ## Manifest and environment API
 
-`loadManifest(path: string): JsonNode` validates version 1 and normalizes defaults.
+`loadManifest(path: string): JsonNode` reads a regular file through one nonblocking descriptor,
+validates version 1 and normalizes defaults. Special files must not hang or become absent-file fallbacks.
 `initialUnits(manifest: JsonNode): seq[JsonNode]` returns prepare + command tests (not suites).
 `expandSuite(suite: JsonNode, projectPath: string, env: StringTableRef, runDir: string): seq[JsonNode]`.
 `defaultManifest(projectPath, name: string): JsonNode` for init.
@@ -106,6 +126,11 @@ a checkout and exclude technical environment/cache directories, including `.sec`
 optional valid manifest names take priority for new records, and name collisions get stable suffixes.
 Both `discover` and `projects` rescan. Their `--root` option persists the selected workspace root.
 The fresh default root prefers `/home/work` when present; `install.sh` configures it explicitly.
+`projectAvailability(project): JsonNode` reports status, reason, hint, runnable, syncable, head_sha and branch.
+Discovery refreshes existing entries and retains unavailable ones with their diagnostics.
+Deduplicate physical checkout identities; distinct clones/worktrees stay distinct even with matching origins.
+Only a proven physical identity can reattach a moved checkout to its existing alias/profile.
+Never disable Git ownership checks, remove worktrees, or guess relocation from repository URLs.
 `addProject(root: string, store: Store, url, name: string): JsonNode` single clone if needed.
 `registerPath(root: string, store: Store, path, name: string): JsonNode` existing Git checkout.
 `syncProject(root: string, project: JsonNode): tuple[sha: string, manifest: JsonNode]`:

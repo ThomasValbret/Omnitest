@@ -1,4 +1,4 @@
-version = "0.1.2"
+version = "0.1.3"
 author = "Omnitest contributors"
 description = "Persistent, agent-free test campaigns for Nim and Python projects"
 license = "Unlicensed"

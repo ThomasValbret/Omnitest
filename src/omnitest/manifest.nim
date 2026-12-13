@@ -1,5 +1,6 @@
 ## Versioned project manifest and deterministic test discovery adapters.
 import std/[os, json, strutils, strtabs, tables, sets, algorithm, sequtils]
+import posix
 import ./common
 import ./environment
 
@@ -221,8 +222,28 @@ proc validateManifest*(value: JsonNode): JsonNode =
   result["toolchains"] = toolchains
 
 proc loadManifest*(path: string): JsonNode =
+  # A nonblocking open plus fstat on that same descriptor rejects pipes,
+  # devices and directories without a check/open race or a blocking read.
+  let descriptor = posix.open(path.cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK)
+  if descriptor < 0:
+    raise newException(OmniError, "Cannot read project manifest JSON: " & path)
+  defer: discard posix.close(descriptor)
+  var information: Stat
+  if posix.fstat(descriptor, information) != 0 or not S_ISREG(information.st_mode):
+    raise newException(OmniError, "Project manifest must be a readable regular file: " & path)
+  var content = ""
+  var buffer: array[8192, char]
+  while true:
+    let count = posix.read(descriptor, addr buffer[0], buffer.len)
+    if count < 0:
+      if errno == EINTR: continue
+      raise newException(OmniError, "Cannot read project manifest JSON: " & path)
+    if count == 0: break
+    let offset = content.len
+    content.setLen(offset + count)
+    copyMem(addr content[offset], addr buffer[0], count)
   var value: JsonNode
-  try: value = readJson(path)
+  try: value = parseJson(content)
   except CatchableError:
     raise newException(OmniError, "Cannot read project manifest JSON: " & path)
   validateManifest(value)

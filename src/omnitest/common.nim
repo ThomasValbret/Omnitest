@@ -2,9 +2,11 @@
 import std/[os, osproc, streams, json, strutils, strtabs, times, monotimes, sha1, sysrand]
 import posix
 
-type OmniError* = object of CatchableError
+type
+  OmniError* = object of CatchableError
+  LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.1.2"
+const OmnitestVersion* = "0.1.3"
 
 proc cFlock(fd, operation: cint): cint {.importc: "flock", header: "<sys/file.h>".}
 const LockExclusive = 2.cint
@@ -46,8 +48,16 @@ proc stateRoot*(): string =
   absolutePath(expandTilde(getEnv("OMNITEST_HOME", getHomeDir() / ".local/state/omnitest")))
 
 proc privateDir(path: string) =
-  createDir(path)
-  setFilePermissions(path, {fpUserRead, fpUserWrite, fpUserExec})
+  if path.len == 0 or '\0' in path:
+    raise newException(OmniError, "Invalid state directory path")
+  if fileExists(path) and not dirExists(path):
+    raise newException(OmniError, "Expected a state directory, but a file exists at: " & path)
+  try:
+    createDir(path)
+    setFilePermissions(path, {fpUserRead, fpUserWrite, fpUserExec})
+  except OSError:
+    raise newException(OmniError,
+      "Cannot prepare state directory; check the path and permissions: " & path)
 
 proc ensureState*(root: string) =
   privateDir(root)
@@ -96,27 +106,102 @@ proc defaultWorkRoot*(): string =
   if dirExists("/home/work"): "/home/work"
   else: getHomeDir() / "work"
 
+proc defaultConfig(): JsonNode =
+  %*{"roots": [defaultWorkRoot()], "results_repository": "",
+    "results_branch": "results", "scan_seconds": 15, "auto_publish": true,
+    "secrets_file": "/home/work/.sec/.yek"}
+
+proc invalidConfig(field, requirement: string) {.noreturn.} =
+  # Field names are fixed by the schema. Never echo the rejected value or JSON.
+  raise newException(OmniError,
+    "Invalid configuration field '" & field & "': " & requirement)
+
+proc completeConfig(value: JsonNode): JsonNode =
+  if value == nil or value.kind != JObject:
+    raise newException(OmniError, "Configuration must be a JSON object")
+  result = value.copy()
+  for field, fallback in defaultConfig():
+    if not result.hasKey(field): result[field] = fallback
+  if result["roots"].kind != JArray:
+    invalidConfig("roots", "expected an array of directory paths (an empty array disables discovery)")
+  for entry in result["roots"]:
+    if entry.kind != JString or entry.getStr.strip.len == 0 or '\0' in entry.getStr:
+      invalidConfig("roots", "each directory path must be a non-empty string without NUL characters")
+  for field in ["results_repository", "results_branch", "secrets_file"]:
+    if result[field].kind != JString or '\0' in result[field].getStr:
+      invalidConfig(field, "expected a string without NUL characters")
+  if result["results_branch"].getStr.strip.len == 0:
+    invalidConfig("results_branch", "expected a non-empty branch name")
+  if result["auto_publish"].kind != JBool:
+    invalidConfig("auto_publish", "expected a boolean")
+  if result["scan_seconds"].kind != JInt:
+    invalidConfig("scan_seconds", "expected a positive integer in seconds")
+  let interval = result["scan_seconds"].getBiggestInt
+  if interval <= 0 or interval > BiggestInt(high(int) div 1000):
+    invalidConfig("scan_seconds", "expected a positive integer small enough for the millisecond timer")
+
+proc readConfigFile(path: string): JsonNode =
+  # Open once and reject special files before reading: a FIFO or directory at
+  # config.json is an error, not an absent configuration or a blocking read.
+  let descriptor = posix.open(path.cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK)
+  if descriptor < 0:
+    let code = errno
+    if code == ENOENT and not symlinkExists(path): return nil
+    raise newException(OmniError,
+      "Cannot read config.json; check the file and permissions (OS error code " & $code & ")")
+  defer: discard posix.close(descriptor)
+  var information: Stat
+  if fstat(descriptor, information) != 0 or not S_ISREG(information.st_mode):
+    raise newException(OmniError, "Configuration path config.json must be a regular JSON file")
+  var contents = ""
+  var buffer: array[8192, char]
+  while true:
+    let count = posix.read(descriptor, addr buffer[0], buffer.len)
+    if count < 0:
+      if errno == EINTR: continue
+      raise newException(OmniError, "Cannot read config.json; check the file and permissions")
+    if count == 0: break
+    let offset = contents.len
+    contents.setLen(offset + count)
+    copyMem(addr contents[offset], addr buffer[0], count)
+  try:
+    result = parseJson(contents)
+  except CatchableError:
+    raise newException(OmniError,
+      "Invalid JSON in config.json; correct the file before continuing (the file was left unchanged)")
+
 proc loadConfig*(root: string): JsonNode =
   ensureState(root)
-  if fileExists(root / "config.json"):
-    result = readJson(root / "config.json")
-    if result.kind != JObject: raise newException(OmniError, "Configuration must be a JSON object")
-  else:
-    result = %*{"roots": [defaultWorkRoot()], "results_repository": "",
-      "results_branch": "results", "scan_seconds": 15, "auto_publish": true,
-      "secrets_file": "/home/work/.sec/.yek"}
+  let saved = readConfigFile(root / "config.json")
+  # Missing fields are migrated in memory only. Reading cannot silently rewrite
+  # a legacy, invalid, or explicitly customized configuration.
+  completeConfig(if saved == nil: newJObject() else: saved)
 
 proc saveConfig*(root: string, config: JsonNode) =
+  let validated = completeConfig(config)
   ensureState(root)
-  writeJson(root / "config.json", config)
+  let path = root / "config.json"
+  var information: Stat
+  if posix.stat(path.cstring, information) == 0:
+    if not S_ISREG(information.st_mode):
+      raise newException(OmniError, "Configuration path config.json must be a regular JSON file")
+  elif errno != ENOENT or symlinkExists(path):
+    raise newException(OmniError, "Cannot save config.json; check the file path and permissions")
+  writeJson(path, validated)
 
 proc acquireLock*(path: string): cint =
   privateDir(parentDir(path))
   result = posix.open(path.cstring, O_RDWR or O_CREAT or O_CLOEXEC, Mode(0o600))
-  if result < 0: raise newException(OmniError, "Cannot open lock: " & path)
+  if result < 0:
+    raise newException(OmniError,
+      "Cannot acquire lock: lock file cannot be opened (OS error code " & $errno & ")")
   if cFlock(result, LockExclusive or LockNonblock) != 0:
+    let code = errno
     discard posix.close(result)
-    raise newException(OmniError, "Already running or locked: " & path)
+    if code in [EWOULDBLOCK, EAGAIN]:
+      raise newException(LockBusyError, "Already running or locked: " & path)
+    raise newException(OmniError,
+      "Cannot acquire lock: locking operation failed (OS error code " & $code & ")")
 
 proc releaseLock*(fd: cint) =
   if fd >= 0:

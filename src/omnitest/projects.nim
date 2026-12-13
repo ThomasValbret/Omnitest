@@ -1,7 +1,45 @@
 ## Project discovery and Git operations on the user's one existing checkout.
 ## The only deletion performed here is of explicitly declared, untracked outputs.
 import std/[os, json, strutils, strtabs, algorithm, sets, tables, httpclient, uri, sha1]
+import posix
 import ./common, ./storage, ./manifest
+
+proc availability(status, reason, hint: string, runnable = false,
+    syncable = false): JsonNode =
+  %*{"status": status, "reason": reason, "hint": hint,
+    "runnable": runnable, "syncable": syncable, "head_sha": "", "branch": ""}
+
+proc gitIssue(output: string, code: int, linked = false): JsonNode =
+  ## Classify known errors, never return Git's output: paths/configuration can
+  ## contain credentials, and Git sometimes prints a malformed gitfile verbatim.
+  let message = output.toLowerAscii
+  if code == 124:
+    return availability("inaccessible", "Git inspection timed out",
+      "Check filesystem availability and retry the project diagnostic.")
+  if "dubious ownership" in message or "unsafe repository" in message:
+    return availability("untrusted", "Git refused an untrusted repository owner",
+      "Examine repository ownership; if trusted, approve this exact path in Git safe.directory explicitly.")
+  if "permission denied" in message or "operation not permitted" in message:
+    return availability("inaccessible", "Git cannot read this repository",
+      "Check access to the project and its Git metadata; permissions were not changed.")
+  if "bad config" in message or "invalid config" in message:
+    return availability("invalid_git", "Git configuration is malformed",
+      "Inspect and correct the repository or user Git configuration before retrying.")
+  if "invalid gitfile" in message:
+    return availability("invalid_git", "The checkout's .git file is malformed",
+      "Inspect the .git pointer and repair it using the original repository.")
+  if linked and ("not a git repository" in message or "cannot chdir" in message or
+      "gitfile does not point to a valid repository" in message):
+    return availability("broken_worktree", "The linked checkout's Git metadata is unavailable",
+      "Locate the original repository and repair this worktree's metadata; no files were removed.")
+  if "bad object" in message or "bad ref" in message or "corrupt" in message:
+    return availability("invalid_git", "Git objects or references are damaged",
+      "Inspect and restore the repository metadata before running a campaign.")
+  if "needed a single revision" in message or "unknown revision" in message:
+    return availability("unborn", "Git could not resolve the requested commit",
+      "Check that the intended branch has a commit before running a campaign.")
+  availability("invalid_git", "Git metadata inspection failed (exit " & $code & ")",
+    "Run the project diagnostic and inspect the local Git metadata; no automatic repair was attempted.")
 
 proc gitEnvironment*(): StringTableRef =
   result = newStringTable(modeCaseSensitive)
@@ -19,7 +57,10 @@ proc git(args: seq[string], path: string, timeout = 120): tuple[output: string, 
 proc gitRaw(args: seq[string], path: string, timeout = 120): string =
   let response = git(args, path, timeout)
   if response.code != 0:
-    raise newException(OmniError, "Git operation failed (" & $response.code & ")")
+    let issue = gitIssue(response.output, response.code,
+      fileExists(path / ".git") and not dirExists(path / ".git"))
+    raise newException(OmniError, common.getStr(issue, "reason") & ". " &
+      common.getStr(issue, "hint"))
   response.output
 
 proc gitChecked(args: seq[string], path: string, timeout = 120): string =
@@ -51,6 +92,149 @@ proc validateRepositoryUrl*(remote: string) =
     if user != "git":
       raise newException(OmniError, "Use a Git SSH URL or credential helper without embedded credentials")
 
+proc checkoutMarker(path: string): bool =
+  dirExists(path / ".git") or fileExists(path / ".git") or
+    symlinkExists(path / ".git")
+
+proc bareMarker(path: string): bool =
+  fileExists(path / "HEAD") and dirExists(path / "objects") and
+    dirExists(path / "refs")
+
+proc physicalPath(path: string): string =
+  if path.len == 0: return ""
+  result = absolutePath(expandTilde(path)).normalizedPath
+  try: result = expandFilename(result).normalizedPath
+  except OSError: discard
+
+proc directoryIdentity(path: string): string =
+  try:
+    let information = getFileInfo(path)
+    if information.kind == pcDir:
+      result = $information.id.device & ":" & $information.id.file
+  except OSError: discard
+
+type CheckoutInspection = object
+  path, identity, remote, branch: string
+  health: JsonNode
+
+proc inspectCheckout(path: string, allowParent = false): CheckoutInspection =
+  result.health = availability("missing", "Project directory is missing",
+    "Restore its directory, or discover its new location; the saved project was retained.")
+  if path.len == 0 or '\0' in path: return
+  result.path = physicalPath(path)
+  try:
+    if getFileInfo(result.path).kind != pcDir:
+      result.health = availability("not_git", "Project path is not a directory",
+        "Select the existing Git checkout directory.")
+      return
+  except OSError as error:
+    if error.errorCode.int notin [ENOENT.int, ENOTDIR.int]:
+      result.health = availability("inaccessible", "Project directory is inaccessible",
+        "Check filesystem access to this directory; permissions were not changed.")
+    return
+  let linked = fileExists(result.path / ".git") and not dirExists(result.path / ".git")
+  try:
+    let bare = git(@["rev-parse", "--is-bare-repository"], result.path, 5)
+    if bare.code != 0:
+      result.health = gitIssue(bare.output, bare.code, linked)
+      if "not a git repository" in bare.output.toLowerAscii and
+          not checkoutMarker(result.path):
+        result.health = availability("not_git", "Directory is no longer a Git checkout",
+          "Restore its Git metadata or register the correct checkout path.")
+      return
+    let isBare = bare.output.strip == "true"
+    if not isBare:
+      let top = git(@["rev-parse", "--show-toplevel"], result.path, 5)
+      if top.code != 0:
+        result.health = gitIssue(top.output, top.code, linked)
+        return
+      let checkout = physicalPath(top.output.strip)
+      if not allowParent and checkout != result.path:
+        result.health = availability("not_git", "Registered directory is not the Git checkout root",
+          "Register the existing checkout root explicitly.")
+        return
+      result.path = checkout
+    let directory = git(@["rev-parse", "--absolute-git-dir"], result.path, 5)
+    if directory.code != 0:
+      result.health = gitIssue(directory.output, directory.code, linked)
+      return
+    let treeId = directoryIdentity(result.path)
+    let gitId = directoryIdentity(physicalPath(directory.output.strip))
+    if treeId.len > 0 and gitId.len > 0:
+      # Common-dir alone would incorrectly merge distinct linked worktrees.
+      result.identity = "tree:" & treeId & ";git:" & gitId
+    if isBare:
+      result.health = availability("bare", "Git repository has no working checkout",
+        "Select or create its intended working checkout explicitly before testing.")
+      return
+    let branch = git(@["symbolic-ref", "--quiet", "--short", "HEAD"], result.path, 5)
+    if branch.code notin [0, 1]:
+      result.health = gitIssue(branch.output, branch.code, linked)
+      return
+    if branch.code == 0: result.branch = branch.output.strip
+    let head = git(@["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], result.path, 5)
+    var sha = ""
+    if head.code == 0:
+      sha = head.output.strip
+    elif result.branch.len > 0:
+      let reference = git(@["show-ref", "--verify", "--quiet", "refs/heads/" & result.branch], result.path, 5)
+      if reference.code != 1:
+        result.health = availability("invalid_git", "The checked-out branch does not resolve to a valid commit",
+          "Inspect and restore its Git reference or missing objects before testing.")
+        return
+    else:
+      result.health = availability("invalid_git", "Detached HEAD does not resolve to a valid commit",
+        "Restore the intended commit or branch before testing.")
+      return
+    if sha.len == 0:
+      result.health = availability("unborn", "Git checkout has no commit yet",
+        "Create the first commit or select an existing branch explicitly before testing.")
+    elif result.branch.len == 0:
+      result.health = availability("detached", "Checkout is at a detached commit",
+        "Use --offline for this commit, or select its intended branch explicitly before synchronization.", true)
+    else:
+      result.health = availability("ready", "Git checkout is ready",
+        "Use --offline unless an origin is configured for synchronization.", true)
+    result.health["head_sha"] = %sha
+    result.health["branch"] = %result.branch
+    let origin = git(@["remote", "get-url", "origin"], result.path, 5)
+    if origin.code == 0:
+      try:
+        validateRepositoryUrl(origin.output.strip)
+        result.remote = origin.output.strip
+      except OmniError:
+        if common.getStr(result.health, "status") == "ready":
+          result.health["status"] = %"invalid_remote"
+          result.health["reason"] = %"Origin URL is unsuitable for automatic synchronization"
+          result.health["hint"] = %"Use an SSH URL or credential helper without embedded credentials, query parameters or unsupported protocols."
+    elif origin.code != 2:
+      result.health = gitIssue(origin.output, origin.code, linked)
+      return
+    if common.getStr(result.health, "status") == "ready" and result.remote.len > 0:
+      result.health["syncable"] = %true
+      result.health["hint"] = %"Online synchronization remains ff-only and preserves local changes."
+  except CatchableError:
+    result.health = availability("inaccessible", "Git could not inspect this project",
+      "Check that Git is installed and the project filesystem is accessible.")
+
+proc registeredAvailability(project: JsonNode, inspection: CheckoutInspection): JsonNode =
+  result = parseJson($inspection.health)
+  if getBool(result, "syncable"):
+    let branch = common.getStr(project, "branch")
+    let remote = common.getStr(project, "remote")
+    if project.hasKey("branch") and branch != inspection.branch:
+      result["syncable"] = %false
+      result["reason"] = %"Checkout branch changed since registration"
+      result["hint"] = %"Re-register this checkout explicitly to confirm its intended branch, or use --offline."
+    elif project.hasKey("remote") and remote != inspection.remote:
+      result["syncable"] = %false
+      result["reason"] = %"Origin changed since registration"
+      result["hint"] = %"Re-register this checkout explicitly to confirm its intended origin, or use --offline."
+
+proc projectAvailability*(project: JsonNode): JsonNode =
+  ## Safe live diagnostics; no remote requests, trust changes or repair actions.
+  registeredAvailability(project, inspectCheckout(common.getStr(project, "path")))
+
 proc repositoryName(remote: string): string =
   var path = remote.strip(chars = {'/'})
   let slash = max(path.rfind('/'), path.rfind(':'))
@@ -70,22 +254,32 @@ proc chooseManifest(project: JsonNode): string =
 proc currentSha*(project: JsonNode): string =
   gitChecked(@["rev-parse", "--verify", "HEAD^{commit}"], common.getStr(project, "path"))
 
-proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
+proc registerInspection(root: string, store: Store, inspection: CheckoutInspection,
+    name: string): JsonNode =
   ensureState(root)
-  let requested = absolutePath(expandTilde(path)).normalizedPath
-  if not dirExists(requested): raise newException(OmniError, "Project directory does not exist")
-  if symlinkExists(requested): raise newException(OmniError, "Project directory must not be a symlink")
-  let top = gitChecked(@["rev-parse", "--show-toplevel"], requested)
-  if top.len == 0: raise newException(OmniError, "Project is not a Git checkout")
-  let checkout = absolutePath(top).normalizedPath
+  let checkout = inspection.path
+  if checkout.len == 0:
+    raise newException(OmniError, "An existing project directory is required")
+  var same = newJNull()
+  for known in listProjects(store):
+    if physicalPath(common.getStr(known, "path")) == checkout or
+        (inspection.identity.len > 0 and
+          common.getStr(known, "checkout_identity") == inspection.identity):
+      same = known
+      break
+  if same.kind == JNull and not checkoutMarker(checkout) and not bareMarker(checkout):
+    raise newException(OmniError, common.getStr(inspection.health, "reason") & ". " &
+      common.getStr(inspection.health, "hint"))
   var alias = name
-  if alias.len == 0:
-    for known in listProjects(store):
-      if common.getStr(known, "path") == checkout: return known
+  if same.kind != JNull:
+    if alias.len > 0 and alias != common.getStr(same, "name"):
+      raise newException(OmniError, "Checkout is already registered under another project name")
+    alias = common.getStr(same, "name")
+  elif alias.len == 0:
     let parentName = parentDir(checkout).lastPathPart
-    let folderName = (if parentName.len > 4 and parentName.endsWith("work"):
+    let folderName = (if parentName.len > 4 and parentName.toLowerAscii.endsWith("work"):
       parentName else: checkout.lastPathPart)
-    alias = (if folderName.endsWith("work") and folderName.len > 4:
+    alias = (if folderName.toLowerAscii.endsWith("work") and folderName.len > 4:
       folderName[0 ..< folderName.len - 4] else: folderName).toLowerAscii
     for candidate in [".omnitest.json", "omnitest.json"]:
       if fileExists(checkout / candidate):
@@ -96,24 +290,27 @@ proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
         break
   if not validName(alias): raise newException(OmniError, "Project name must contain only letters, digits, dot, dash or underscore")
   let previous = getProject(store, alias)
-  if previous.kind != JNull and common.getStr(previous, "path") != checkout:
+  if previous.kind != JNull and same.kind == JNull:
     raise newException(OmniError, "Project name is already assigned to another checkout")
-  for known in listProjects(store):
-    if common.getStr(known, "path") == checkout and common.getStr(known, "name") != alias:
-      if name.len == 0: return known
-      raise newException(OmniError, "Checkout is already registered under another project name")
-  let origin = git(@["remote", "get-url", "origin"], checkout)
-  if origin.code == 0: validateRepositoryUrl(origin.output.strip)
-  let branch = git(@["symbolic-ref", "--quiet", "--short", "HEAD"], checkout)
-  result = %*{"name": alias, "path": checkout,
-    "remote": (if origin.code == 0: origin.output.strip else: ""),
-    "branch": (if branch.code == 0: branch.output.strip else: ""),
-    "profile": alias, "manifest": ".omnitest.json"}
-  if previous.kind == JObject:
-    for key in ["profile", "manifest"]:
-      if previous.hasKey(key): result[key] = previous[key]
-  result["manifest"] = %chooseManifest(result)
+  result = if same.kind == JObject: parseJson($same)
+    else: %*{"name": alias, "profile": alias, "manifest": ".omnitest.json",
+      "branch": "", "remote": ""}
+  result["path"] = %checkout
+  if inspection.identity.len > 0: result["checkout_identity"] = %inspection.identity
+  if inspection.identity.len > 0 and common.getStr(inspection.health, "status") in
+      ["ready", "unborn", "detached", "invalid_remote"]:
+    result["remote"] = %inspection.remote
+    result["branch"] = %inspection.branch
+  result["availability"] = registeredAvailability(result, inspection)
+  try: result["manifest"] = %chooseManifest(result)
+  except OmniError:
+    # Keep a reference to the checkout even when its manifest path is unsafe;
+    # manifest consumers still validate it before any read or execution.
+    discard
   putProject(store, result)
+
+proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
+  registerInspection(root, store, inspectCheckout(path, allowParent = true), name)
 
 proc discoveryNote(path, message: string, quiet: bool) =
   if not quiet:
@@ -127,34 +324,46 @@ proc skipDiscoveryDirectory(path: string): bool =
     ".mypy_cache", ".ruff_cache", ".tox", ".nox", "nimcache", ".nimcache",
     "nimbledeps", ".nimble"] or fileExists(path / "pyvenv.cfg")
 
-proc checkoutMarker(path: string): bool =
-  dirExists(path / ".git") or fileExists(path / ".git") or
-    symlinkExists(path / ".git")
+proc permittedLink(target, base: string): bool =
+  if target != base and not target.startsWith(base & DirSep): return false
+  var ancestor = target
+  while ancestor != base:
+    if skipDiscoveryDirectory(ancestor): return false
+    if ancestor != target and checkoutMarker(ancestor): return false
+    let parent = parentDir(ancestor)
+    if parent == ancestor: return false
+    ancestor = parent
+  true
 
-proc discoveryDirectories(path: string, quiet: bool): seq[string] =
+proc discoveryDirectories(path, base: string, quiet: bool): seq[string] =
   try:
     for kind, child in walkDir(path, checkDir = true):
-      # Symlinks are deliberately not followed, even if they point into work.
-      if kind == pcDir and not skipDiscoveryDirectory(child): result.add child
-  except OSError as error:
-    discoveryNote(path, "Cannot scan directory: " & error.msg, quiet)
+      if skipDiscoveryDirectory(child): continue
+      if kind == pcDir:
+        result.add child
+      elif kind == pcLinkToDir:
+        # A link to an in-root checkout is another spelling of that checkout.
+        # Do not follow links to foreign trees, environments or containers.
+        let target = physicalPath(child)
+        if checkoutMarker(target) and permittedLink(target, base) and target notin result:
+          result.add target
+  except OSError:
+    discoveryNote(path, "Cannot scan directory; check filesystem access", quiet)
   result.sort()
 
-proc collectCheckouts(path, statePath: string, quiet: bool,
-    candidates: var seq[string]) =
+proc collectCheckouts(path, base, statePath: string, quiet: bool,
+    candidates: var seq[string], visited: var HashSet[string]) =
   if path == statePath: return
-  if checkoutMarker(path):
+  let identity = directoryIdentity(path)
+  if identity.len > 0:
+    if identity in visited: return
+    visited.incl identity
+  if checkoutMarker(path) or bareMarker(path):
     candidates.add path
     # A submodule or vendored checkout belongs to its containing project.
     return
-  # Avoid walking the object database of a bare Git repository. It has no
-  # checkout that could safely be registered as a runnable project.
-  if fileExists(path / "HEAD") and dirExists(path / "objects") and
-      dirExists(path / "refs"):
-    discoveryNote(path, "Bare Git repository has no working checkout", quiet)
-    return
-  for child in discoveryDirectories(path, quiet):
-    collectCheckouts(child, statePath, quiet, candidates)
+  for child in discoveryDirectories(path, base, quiet):
+    collectCheckouts(child, base, statePath, quiet, candidates, visited)
 
 proc discoveryAlias(folder: string, trimWork = false): string =
   var source = folder.toLowerAscii
@@ -178,27 +387,59 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
   if not config.hasKey("roots"): return
   let statePath = expandFilename(root).normalizedPath
   var knownPaths = initTable[string, JsonNode]()
+  var knownIdentities = initTable[string, JsonNode]()
   var usedNames = initHashSet[string]()
   var seen = initHashSet[string]()
+  var included = initHashSet[string]()
+  var visited = initHashSet[string]()
   var discovered: seq[JsonNode] = @[]
   for known in listProjects(store):
-    knownPaths[common.getStr(known, "path").normalizedPath] = known
-    usedNames.incl common.getStr(known, "name").toLowerAscii
+    let inspection = inspectCheckout(common.getStr(known, "path"))
+    let refreshed = parseJson($known)
+    refreshed["availability"] = registeredAvailability(known, inspection)
+    if inspection.identity.len > 0:
+      refreshed["checkout_identity"] = %inspection.identity
+      refreshed["path"] = %inspection.path
+    if $refreshed != $known: putProject(store, refreshed)
+    knownPaths[physicalPath(common.getStr(refreshed, "path"))] = refreshed
+    let identity = common.getStr(refreshed, "checkout_identity")
+    if identity.len > 0 and not knownIdentities.hasKey(identity):
+      knownIdentities[identity] = refreshed
+    usedNames.incl common.getStr(refreshed, "name").toLowerAscii
+
+  proc includeProject(project: JsonNode) =
+    let name = common.getStr(project, "name")
+    if name notin included:
+      included.incl name
+      discovered.add project
 
   proc alreadyDiscovered(path: string): bool =
     for checkout in seen:
       if path == checkout or path.startsWith(checkout & DirSep): return true
 
   proc registerGroup(workspace: string, candidates: seq[string]) =
-    if candidates.len == 0:
-      discoveryNote(workspace,
-        "No Git checkout found; this directory will be scanned again", quiet)
-      return
     for candidate in candidates:
       if alreadyDiscovered(candidate): continue
       seen.incl candidate
       if knownPaths.hasKey(candidate):
-        discovered.add knownPaths[candidate]
+        includeProject(knownPaths[candidate])
+        continue
+      let inspection = inspectCheckout(candidate)
+      if inspection.identity.len > 0 and knownIdentities.hasKey(inspection.identity):
+        var known = knownIdentities[inspection.identity]
+        if common.getStr(known["availability"], "status") == "missing":
+          let previousPath = common.getStr(known, "path")
+          let moved = parseJson($known)
+          moved["path"] = %inspection.path
+          moved["availability"] = registeredAvailability(moved, inspection)
+          putProject(store, moved)
+          knownPaths.del(previousPath)
+          known = moved
+          knownIdentities[inspection.identity] = moved
+          discoveryNote(candidate, "Existing checkout moved; retained alias " &
+            $(%common.getStr(moved, "name")) & " and its profile", quiet)
+        knownPaths[candidate] = known
+        includeProject(known)
         continue
       # A direct checkout keeps its directory's name. A wrapper, at any
       # depth, gives its alias to the only checkout below it.
@@ -231,39 +472,43 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
       try:
         # Discovery does not require a valid manifest. `plan`, `init` and
         # `run` perform their own checks when the user requests them.
-        let project = registerPath(root, store, candidate, alias)
+        let project = registerInspection(root, store, inspection, alias)
         knownPaths[common.getStr(project, "path")] = project
+        if inspection.identity.len > 0: knownIdentities[inspection.identity] = project
         usedNames.incl common.getStr(project, "name").toLowerAscii
-        discovered.add project
+        includeProject(project)
         if alias != preferred:
           discoveryNote(candidate, "Alias " & $(%preferred) &
             " is already in use; registered as " & $(%alias), quiet)
+        if common.getStr(inspection.health, "status") notin ["ready", "detached", "unborn", "bare"]:
+          discoveryNote(candidate, common.getStr(inspection.health, "reason") & ". " &
+            common.getStr(inspection.health, "hint"), quiet)
       except CatchableError as error:
         discoveryNote(candidate, "Could not register checkout: " & error.msg, quiet)
 
   var bases: seq[string] = @[]
   for configured in strings(config["roots"]):
     let requested = absolutePath(expandTilde(configured)).normalizedPath
-    if not dirExists(requested) or symlinkExists(requested):
+    if not dirExists(requested):
       discoveryNote(requested,
-        "Root is missing or is a symlink; no directories were scanned", quiet)
+        "Root is missing or inaccessible; no directories were scanned", quiet)
       continue
     try:
       let base = expandFilename(requested).normalizedPath
       if base notin bases: bases.add base
-    except OSError as error:
-      discoveryNote(requested, "Cannot resolve root: " & error.msg, quiet)
+    except OSError:
+      discoveryNote(requested, "Cannot resolve root; check filesystem access", quiet)
   # An enclosing configured root must run before any overlapping inner root.
   bases.sort()
   for base in bases:
     if base == statePath or alreadyDiscovered(base): continue
-    if checkoutMarker(base):
+    if checkoutMarker(base) or bareMarker(base):
       registerGroup(base, @[base])
     else:
-      for workspace in discoveryDirectories(base, quiet):
+      for workspace in discoveryDirectories(base, base, quiet):
         if workspace == statePath or alreadyDiscovered(workspace): continue
         var candidates: seq[string] = @[]
-        collectCheckouts(workspace, statePath, quiet, candidates)
+        collectCheckouts(workspace, base, statePath, quiet, candidates, visited)
         registerGroup(workspace, candidates)
   result = discovered
 
@@ -341,6 +586,10 @@ proc syncProject*(root: string, project: JsonNode, lockHeld = false): tuple[sha:
   defer: releaseLock(projectLock)
   let workerLock = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
   defer: releaseLock(workerLock)
+  let health = projectAvailability(project)
+  if not getBool(health, "syncable"):
+    raise newException(OmniError, common.getStr(health, "reason") & ". " &
+      common.getStr(health, "hint"))
   let remote = common.getStr(project, "remote")
   validateRepositoryUrl(remote)
   let branch = common.getStr(project, "branch")

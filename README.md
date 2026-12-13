@@ -75,10 +75,11 @@ pour définir et lancer une campagne. La découverte n'exécute aucune commande 
 aucune fiche et ne modifie pas les dépôts.
 
 Le parcours s'arrête à la racine d'un checkout : les sous-modules et les dépôts imbriqués dans
-ses dépendances ne deviennent pas d'autres projets. Les répertoires techniques et liens
-symboliques ne sont pas parcourus, notamment le dossier `.sec`. Les dossiers sans checkout et les erreurs d'enregistrement
-sont signalés ; un prochain scan retrouve un dépôt cloné entre-temps. Le service effectue aussi
-cette découverte périodiquement.
+ses dépendances ne deviennent pas d'autres projets. Les répertoires techniques, notamment
+`.sec`, sont exclus. Un lien vers un checkout déjà situé sous une racine configurée est
+dédupliqué ; les liens vers des arbres extérieurs ne sont pas explorés automatiquement.
+Les dossiers ordinaires sans Git restent silencieux ; un prochain scan retrouve un dépôt
+cloné entre-temps. Le service effectue aussi cette découverte périodiquement.
 
 Pour corriger la racine d'une installation qui regardait encore dans `~/work` :
 
@@ -108,6 +109,17 @@ sert de base, en retirant son éventuel suffixe `work`. Plusieurs dépôts dans 
 reçoivent des alias distincts fondés sur leurs noms. Les collisions sont résolues par des
 suffixes stables, sans abandonner silencieusement les dépôts suivants.
 
+La sélection dans **toutes les commandes**, y compris `status`, `logs` et `resume`, ignore
+la casse et reconnaît `nimagent` / `nimagentlibrary`. Un nom enregistré exact reste prioritaire.
+Le chemin du checkout peut aussi servir de sélecteur. En cas d'ambiguïté entre plusieurs
+entrées anciennes, Omnitest affiche les choix et demande un nom exact ou un chemin ; il ne
+choisit pas un autre dépôt par ressemblance. Les profils et historiques conservent leurs noms.
+
+Un déplacement sur le même système de fichiers peut être reconnu par l'identité physique
+du checkout et de son répertoire Git : l'alias et le profil sont alors conservés. Une simple
+égalité d'URL Git ou de commit ne fusionne jamais deux clones. Un ancien chemin disparu reste
+visible comme manquant lorsque son identité ne permet pas de reconnaître le nouvel emplacement.
+
 ## Utilisation quotidienne
 
 ```bash
@@ -129,7 +141,8 @@ de la connexion SSH. Une nouvelle campagne est explicitement demandée avec `--n
 | `omnitest projet --suite identifiant` | Sélectionner une suite ou une unité avec ses prérequis transitifs |
 | `omnitest projet --no-publish` | Exécuter sans publication pour cette campagne |
 | `omnitest plan projet` | Examiner le plan local sans exécuter les tests |
-| `omnitest doctor projet` | Vérifier les variables et versions déclarées |
+| `omnitest doctor projet` | Diagnostiquer dépôt, fiche, variables, exécutables et versions |
+| `omnitest doctor` | Inventorier les problèmes des projets sans exécuter leurs commandes de vérification |
 | `omnitest stop projet` | Arrêter l'exécution active et conserver l'état |
 | `omnitest resume identifiant-campagne` | Reprendre une campagne précise |
 | `omnitest report projet` | Produire ou retrouver les rapports locaux |
@@ -139,6 +152,49 @@ de la connexion SSH. Une nouvelle campagne est explicitement demandée avec `--n
 Les codes de sortie sont 0 pour une campagne réussie, 1 pour un échec des tests, 2 pour un
 blocage ou une erreur d'utilisation. Sans `--wait`, 0 confirme la soumission, pas la réussite
 des tests. `--state /chemin` ou `OMNITEST_HOME` choisit un état distinct.
+
+`status --json` sans sélecteur renvoie un tableau JSON, même s'il est vide. Les raisons d'un
+blocage ou d'un échec de tentative sont affichées dans `status`, même lorsque le programme
+n'a pas pu démarrer et que son journal est vide. `logs --follow` reste attaché à la campagne
+initialement sélectionnée si une nouvelle campagne est créée entre-temps.
+
+## Diagnostics et situations incomplètes
+
+```bash
+omnitest projects
+omnitest env check nimagent
+omnitest doctor nimagent
+omnitest doctor
+```
+
+La liste des projets distingue les dépôts prêts, absents, vides, détachés ou défectueux.
+Un fichier `.git` pointant vers un ancien worktree ou une erreur de confiance Git possède
+un diagnostic et une piste de correction, plutôt qu'un simple code 128. Le problème d'un
+dépôt n'interrompt pas l'enregistrement des autres. Deux vrais clones ou worktrees restent
+des entrées distinctes ; leur présence ne provoque aucune suppression de dossier ou branche.
+
+`doctor projet` collecte les problèmes indépendants dans un même rapport JSON. Il vérifie
+les exécutables déclarés, en plus des contraintes de version. Une préparation peut créer
+un exécutable local encore absent : le rapport décrit son état actuel, sans exécuter la
+préparation ni les tests. `doctor` sans argument produit un inventaire de l'ensemble des
+projets, sans lancer leurs commandes de vérification de version.
+
+Une fiche manquante n'empêche pas de consulter les noms des clés avec `env check` ; le rapport
+indique alors `requirements_checked: false`. Une fiche existante mais invalide est signalée
+et reste inchangée. `init` est réexécutable si la fiche existante est valide ; il ne l'écrase pas.
+Une campagne exige toujours une fiche valide et des prérequis satisfaits.
+
+Les configurations anciennes ou partielles reçoivent les champs manquants par défaut en
+mémoire, tout en conservant les réglages explicites et les champs inconnus. Une configuration
+invalide ou une ligne de registre corrompue est signalée sans effacer ni réinitialiser les données.
+Une erreur réelle d'accès à un verrou se distingue d'un verrou occupé. Si un résultat durable
+existe mais est endommagé, la reprise est bloquée et la preuve est conservée ; le test n'est
+pas rejoué automatiquement comme si son résultat avait disparu.
+
+Les protections Git restent actives. Un dépôt sans commit doit recevoir son premier commit ;
+un checkout détaché avec un commit peut être testé explicitement avec `--offline`. Une erreur
+de confiance ou de permissions demande une correction de ce dépôt ; Omnitest ne modifie pas
+automatiquement la configuration globale `safe.directory`.
 
 ## Fiche `.omnitest.json`
 
@@ -252,7 +308,8 @@ omnitest nimagent
 `env check` affiche les noms disponibles, les variables requises manquantes et l'état de la
 source (`matched`, `unmatched`, `missing` ou `disabled`), jamais les valeurs. Il n'est pas
 nécessaire d'exporter ces clés dans le terminal ni d'utiliser `env import` pour ce fichier.
-La commande utilise la fiche du projet ; `omnitest init <projet>` permet de la créer si besoin.
+La fiche, lorsqu'elle existe, précise les variables requises. Sans fiche, la consultation reste
+possible et signale que les exigences du projet ne sont pas encore vérifiables.
 
 Le chemin par défaut fonctionne aussi avec une configuration créée avant cette fonctionnalité.
 Pour choisir un autre fichier ou désactiver cette source :

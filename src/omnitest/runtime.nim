@@ -37,7 +37,7 @@ proc workerLock(root, name: string): string =
 proc tryLock(path: string): cint =
   try:
     result = acquireLock(path)
-  except OmniError:
+  except LockBusyError:
     result = -1
 
 proc bootId(): string =
@@ -377,13 +377,36 @@ proc createRun*(root: string, store: Store, project: JsonNode,
   persist(store, result, "campaign_created")
 
 proc consumeResult(attempt: JsonNode): JsonNode =
-  let value = safeRead(field(attempt, "result_path"))
-  if value.kind != JObject: return newJNull()
+  let path = field(attempt, "result_path")
+  let context = "Durable attempt result " & field(attempt, "id")
+  var info: Stat
+  if posix.lstat(path.cstring, info) != 0:
+    if errno == ENOENT: return newJNull()
+    raise newException(OmniError, context & " cannot be inspected; replay refused")
+  if not S_ISREG(info.st_mode):
+    raise newException(OmniError, context & " is not a regular file; replay refused")
+  var value: JsonNode
+  try:
+    value = readJson(path)
+  except CatchableError:
+    raise newException(OmniError, context & " cannot be read as JSON; replay refused")
+  if value.kind != JObject:
+    raise newException(OmniError, context & " must be a JSON object; replay refused")
   if field(value, "id") != field(attempt, "id"):
-    raise newException(OmniError, "Attempt result has an unexpected identity")
+    raise newException(OmniError, context & " has an unexpected identity; replay refused")
   if field(value, "status") notin
       ["passed", "failed", "crashed", "timeout", "interrupted", "blocked"]:
-    raise newException(OmniError, "Attempt result has an invalid status")
+    raise newException(OmniError, context & " has an invalid status; replay refused")
+  for key in ["started_at", "finished_at"]:
+    if not value.hasKey(key) or value[key].kind != JString or value[key].getStr.len == 0:
+      raise newException(OmniError, context & " has invalid timing fields; replay refused")
+  for key in ["duration_ms", "exit_code", "signal"]:
+    if not value.hasKey(key) or value[key].kind != JInt:
+      raise newException(OmniError, context & " has invalid outcome fields; replay refused")
+  if number(value, "duration_ms") < 0 or number(value, "signal") < 0 or
+      (field(value, "status") == "passed" and
+       (number(value, "exit_code") != 0 or number(value, "signal") != 0)):
+    raise newException(OmniError, context & " has inconsistent outcome fields; replay refused")
   value
 
 proc stopOrphan(root: string, project: JsonNode, metadata: JsonNode) =
