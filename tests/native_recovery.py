@@ -144,6 +144,9 @@ try:
         if (output/'stop').exists(): state['phase']='paused'
         else: state['phase']='completed'
         state['holds']=0; state['pid']=0; atomic(state_path,state)
+        if mode=='pause_drain' and op=='start' and state['phase']=='paused':
+            atomic(control/'pause-ack.json',{'pid':os.getpid(),'identity':identity(os.getpid())})
+            while not (control/'release-controller').exists(): time.sleep(.025)
         os.close(lifetime)
     elif op=='stop':
         atomic(output/'stop',{'requested':True})
@@ -177,6 +180,14 @@ def alive(pid):
     except (OSError,ValueError): return False
 
 
+def process_identity(pid):
+    try:
+        value=Path(f"/proc/{pid}/stat").read_text(); fields=value[value.rfind(")")+2:].split()
+        if fields[0] in ("Z","X"): return ""
+        return f"{pid}:{Path('/proc/sys/kernel/random/boot_id').read_text().strip()}:{fields[19]}"
+    except (OSError,ValueError,IndexError): return ""
+
+
 class NativeFixture(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix="omnitest-native-")
@@ -205,6 +216,13 @@ class NativeFixture(unittest.TestCase):
             if pid>1 and alive(pid):
                 try: os.kill(pid,signal.SIGKILL)
                 except ProcessLookupError: pass
+            owner=run.get("native",{}).get("ownership",{}).get("receipt_path","")
+            if owner and Path(owner).is_file():
+                try:
+                    receipt=json.loads(Path(owner).read_text()); pid=receipt.get("pid",0)
+                    if pid>1 and receipt.get("identity") and receipt["identity"]==process_identity(pid):
+                        os.kill(pid,signal.SIGKILL)
+                except (OSError,ValueError): pass
         for process in self.external_processes:
             if process.poll() is None: process.kill()
             process.wait(timeout=3)
@@ -354,9 +372,16 @@ class NativeRecovery(NativeFixture):
         self.assertEqual(self.ledger()["resume"],1)
 
     def test_explicit_resume_does_not_restore_the_previous_pause_after_controller_death(self):
+        self.configure("pause_drain")
         self.cli("nativefixture","--offline")
         self.running(); original=self.latest()
         self.cli("stop",original["id"])
+        self.until(lambda:(self.control/"pause-ack.json").exists())
+        # Acknowledging the request does not let the stop client overwrite the
+        # active controller's document while its native command is draining.
+        self.assertFalse(self.latest()["complete"])
+        self.assertEqual(self.latest()["status"],"running")
+        (self.control/"release-controller").write_text("done")
         self.until(lambda:self.latest()["complete"])
         self.cli("resume",original["id"])
         resumed=self.until(lambda:self.ledger() if self.ledger() and

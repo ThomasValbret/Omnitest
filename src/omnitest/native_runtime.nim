@@ -309,6 +309,30 @@ proc startNativeDetached*(root, runId: string, explicitResume = false): int =
     run["complete"] = %true
     save(store, run)
     return 0
+  if not explicitResume and fileExists(directory(root, runId) / "stop.request") and
+      not identityAlive(field(run, "controller_identity")):
+    var stoppedControl: cint
+    try:
+      stoppedControl = acquireLock(root / "locks" / ("native-control-" & digest(runId) & ".lock"))
+    except LockBusyError:
+      return 0
+    defer: releaseLock(stoppedControl)
+    let current = getRun(store, runId)
+    if getBool(current, "execution_complete"):
+      finishObserved(root, store, current)
+    elif field(current, "status") == "paused" and getBool(current, "complete") and
+        getBool(current["native"], "user_paused"):
+      return 0
+    else:
+      # The marker proves an operator request, not that every native child has
+      # stopped. Preserve the request without creating a replacement terminal.
+      current["native"]["user_paused"] = %true
+      current["native"]["resume_requested"] = %false
+      current["status"] = %"interrupted"
+      current["complete"] = %false
+      current["reason"] = %"Stop was requested but native termination is not confirmed; run omnitest stop again to verify it"
+      save(store, current, "native_stop_confirmation_pending")
+    return 0
   if getBool(native, "user_paused") and not explicitResume: return 0
   if field(run, "status") == "blocked" and not explicitResume and
       field(node(native, "recovery"), "action") == "blocked" and
@@ -485,21 +509,47 @@ proc runNativeCampaign*(root, runId: string, generation: int): int =
 proc stopNativeCampaign*(root, runId: string): int =
   let store = openStore(root)
   defer: store.close()
+  let launchLock = waitLock(root / "locks" / ("native-launch-" & digest(runId) & ".lock"))
+  defer: releaseLock(launchLock)
   var run = getRun(store, runId)
   ensureNative(run)
   if getBool(run, "execution_complete"): return 0
   writeJson(directory(root, runId) / "stop.request", %*{"requested_at": nowIso()})
+  var response = newJNull()
   if field(run["native"], "native_campaign_id").len > 0 and getBool(run["native"], "start_intent"):
     requireCapability(run, "stop")
-    let response = callNativeAdapter(root, run, "stop", 30)
-    run = getRun(store, runId)
-    importResponse(store, run, response, "stop")
+    response = callNativeAdapter(root, run, "stop", 30)
+  var controllerLock: cint
+  try:
+    controllerLock = acquireLock(root / "locks" / ("native-control-" & digest(runId) & ".lock"))
+  except LockBusyError:
+    # The live controller is the single writer of its document. In particular,
+    # a stale stop snapshot must not overwrite its final complete=true write.
+    # It will consume the durable marker after its native operation returns.
+    appendEvent(store, runId, "native_pause_requested", newJObject())
+    return 0
+  defer: releaseLock(controllerLock)
   run = getRun(store, runId)
+  if getBool(run, "execution_complete"):
+    finishObserved(root, store, run)
+    return 0
+  if response.kind == JObject:
+    importResponse(store, run, response, "stop")
+    if getBool(run, "execution_complete"):
+      finishObserved(root, store, run)
+      return 0
   run["native"]["user_paused"] = %true
   run["native"]["resume_requested"] = %false
-  if not identityAlive(field(run, "controller_identity")):
+  let phase = field(node(node(run["native"], "status"), "execution"), "state")
+  if not lockBusy(field(run["native"]["ownership"], "lock_path")) and
+      not hasNativeProcesses(run["native"]) and
+      (not getBool(run["native"], "start_intent") or phase in ["paused", "interrupted", "blocked"]):
     run["status"] = %"paused"
     run["complete"] = %true
+  else:
+    run["status"] = %"interrupted"
+    run["complete"] = %false
+    run["reason"] = %"Stop was requested but native termination is not confirmed; run omnitest stop again to verify it"
   save(store, run, "native_pause_requested")
   0
 

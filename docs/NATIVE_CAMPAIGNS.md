@@ -138,6 +138,10 @@ Historical processes without a session are reported honestly. `logs` streams the
 typed public native observation; raw native logs remain private, including after
 key rotation. The adapter's targeted stop coordinates its controller and workers;
 it does not close the budget lineage. No command uses a global tmux `kill-server`.
+An interruption during `stop` retains the stop request. If native termination
+cannot be confirmed, the run stays interrupted and no replacement runner is
+started; repeat `omnitest stop <project>` to verify the stop. A confirmed pause
+remains paused until an explicit `resume`.
 
 Tmux survives client/SSH disconnection while the host is alive. Automatic recovery
 after a host restart needs the existing user service:
