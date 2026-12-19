@@ -7,6 +7,16 @@ type
   LockBusyError* = object of OmniError
 
 const OmnitestVersion* = "0.7.0"
+# Fixed, project-independent self-reported refusal categories. A process may
+# claim a category, but never publish arbitrary diagnostic text from its log.
+const RunnerDiagnosticPrefix* = "OMNITEST_DIAGNOSTIC_V1="
+const RunnerDiagnosticCodes* = ["configuration", "source", "plan", "preparation",
+  "authorization", "accounting", "credentials", "availability", "execution",
+  "evidence", "reporting", "internal",
+  "credential_file_permissions", "credential_file_unreadable", "credential_section_missing",
+  "credential_key_missing", "credential_environment_conflict", "credential_configuration",
+  "availability_credentials_rejected", "availability_model_not_found", "availability_http_error",
+  "availability_unverified", "availability_metadata_invalid"]
 const PackageNetwork* = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
   "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "PIP_CACHE_DIR"]
 

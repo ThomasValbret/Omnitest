@@ -187,7 +187,7 @@ proc workerResult(spec: JsonNode, status: string, started: string,
      "duration_ms": elapsed, "exit_code": code, "signal": signal,
      "reason": reason, "log_path": field(spec, "log_path")}
 
-proc drainOutput(fd: cint, output: File, buffer: var string, secrets: seq[string],
+proc drainOutput(fd: cint, output: File, buffer, diagnosticTail: var string, secrets: seq[string],
                  final = false): bool =
   var data: array[16384, char]
   while true:
@@ -203,6 +203,11 @@ proc drainOutput(fd: cint, output: File, buffer: var string, secrets: seq[string
     let safe = safeLogPrefix(buffer, secrets, final)
     output.write(safe.text)
     output.flushFile()
+    # Keep only a bounded tail of the already masked stream. Never publish
+    # raw output (including output from a recipe holding its own credentials).
+    diagnosticTail.add(safe.text)
+    if diagnosticTail.len > 4096:
+      diagnosticTail = diagnosticTail[^4096..^1]
     buffer = buffer[safe.consumed..^1]
 
 proc workerMain*(root: string, specPath: string): int =
@@ -286,6 +291,7 @@ proc workerMain*(root: string, specPath: string): int =
     let capture = project.hasKey("card_inputs")
     var stream = [-1.cint, -1.cint]
     var buffer = ""
+    var diagnosticTail = ""
     var output: File
     defer:
       if output != nil: output.close()
@@ -367,14 +373,14 @@ proc workerMain*(root: string, specPath: string): int =
         taskFinished = true
         break
       if capture:
-        if not drainOutput(stream[0], output, buffer, secrets):
+        if not drainOutput(stream[0], output, buffer, diagnosticTail, secrets):
           var descriptor = TPollfd(fd: stream[0], events: POLLIN)
           discard poll(addr descriptor, 1, 50)
       else: sleep(50)
     if not finishGroup(int(task)):
       releaseExecutionLock = false
       raise newException(OmniError, "Test descendants would not terminate")
-    if capture: discard drainOutput(stream[0], output, buffer, secrets, true)
+    if capture: discard drainOutput(stream[0], output, buffer, diagnosticTail, secrets, true)
     let elapsed = int((getMonoTime() - began).inMilliseconds)
     var finalStatus = "failed"
     var exitCode = -1
@@ -385,9 +391,18 @@ proc workerMain*(root: string, specPath: string): int =
     elif timedOut: finalStatus = "timeout"
     elif signal != 0: finalStatus = "crashed"
     elif exitCode == 0: finalStatus = "passed"
-    writeJson(resultPath, workerResult(spec, finalStatus, started,
+    let receipt = workerResult(spec, finalStatus, started,
       elapsed, exitCode, signal,
-      if stopped: "Campaign stopped by request" else: ""))
+      if stopped: "Campaign stopped by request" else: "")
+    if finalStatus == "failed" and exitCode == 2 and
+        project.hasKey("card_inputs") and project["card_inputs"].hasKey("approval"):
+      let lines = diagnosticTail.strip(chars = {'\r', '\n'}).splitLines()
+      if lines.len > 0 and lines[^1].len > RunnerDiagnosticPrefix.len and
+          lines[^1].startsWith(RunnerDiagnosticPrefix):
+        let code = lines[^1][RunnerDiagnosticPrefix.len..^1]
+        if code in RunnerDiagnosticCodes:
+          receipt["runner_reported_diagnostic"] = %code
+    writeJson(resultPath, receipt)
     result = if finalStatus == "passed": 0 else: 1
   except CatchableError as error:
     if task > 0:
@@ -436,7 +451,11 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "units": units, "suites_expanded": false, "complete": false,
     "execution_complete": false,
     "publication": {"status": "pending"}}
-  if card != nil: result["card"] = card
+  if card != nil:
+    result["card"] = card
+    if card.hasKey("plan_sha256"):
+      # Frozen on creation so publishing an older run never changes its report.
+      result["runner_diagnostics_version"] = %1
   persist(store, result, "campaign_created")
 
 proc consumeResult(attempt: JsonNode): JsonNode =

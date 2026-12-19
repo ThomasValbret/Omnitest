@@ -205,6 +205,21 @@ directement, sans interprétation des redirections, variables ou opérateurs du 
 Pour piloter les étapes d’un script opaque, les déclarer séparément dans `commands`.
 Omnitest ne peut constater que le code de sortie renvoyé par chaque programme.
 
+Pour les **nouvelles exécutions d'une recette approuvée**, le code 2 est
+classé `plan_runner_refused` (et non `test_failed`). Le programme peut
+terminer sa sortie par une ligne exacte, par exemple
+`OMNITEST_DIAGNOSTIC_V1=credential_file_permissions` ou
+`OMNITEST_DIAGNOSTIC_V1=availability_model_not_found`.
+Omnitest n'accepte que les catégories prédéfinies dans
+`RunnerDiagnosticCodes` (configuration, sources, plan, préparation,
+autorisation, comptabilité, clés, disponibilité, exécution, preuves et
+rapport, avec quelques sous-catégories). Ce champ facultatif
+`runner_reported_diagnostic` est une indication du programme, pas un
+diagnostic indépendant. Les valeurs inconnues, le texte libre, les chemins,
+les clés et le journal brut ne sont jamais publiés. Le résultat est figé dans
+le reçu de tentative avant publication ; les rapports historiques ne changent pas.
+Un code 2 sur une fiche ordinaire conserve sa classification habituelle.
+
 ## Clés de fournisseurs et accès à GitHub
 
 Par défaut, les fiches recherchent `.sec/keys.md`, `keys.md` puis `.sec/.yek` sous la racine.

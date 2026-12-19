@@ -42,6 +42,7 @@ else:
         time.sleep(30)
     print("local runner completed")
     if '--refuse' in args:
+        print("OMNITEST_DIAGNOSTIC_V1=" + ("credentials" if get('--refuse') == '1' else "private-test-value"))
         sys.exit(2)
 """
 GENERATOR = """
@@ -485,6 +486,26 @@ class Plans(unittest.TestCase):
         run, = json.loads(self.approve(code=2).stdout)
         self.assertEqual(run['card_number'],47)
         self.assertEqual(run['status'],'blocked')
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        report = json.loads((folder/'report.json').read_text())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['cause'], 'plan_runner_refused')
+        self.assertEqual(failure['runner_reported_diagnostic'], 'credentials')
+        self.assertEqual(report['units'][0]['attempts'][0]['runner_reported_diagnostic'], 'credentials')
+
+    def test_refusal_diagnostic_rejects_non_allowlisted_output(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['parameters']['refuse'] = 2
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        run, = json.loads(self.approve(code=2).stdout)
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        for name in ('report.json', 'errorcard.json', 'report.md', 'junit.xml'):
+            self.assertNotIn('private-test-value', (folder/name).read_text())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['cause'], 'plan_runner_refused')
+        self.assertNotIn('runner_reported_diagnostic', failure)
 
     def test_bundled_recipe_with_local_standins(self):
         scripts = self.repo/'scripts'/'qa'

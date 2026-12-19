@@ -76,11 +76,14 @@ proc maskStrings(node: JsonNode, secrets: seq[string]): JsonNode =
     for key, value in node: result[key] = maskStrings(value, secrets)
   else: result = node
 
-proc failureKind(unit: JsonNode): string =
+proc failureKind(unit: JsonNode, approvedPlan = false): string =
   let status = common.getStr(unit, "status")
   if common.getStr(unit, "reason") == "stop_on_error": return "stopped_after_error"
   case status
   of "failed":
+    if approvedPlan and unit["attempts"].len > 0 and
+        getInt(unit["attempts"][unit["attempts"].len - 1], "exit_code") == 2:
+      return "plan_runner_refused"
     if common.getStr(unit, "kind") == "prepare": "preparation_failed" else: "test_failed"
   of "timeout": "timeout"
   of "crashed": "signal"
@@ -102,13 +105,16 @@ proc errorCard*(run: JsonNode): JsonNode =
     if common.getStr(unit, "status") == "passed":
       if common.getStr(unit, "kind") == "test": return newJNull()
       continue
-    let kind = failureKind(unit)
+    let kind = failureKind(unit, getInt(run, "runner_diagnostics_version") == 1)
     if kind.len == 0 or kind == "stopped_after_error": continue
     let entry = %*{"phase": unit["kind"], "unit": unit["id"], "cause": kind}
     if unit.hasKey("selector"): entry["test"] = %common.getStr(unit, "selector").split('[')[0]
     if unit["attempts"].len > 0:
       let last = unit["attempts"][unit["attempts"].len - 1]
       for field in ["exit_code", "signal", "duration_ms"]: copyScalar(last, entry, field)
+      let diagnostic = common.getStr(last, "runner_reported_diagnostic")
+      if kind == "plan_runner_refused" and diagnostic in RunnerDiagnosticCodes:
+        entry["runner_reported_diagnostic"] = %diagnostic
     failures.add entry
   %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
      "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
@@ -161,7 +167,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
         copyScalar(unit, item, field)
       if run.hasKey("card"):
         if unit.hasKey("selector"): item["test"] = %common.getStr(unit, "selector").split('[')[0]
-        let cause = failureKind(unit)
+        let cause = failureKind(unit, getInt(run, "runner_diagnostics_version") == 1)
         if cause.len > 0: item["cause"] = %cause
       item["attempts"] = newJArray()
       let attempts = nodeField(unit, "attempts")
@@ -171,6 +177,11 @@ proc reportMetadata(run: JsonNode): JsonNode =
           for field in ["number", "index", "status", "exit_code", "code", "signal",
                         "duration_ms", "started_at", "finished_at"]:
             copyScalar(attempt, entry, field)
+          let diagnostic = common.getStr(attempt, "runner_reported_diagnostic")
+          if getInt(run, "runner_diagnostics_version") == 1 and
+              common.getStr(attempt, "status") == "failed" and
+              getInt(attempt, "exit_code") == 2 and diagnostic in RunnerDiagnosticCodes:
+            entry["runner_reported_diagnostic"] = %diagnostic
           item["attempts"].add entry
       result["units"].add item
   if run.hasKey("native"):
