@@ -59,7 +59,7 @@ proc containsSecret(value: string, secrets: seq[string]): bool =
 
 proc safeNames(fd: cint): seq[string] =
   ## Linux procfs refers to the open directory, not a mutable producer path.
-  for _, name in walkDir("/proc/self/fd/" & $fd, relative = true):
+  for _, name in walkDir("/proc/self/fd/" & $fd, relative = true, checkDir = true):
     if not validComponent(name): refuse("unsafe_path")
     if result.len >= MaxProofEntries: refuse("entry_limit")
     result.add name
@@ -97,6 +97,14 @@ proc sha256(path: string): string =
     refuse("checksum_unavailable")
   fields[0]
 
+proc syncProofPath(path: string, directory = false) =
+  let flags = O_RDONLY or O_CLOEXEC or OpenNoFollow or
+    (if directory: OpenDirectory else: 0.cint)
+  let fd = posix.open(path.cstring, flags)
+  if fd < 0: refuse("snapshot_sync_failed")
+  defer: discard posix.close(fd)
+  if fsync(fd) != 0: refuse("snapshot_sync_failed")
+
 type Snapshot = object
   entries, bytes: int
   files: JsonNode
@@ -128,6 +136,11 @@ proc collect(snapshot: var Snapshot, directory: cint, relative: string, componen
         createDir(parentDir(target))
         writeFile(target, content)
         setFilePermissions(target, {fpUserRead, fpUserWrite})
+        syncProofPath(target)
+        var parent = parentDir(target)
+        while parent != snapshot.target:
+          syncProofPath(parent, directory = true)
+          parent = parentDir(parent)
         snapshot.bytes += content.len
         snapshot.files.add %*{"path": path, "bytes": content.len, "sha256": sha256(target)}
       else:
@@ -206,6 +219,9 @@ proc snapshotProof*(runDirectory, reports: string, run: JsonNode, secrets: seq[s
       manifest["reason_code"] = %(if error of ProofRefusal: error.msg else: "collection_error")
     writeJson(temporary / "manifest.json", manifest)
     moveDir(temporary, destination)
+    # The evidence and its directory entries must be durable before the
+    # publisher writes sealed.json.
+    syncProofPath(reports, directory = true)
   finally:
     if dirExists(temporary): removeDir(temporary)
 
