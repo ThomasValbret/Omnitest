@@ -2,6 +2,8 @@
 import hashlib
 import json
 import os
+import pty
+import select
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -109,6 +111,142 @@ class Plans(unittest.TestCase):
 
     def approve(self,code=0):
         return self.cli('run','demo','--approve-plan',self.sha,'--wait','--no-publish','--json',code=code)
+
+    def terminal_run(self, reply, code=0, change=None, wait=True, budget='3'):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        args = [BINARY, 'run', 'demo', '--no-publish']
+        if wait:
+            args.append('--wait')
+        with subprocess.Popen(args, cwd=self.root, env=self.env, stdin=slave, stderr=slave,
+                              stdout=subprocess.PIPE, text=True) as proc:
+            try:
+                prompt = b''
+                deadline = time.monotonic() + 10
+                while b'[oui/N]' not in prompt and time.monotonic() < deadline:
+                    if select.select([master], [], [], .1)[0]:
+                        prompt += os.read(master, 8192)
+                    elif proc.poll() is not None:
+                        break
+                self.assertIn(b'[oui/N]', prompt, prompt.decode())
+                self.assertIn((budget+' USD').encode(),prompt)
+                self.assertIn(b'SHA-256',prompt)
+                self.assertNotIn(b'fixture-never-forward',prompt)
+                if change:
+                    change()
+                os.write(master, (reply+'\n').encode())
+                stdout, _ = proc.communicate(timeout=20)
+                while select.select([master], [], [], .05)[0]:
+                    prompt += os.read(master,8192)
+                self.assertEqual(proc.returncode,code,stdout+prompt.decode())
+                return prompt.decode()
+            finally:
+                if proc.poll() is None: proc.kill()
+
+    def install_card(self):
+        card = self.repo/'omnicard-22.json'
+        card.write_text(json.dumps({'recipe':self.options,'budget_usd':3}))
+        self.git('add','.')
+        self.git('commit','-m','Recipe with budget')
+        return card
+
+    def test_select_card_without_changing_checkout(self):
+        report = json.loads(self.cli('config','demo','card','c05g').stdout)
+        card,=report['cards']
+        self.assertEqual((card['recipe'], card['budget_usd'],card['number']),('c05g','3',501))
+        file = self.root/'testcard-42.md'
+        file.write_text('Recette = '+json.dumps(self.options)+'\nBudget = 3')
+        self.cli('config','demo','card',file)
+        self.terminal_run('non',code=2)
+        self.terminal_run('oui',wait=False)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            run, = json.loads(self.cli('status','--json').stdout)
+            if run['complete']: break
+            time.sleep(.05)
+        self.assertEqual((run['status'],run['card_number']),('passed',42))
+        self.assertEqual(self.git('status','--porcelain'),'')
+        self.assertEqual(json.loads(self.cli('config','demo','card','unset').stdout)['cards'],[])
+
+    def test_interactive_card_refuses_unattended_and_rechecks_before_launch(self):
+        card = self.install_card()
+        self.cli('run','demo',code=2)
+        self.cli('run','demo','--json',code=2)
+        self.cli('run','demo','--offline',code=2)
+        piped = subprocess.run([BINARY,'run','demo'],cwd=self.root,env=self.env,
+                               input='oui\n',text=True,capture_output=True,timeout=10)
+        self.assertEqual(piped.returncode,2)
+        self.cli('run',code=2)
+        self.cli('serve','--once')
+        self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'],[])
+        self.terminal_run('',code=2)
+        record, = json.loads(self.cli('config','demo').stdout)['plans']
+        out = Path(record['output'])
+        self.assertFalse((out/'generated').exists())
+        self.assertIn(record['plan_sha256'], self.terminal_run('non',code=2))
+        self.terminal_run('oui',code=2,change=lambda:card.write_text('{}'))
+        self.assertFalse((out/'launched').exists())
+        card.write_text(json.dumps({'recipe':self.options,'budget_usd':3}))
+        self.assertIn(record['plan_sha256'],self.terminal_run('oui'))
+        self.assertEqual((out/'launched').read_text().splitlines(),['started'])
+        self.assertEqual(json.loads(self.cli('run','demo','--json').stdout),[])
+        done,=json.loads(self.cli('status','--json').stdout)
+        self.assertEqual((done['card_number'],done['status']), (22,'passed'))
+
+    def test_changed_budget_after_refusal_replaces_only_the_unsubmitted_draft(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        card = self.install_card()
+        self.terminal_run('non',code=2)
+        first, = json.loads(self.cli('config','demo').stdout)['plans']
+        card.write_text(json.dumps({'recipe':self.options,'budget_usd':1.25}))
+        self.git('commit','-am','Lower ceiling')
+        self.terminal_run('non',code=2,budget='1.25')
+        second, = json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertNotEqual(first['plan_sha256'],second['plan_sha256'])
+        self.assertNotEqual(first['output'],second['output'])
+        self.assertTrue((Path(first['output'])/'plan.json').is_file())
+        self.cli('run','demo','--approve-plan',first['plan_sha256'],code=2)
+        self.terminal_run('oui',budget='1.25')
+        self.assertEqual((Path(second['output'])/'launched').read_text().splitlines(),['started'])
+
+    def test_branch_card_updates_checkout_and_preserves_ordinary_order(self):
+        original = self.git('rev-parse','HEAD')
+        remote=self.root/'remote'
+        subprocess.run(['git','clone','-q',self.repo,remote],check=True)
+        def upstream(*args):
+            subprocess.run(['git','-C',remote,*args],check=True,capture_output=True)
+        upstream('config','user.name','Local test')
+        upstream('config','user.email','test@localhost')
+        (remote/'change').write_text('v2')
+        upstream('add','.')
+        upstream('commit','-m','Next revision')
+        upstream('switch','-c','omnicards')
+        (remote/'testcard-4.md').write_text('Numéro du test = 4\nRecette = '+json.dumps(self.options)+'\nBudget USD = 3')
+        (remote/'omnicard-2.json').write_text('{"command":"true"}')
+        upstream('add','.')
+        upstream('commit','-m','Cards')
+        self.git('remote','add','origin',str(remote))
+        self.cli('register',self.repo,'--name','demo')
+        self.assertEqual(self.git('rev-parse','HEAD'),original)
+        self.terminal_run('oui')
+        self.assertEqual((self.repo/'change').read_text(),'v2')
+        self.assertEqual(self.git('branch','--show-current'),'main')
+        self.assertFalse((self.repo/'testcard-4.md').exists())
+        results=json.loads(self.cli('status','--json').stdout)
+        self.assertEqual(sorted((r['card_number'],r['status']) for r in results),[(2,'passed'),(4,'passed')])
+        self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['source_sha'],
+                         self.git('rev-parse','HEAD'))
+
+    def test_card_cannot_mix_budget_and_ordinary_commands(self):
+        path=self.repo/'omnicard.json'
+        for fields in [dict(command='true',budget_usd=1),dict(recipe='c05g',command='true'),
+                       dict(recipe='c05g',redo=True),dict(recipe='../outside.json')]:
+            path.write_text(json.dumps(fields))
+            self.assertTrue(json.loads(self.cli('config','demo').stdout)['errors'])
+            self.cli('run','demo',code=2)
+        self.assertEqual(json.loads(self.cli('status','--json').stdout),[])
 
     def test_prepare_is_private_idempotent_and_does_not_authorize(self):
         self.key.unlink()

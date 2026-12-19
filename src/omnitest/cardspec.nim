@@ -30,6 +30,8 @@ proc fieldName(raw: string): string =
   of "api_key", "cle_api", "clef_api": "api_key"
   of "key_file", "api_key_file", "fichier_de_cles", "emplacement_clef_api": "key_file"
   of "prepare", "preparation": "prepare"
+  of "recipe", "recette": "recipe"
+  of "budget_usd", "budget", "plafond_usd": "budget_usd"
   of "timeout_seconds", "delai": "timeout_seconds"
   else: invalid("Champ inconnu. Consulter la liste des champs dans docs/FICHES.md.")
 
@@ -107,7 +109,7 @@ proc window*(card: JsonNode): string =
 
 proc identifiesTest(fields: JsonNode): bool =
   # A project name, credentials or control flags alone do not describe a test.
-  for key in ["version", "start", "end", "prepare", "command", "commands"]:
+  for key in ["version", "start", "end", "prepare", "command", "commands", "recipe"]:
     if fields.hasKey(key): return true
   if fields.hasKey("providers") and fields["providers"].len > 0: return true
   if fields.hasKey("environment") and (fields["environment"].kind == JString or
@@ -129,6 +131,14 @@ proc parseCard*(contents, filename, project: string, settingOnly = false): JsonN
     if result.hasKey(name): invalid("Champ en double.")
     if value.kind == JNull or (value.kind == JString and value.getStr.strip.len == 0): continue
     case name
+    of "recipe":
+      if value.kind == JObject: result[name] = value
+      elif value.kind == JString and value.getStr.strip.allCharsInSet(IdentChars + {'-'}):
+        result[name] = %value.getStr.strip
+      else: invalid("Recette attendue sous forme de nom ou d’objet JSON.")
+    of "budget_usd":
+      if value.kind notin {JInt, JFloat, JString}: invalid("Montant en dollars attendu.")
+      result[name] = %(if value.kind == JString: value.getStr.strip else: $value)
     of "number", "timeout_seconds": result[name] = %positive(value)
     of "redo", "stop_on_error": result[name] = %asBool(value)
     of "commands":
@@ -177,6 +187,14 @@ proc parseCard*(contents, filename, project: string, settingOnly = false): JsonN
       invalid("Précisez le numéro du test dans la fiche ou son nom, une version, une commande ou un autre paramètre de test.")
     # Retain the original index of existing unnumbered cards.
     result["number"] = %(if number < 0: 1 else: number)
+  if result.hasKey("budget_usd") and not result.hasKey("recipe"):
+    invalid("Un budget exige une recette avec approbation.")
+  if result.hasKey("recipe"):
+    for key in result.keys:
+      if key notin ["number", "project", "recipe", "budget_usd", "start", "end", "redo", "key_file"]:
+        invalid("Une recette définit ses propres options de test. Vérifiez les champs de la fiche.")
+    if getBool(result, "redo") or getInt(result, "number") notin 1..999999999:
+      invalid("Une recette demande un numéro positif et interdit la répétition automatique.")
   if not result.hasKey("providers"): result["providers"] = newJArray()
   if result.hasKey("commands") and result.hasKey("command"):
     invalid("Choisir command ou commands.")

@@ -869,6 +869,33 @@ proc cleanProject*(project: JsonNode, manifest: JsonNode) =
     if dirExists(full): removeDir(full)
     elif fileExists(full): removeFile(full)
 
+proc advanceBranch*(project: JsonNode, checkOnly = false): JsonNode =
+  ## Caller holds the project locks and has already fetched this origin.
+  let health = projectAvailability(project)
+  if not getBool(health, "syncable"):
+    raise newException(OmniError, common.getStr(health, "reason") & " " & common.getStr(health, "hint"))
+  let path = common.getStr(project, "path")
+  let branch = common.getStr(project, "branch")
+  let previous = currentSha(project)
+  let target = git(@["rev-parse", "--verify", "refs/remotes/origin/" & branch & "^{commit}"], path)
+  if target.code != 0:
+    raise newException(OmniError, "La branche enregistrée est absente de origin. Dossier conservé.")
+  let sha = target.output.strip
+  result = %*{"project": project["name"], "previous": previous, "target": sha, "branch": branch}
+  if previous == sha:
+    result["status"] = %"up_to_date"
+    return
+  if gitChecked(@["status", "--porcelain", "--untracked-files=normal"], path).len > 0 or
+      git(@["merge-base", "--is-ancestor", "HEAD", sha], path).code != 0:
+    raise newException(OmniError, "Références actualisées. Modifications locales ou historique divergent, dossier conservé.")
+  if checkOnly:
+    result["status"] = %"available"
+    return
+  discard gitChecked(@["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-edit",
+    "--no-squash", "--no-autostash", "--no-overwrite-ignore", sha], path)
+  if currentSha(project) != sha: raise newException(OmniError, "La révision mise à jour est inattendue.")
+  result["status"] = %"updated"
+
 proc updateRefs*(project: JsonNode, fastForward: bool) =
   ## Only GitHub and local filesystem origins participate in card synchronization.
   let remote = common.getStr(project, "remote")
@@ -885,11 +912,4 @@ proc updateRefs*(project: JsonNode, fastForward: bool) =
   if response.code != 0:
     raise newException(OmniError, "Actualisation impossible. " & githubError(remote) &
       " Utiliser --offline pour les versions locales.")
-  if not fastForward: return
-  let target = "refs/remotes/origin/" & common.getStr(project, "branch")
-  if git(@["rev-parse", "--verify", target], path).code != 0: return
-  if gitChecked(@["status", "--porcelain"], path).len > 0 or
-      git(@["merge-base", "--is-ancestor", "HEAD", target], path).code != 0:
-    raise newException(OmniError, "Références actualisées. Modifications locales ou historique divergent, dossier conservé.")
-  discard gitChecked(@["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-edit",
-    "--no-autostash", "--no-overwrite-ignore", target], path)
+  if fastForward: discard advanceBranch(project)

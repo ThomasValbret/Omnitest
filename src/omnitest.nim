@@ -1,6 +1,7 @@
 import std/termios
 from posix import TPollfd, POLLIN, poll, read
-import omnitest/[cards, github, selfupdate, plans]
+import omnitest/[cards, github, selfupdate, plans, updates]
+from std/terminal import isatty
 import std/[os, strutils, json, tables, sets, monotimes, times, hashes]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publication, native_projection]
@@ -10,7 +11,7 @@ const Version = OmnitestVersion
 const Help = """
 Omnitest — durable test campaigns for Nim and Python
 
-  omnitest update [--check] [--json]
+  omnitest update [project | --all] [--check] [--json]
   omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
   omnitest setup --secrets-file /home/work/.sec/.yek
   omnitest discover [--offline] [--root <directory>] | projects | list
@@ -59,7 +60,7 @@ type Arguments = object
 
 proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
-    "latest", "pending", "once", "enable", "linger", "help", "version", "check"]
+    "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
     "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
     "recipe", "budget-usd", "number", "approve-plan"]
@@ -98,7 +99,9 @@ proc validateArguments(args: Arguments) =
   var minimum = 1
   var allowed: seq[string] = @["state", "json", "help", "version"]
   case command
-  of "update": allowed.add "check"
+  of "update":
+    allowed.add @["check", "all"]
+    if not flag(args, "all"): maximum = 2
   of "setup": allowed.add @["root", "results-repo", "results-branch", "interval", "secrets-file", "installation", "card-results"]
   of "ps", "list": discard
   of "set": minimum = 3; maximum = 3
@@ -604,11 +607,15 @@ proc runCards(root: string, store: Store, args: Arguments): int =
         return startProject(root, store, name, args)
       let approvalHint = "Plan en attente. Consulter omnitest config " & name &
         " puis utiliser --approve-plan SHA256 pour approuver son lancement."
-      if awaiting and single and flag(args, "latest"): raise newException(OmniError, approvalHint)
       let scan = scanCards(root, project, flag(args, "offline"))
+      var hasRecipe = false
+      for card in scan.cards:
+        if card.fields.hasKey("recipe"): hasRecipe = true
+      if awaiting and single and flag(args, "latest") and not hasRecipe:
+        raise newException(OmniError, approvalHint)
       for draft in drafts:
         for card in scan.cards:
-          if getInt(card.fields, "number") == getInt(draft, "number"):
+          if not card.fields.hasKey("recipe") and getInt(card.fields, "number") == getInt(draft, "number"):
             raise newException(OmniError, "Numéro de fiche réservé par un plan. Choisissez un autre numéro.")
       if scan.cards.len == 0 and scan.errors.len == 0:
         if single and awaiting: raise newException(OmniError, approvalHint)
@@ -624,8 +631,13 @@ proc runCards(root: string, store: Store, args: Arguments): int =
           raise newException(OmniError, "Aucune fiche. Ajouter omnicard.json ou testcard.md à la racine du projet.")
         if not asJson: echo name & " — aucune fiche."
         continue
+      let publish = not flag(args, "no-publish")
+      var launch: PlanLauncher
+      if single and hasRecipe and not asJson and not flag(args, "offline") and
+          not flag(args, "provider") and stdin.isatty and stderr.isatty:
+        launch = interactivePlan(root, store, project, publish)
       let batch = queueCards(root, store, project, scan, flag(args, "latest"), flag(args, "offline"),
-        not flag(args, "no-publish"), opt(args, "provider"))
+        publish, opt(args, "provider"), launch)
       if batch.failed: result = 2
       if batch.runs.len == 0:
         if not asJson and not batch.failed: echo name & " — aucune fiche à exécuter."
@@ -822,7 +834,7 @@ proc main(): int =
     return 0
   validateArguments(args)
   let command = args.positional[0]
-  if command == "update":
+  if command == "update" and args.positional.len == 1 and not flag(args, "all"):
     updateOmnitest(flag(args, "check"), flag(args, "json"))
     return 0
   let root = stateRoot()
@@ -850,6 +862,36 @@ proc main(): int =
   let store = openStore(root)
   defer: store.close()
   case command
+  of "update":
+    let projects = if flag(args, "all"): listProjects(store)
+      else: @[projectByName(root, store, args.positional[1], refresh = false)]
+    let reports = newJArray()
+    let installation = common.getStr(loadConfig(root), "installation", installationRoot())
+    var code = 0
+    for project in projects:
+      let name = common.getStr(project, "name")
+      if common.getStr(project, "path") in [sourceRoot(), installation]:
+        if flag(args, "all"): continue
+        raise newException(OmniError, "Utilisez omnitest update sans nom pour mettre Omnitest à jour.")
+      var item: JsonNode
+      try:
+        item = updateRegistered(root, store, project, flag(args, "check"))
+      except CatchableError as error:
+        item = %*{"project": name, "status": "blocked", "reason": error.msg}
+        code = 2
+      reports.add item
+      if not flag(args, "json"):
+        let message = case common.getStr(item, "status")
+          of "updated": "mis à jour"
+          of "available": "mise à jour disponible"
+          of "up_to_date": "à jour"
+          of "local": "local, aucune mise à jour distante"
+          else: common.getStr(item, "reason")
+        echo name & " — " & message
+    if flag(args, "json"):
+      echo pretty(if flag(args, "all"): reports else: reports[0])
+    elif reports.len == 0: echo "Aucun projet enregistré. Utilisez omnitest discover."
+    return code
   of "setup":
     let config = loadConfig(root)
     if flag(args, "root"): config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
@@ -911,6 +953,7 @@ proc main(): int =
           defer: releaseLock(lock)
           let worker = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
           defer: releaseLock(worker)
+          requireIdle(store, project)
           let parsed = inspectManifest(project).value
           # A historical operator may still have a v1 or missing manifest.
           if not isNativeManifest(parsed) and guardNimagentDiscoverySync(root, project, parsed): continue

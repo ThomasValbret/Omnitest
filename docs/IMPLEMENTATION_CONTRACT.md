@@ -14,6 +14,7 @@ libraries and libsqlite3 via a small local binding; no Nimble dependency downloa
 - `cardspec.nim` and `cards.nim` parse and schedule contracts and resolve test workspaces.
 - `providers.nim` and `cardkeys.nim` select credentials by project and provider.
 - `github.nim` supplies the GitHub HTTPS authentication fallback.
+- `updates.nim` checks campaign ownership and synchronizes registered projects independently of the executable. It shares fast-forward checks with interactive recipe cards.
 - `selfupdate.nim` checks the source checkout's upstream, builds a pinned commit with
   a private Git index, verifies the candidate and atomically replaces the executable.
   Update runs before opening campaign state. It only permits fast-forward merges.

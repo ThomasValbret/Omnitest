@@ -353,6 +353,8 @@ class NativeBridgeContract(unittest.TestCase):
                 manifest_path.write_text(json.dumps(value))
             self.omni("discover")
             self.assertEqual(self.git(self.operator, "rev-parse", "HEAD"), self.fixture_info["source_sha"])
+            self.omni("update", "nimagent", expected=2)
+            self.assertEqual(self.git(self.operator, "rev-parse", "HEAD"), self.fixture_info["source_sha"])
             refusal = self.omni("run", "nimagent", "--new", expected=2)
             self.assertIn("historical native operator", refusal.stderr)
             self.assertIn("preserved", refusal.stderr)

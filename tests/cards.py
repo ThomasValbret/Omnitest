@@ -173,6 +173,43 @@ class Cards(unittest.TestCase):
         self.cli("discover")
         self.assertEqual((path/"text").read_text(), "two")
 
+    def test_update_one_or_all_registered_projects_without_running_tests(self):
+        repos = {}
+        for name in ['alpha','beta']:
+            origin = self.base / (name+'.git')
+            origin.mkdir()
+            self.git(origin, 'init', '-b', 'main')
+            (origin/'version').write_text('v1')
+            self.git(origin,'add','.')
+            self.git(origin,'commit','-m','Initial')
+            path=Path(self.data('init',origin.as_uri())['path'])
+            repos[name]=(origin,path)
+            (origin/'version').write_text('v2')
+            self.git(origin,'commit','-am','New version')
+        self.init('localonly')
+        alpha, beta = repos['alpha'][1],repos['beta'][1]
+        self.assertEqual(self.data('update','ALPHA','--check')['status'],'available')
+        self.assertEqual((alpha/'version').read_text(),'v1')
+        self.assertEqual(self.data('update','alpha')['status'],'updated')
+        self.assertEqual((alpha/'version').read_text(),'v2')
+        self.assertEqual((beta/'version').read_text(),'v1')
+        (alpha/'version').write_text('unsaved')
+        source=repos['alpha'][0]
+        (source/'version').write_text('v3')
+        self.git(source,'commit','-am','Remote ahead')
+        result = self.data('update','--all',code=2)
+        self.assertEqual({row['project']:row['status'] for row in result},
+                         {'alpha':'blocked','beta':'updated','localonly':'local'})
+        self.assertEqual((alpha/'version').read_text(),'unsaved')
+        self.assertEqual((beta/'version').read_text(),'v2')
+        self.assertEqual(self.data('update','beta')['status'],'up_to_date')
+        self.git(alpha,'commit','-am','Local history')
+        self.cli('update','alpha',code=2)
+        self.assertEqual((alpha/'version').read_text(),'unsaved')
+        self.cli('update','--all','beta',code=2)
+        self.cli('update','missing',code=2)
+        self.assertEqual(self.data('status'),[])
+
     def test_keys_exact_generic_fallback_and_log_masking(self):
         keys = self.base / "secrets.md"
         keys.write_text("shared =\n\nservice_Mistralkey bbb-999\n\nollama: ccc-777\n"

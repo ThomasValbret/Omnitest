@@ -4,6 +4,7 @@
 import std/[json, os, strutils, algorithm, tables]
 import ./[common, projects, storage, cardspec, cardkeys, manifest, runtime, github]
 import ./backends/tmux
+import ./updates, ./selfupdate
 
 type
   Card* = object
@@ -26,7 +27,14 @@ proc projectOptions*(project: JsonNode): JsonNode =
   if project.hasKey("settings"): return project["settings"].copy
   newJObject()
 
-proc scanCards*(root: string, project: JsonNode, offline: bool): CardScan =
+proc localCard(value: string): string =
+  if value.len > 0 and value.allCharsInSet(IdentChars + {'-'}):
+    return safePath(sourceRoot(), "examples" / value / "omnicard.json")
+  result = absolutePath(expandTilde(value)).normalizedPath
+  if not isCard(result.lastPathPart):
+    raise newException(OmniError, "Indiquez un nom intégré ou un fichier omnicard ou testcard.")
+
+proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): CardScan =
   let path = common.getStr(project, "path")
   let name = common.getStr(project, "name")
   if not dirExists(path): raise newException(OmniError, "Dossier du projet absent. Vérifier omnitest list.")
@@ -34,7 +42,7 @@ proc scanCards*(root: string, project: JsonNode, offline: bool): CardScan =
   let main = common.getStr(project, "branch")
   let remote = common.getStr(project, "remote")
   let sync = not local and not offline and (isGithub(remote) or localRemote(remote))
-  if sync: updateRefs(project, false)
+  if sync and fetch: updateRefs(project, false)
   let useUpstream = sync and main.len > 0 and
     git(@["merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" & main], path).code == 0
   var byNumber = initTable[int, Card]()
@@ -42,6 +50,8 @@ proc scanCards*(root: string, project: JsonNode, offline: bool): CardScan =
   proc accept(filename, data, blob, branch: string, stamp: int64, directory = "") =
     try:
       let fields = parseCard(data, filename, name)
+      if fields.hasKey("recipe") and fields.hasKey("key_file") and branch.len > 0:
+        raise newException(OmniError, "Définissez le chemin de clés dans la configuration locale du projet.")
       let n = getInt(fields, "number")
       let source = %*{"filename": filename, "directory": (if directory.len == 0: path else: directory), "branch": branch,
                       "blob": blob, "fingerprint": digest(data.strip)}
@@ -52,6 +62,14 @@ proc scanCards*(root: string, project: JsonNode, offline: bool): CardScan =
         byNumber[n].fields = newJNull()
     except OmniError as error: errors.add(filename & " — " & error.msg)
     except CatchableError: errors.add(filename & " — format invalide.")
+  # A local setting can select a card outside the checkout. Never put its
+  # contents or an API key in the project registry.
+  let configuredCard = setting(project, "card")
+  if configuredCard.len > 0:
+    try:
+      let file = localCard(configuredCard)
+      accept(file.lastPathPart, readCardFile(file), "", "", high(int64), parentDir(file))
+    except CatchableError: errors.add("Fiche locale configurée introuvable. Vérifier omnitest config " & name & " card.")
   # A local contract can also live beside the checkout in <alias><suffix>.
   let wrapper = parentDir(path)
   if not local and wrapper.lastPathPart.len > 0:
@@ -288,12 +306,14 @@ proc destination(config, project, fields: JsonNode, offline: bool): JsonNode =
 proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
                   previous, alternative: string, offline, publish: bool,
                   approval: JsonNode = nil): JsonNode =
+  if card.fields.hasKey("recipe") or card.fields.hasKey("budget_usd"):
+    raise newException(OmniError, "Une recette exige un plan vérifié et une approbation.")
   let config = loadConfig(root)
   let name = common.getStr(project, "name")
   let fields = card.fields.copy
   for key, value in projectOptions(project):
     if approval != nil: break
-    if key == "card_branch" or (key == "command" and fields.hasKey("commands")): continue
+    if key in ["card", "card_branch"] or (key == "command" and fields.hasKey("commands")): continue
     if not fields.hasKey(key) or (key == "providers" and fields[key].len == 0): fields[key] = value
   let fromBranch = common.getStr(card.source, "branch").len > 0
   let metadata = if publish: destination(config, project, fields, offline)
@@ -366,11 +386,15 @@ proc setGlobal*(root, variable, value: string) =
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
   if key.len > 0:
-    if key notin ["card_branch", "results_branch", "test_dir", "key_file", "providers",
+    if key notin ["card", "card_branch", "results_branch", "test_dir", "key_file", "providers",
                   "environment", "command", "version", "timeout_seconds", "stop_on_error"]:
       raise newException(OmniError, "Paramètre de projet inconnu. Voir docs/FICHES.md.")
     if value == "unset":
       if settings.hasKey(key): settings.delete(key)
+    elif key == "card":
+      let file = localCard(value)
+      discard parseCard(readCardFile(file), file.lastPathPart, common.getStr(project, "name"))
+      settings[key] = %(if value.allCharsInSet(IdentChars + {'-'}): value else: file)
     elif key == "card_branch":
       validateBranch(value)
       settings[key] = %value
@@ -385,16 +409,24 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
   let scan = scanCards(root, project, true)
   for card in scan.cards:
     let n = getInt(card.fields, "number")
-    result["cards"].add(%*{"number": n, "file": card.source["filename"],
+    let entry = %*{"number": n, "file": card.source["filename"],
       "branch": card.source["branch"], "providers": card.fields["providers"],
       "window": window(card.fields), "completed": cardCompleted(store, common.getStr(project, "name"), n),
-      "redo": getBool(card.fields, "redo")})
+      "redo": getBool(card.fields, "redo")}
+    if card.fields.hasKey("recipe"):
+      entry["recipe"] = %common.getStr(card.fields, "recipe", "inline")
+      entry["approval_required"] = %true
+      if card.fields.hasKey("budget_usd"): entry["budget_usd"] = card.fields["budget_usd"]
+    result["cards"].add entry
   result["errors"] = %scan.errors
   if scan.cards.len == 0:
     result["hint"] = %"Ajouter les sources et une fiche omnicard.json ou testcard.md à la racine du projet."
 
+type PlanLauncher* = proc(card: Card, previous: string): JsonNode {.closure.}
+
 proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
-                 latest, offline, publish: bool, provider: string): tuple[runs: seq[JsonNode], failed: bool] =
+                 latest, offline, publish: bool, provider: string,
+                 launchPlan: PlanLauncher = nil): tuple[runs: seq[JsonNode], failed: bool] =
   let name = common.getStr(project, "name")
   for message in scan.errors:
     stderr.writeLine(name & " — " & message)
@@ -416,10 +448,27 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
   if eligible.len == 0: return
   discard tmuxVersion()
   if latest: eligible = @[eligible[^1]]
+  # Synchronize once, before making any run durable. No automatic checkout
+  # changes for ordinary cards, offline mode, or unattended batches.
+  if launchPlan != nil and not offline and canUpdate(project):
+    for card in eligible:
+      if not card.fields.hasKey("recipe"): continue
+      requireIdle(store, project)
+      protectCheckout(root, project)
+      discard advanceBranch(project)
+      project["availability"] = projectAvailability(project)
+      putProject(store, project)
+      break
   var previous = ""
   for card in eligible:
     try:
-      let run = prepareCard(root, store, project, card, previous, provider, offline, publish)
+      var run: JsonNode
+      if card.fields.hasKey("recipe"):
+        if launchPlan == nil or offline or provider.len > 0:
+          raise newException(OmniError, "Confirmation interactive requise. Utilisez omnitest run " & name & " dans un terminal.")
+        run = launchPlan(card, previous)
+      else:
+        run = prepareCard(root, store, project, card, previous, provider, offline, publish)
       result.runs.add run
       previous = common.getStr(run, "id")
     except CatchableError as error:

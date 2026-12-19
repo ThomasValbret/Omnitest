@@ -1,8 +1,8 @@
-## Two-phase cards. A recipe is selected locally, never discovered as a runnable
-## card. The project owns the evidence, its live accounting and credential reader.
+## Two-phase cards. A recipe can prepare a local plan but cannot authorize it.
+## The project owns the evidence, its live accounting and credential reader.
 import std/[json, os, strutils, algorithm]
 import ./[common, cards, cardspec, campaign_protocol, storage, projects, selfupdate]
-import ./adapters/nimagent
+import ./updates
 import ./backends/tmux
 
 proc refuse(message: string) {.noreturn.} =
@@ -12,8 +12,7 @@ proc requireClean(root: string, project: JsonNode): string =
   let path = common.getStr(project, "path")
   if getBool(project, "local") or not (dirExists(path / ".git") or fileExists(path / ".git")):
     refuse("Un plan exige un dépôt Git avec une révision validée.")
-  if guardNimagentDiscoverySync(root, project, nil):
-    refuse("Ce dépôt est un opérateur historique. Enregistrez une copie distincte.")
+  protectCheckout(root, project)
   if gitChecked(@["status", "--porcelain", "--untracked-files=normal"], path).len > 0:
     refuse("Le dépôt doit être propre. Placez les fiches locales hors du dépôt.")
   currentSha(project)
@@ -85,8 +84,10 @@ proc receipts(root, name: string): seq[JsonNode] =
     let file = safePath(base, leaf / "receipt.json")
     if not fileExists(file): continue
     let record = readProtocolJson(file)
+    let subdir = common.getStr(record, "output_directory", "output")
     if common.getStr(record, "project") != name or $getInt(record, "number") != leaf or
-        common.getStr(record, "output") != safePath(base, leaf / "output") or
+        not (subdir == "output" or (subdir.startsWith("output-") and subdir.allCharsInSet(IdentChars + {'-'}))) or
+        common.getStr(record, "output") != safePath(base, leaf / subdir) or
         not validHex(common.getStr(record, "plan_sha256"), 64) or
         not record.hasKey("recipe") or record["recipe"].kind != JObject:
       refuse("Enregistrement de plan invalide. Conservez les preuves et vérifiez le dossier plans.")
@@ -130,12 +131,21 @@ proc verify(record: JsonNode) =
       (budget.len == 0 and plan.hasKey("budget_usd_micros")):
     refuse("Le plafond du plan ne correspond pas à --budget-usd.")
 
-proc occupied(root: string, store: Store, project: JsonNode): seq[int] =
-  let scan = scanCards(root, project, offline = true)
-  if scan.errors.len > 0: refuse("Fiches locales ambiguës ou invalides. Vérifiez omnitest config.")
-  for card in scan.cards: result.add getInt(card.fields, "number")
+proc occupied(root: string, store: Store, project: JsonNode, binding: JsonNode,
+              inBatch: bool): seq[int] =
+  let scan = scanCards(root, project, offline = binding == nil, fetch = false)
+  var found = false
+  if binding == nil and scan.errors.len > 0:
+    refuse("Fiches locales ambiguës ou invalides. Vérifiez omnitest config.")
+  for card in scan.cards:
+    if binding != nil and card.fields == binding and window(card.fields) == "ready":
+      found = true
+    else:
+      result.add getInt(card.fields, "number")
+  if binding != nil and not found:
+    refuse("La fiche a changé, a expiré ou est absente. Aucun lancement.")
   for run in listRuns(store, common.getStr(project, "name")):
-    if not getBool(run, "complete") and common.getStr(run, "status") in ["queued", "running", "prepared", "paused"]:
+    if not inBatch and not getBool(run, "complete") and common.getStr(run, "status") in ["queued", "running", "prepared", "paused"]:
       refuse("Une campagne est active. Consulter omnitest ps.")
     if run.hasKey("card"): result.add getInt(run["card"], "number")
 
@@ -146,12 +156,16 @@ template withProjectLocks(root, name: string, body: untyped) =
   defer: releaseLock(worker)
   body
 
-proc preparePlan*(root: string, store: Store, project: JsonNode,
-                  recipePath, budget, keyFile, number: string): JsonNode =
+proc prepareLocked(root: string, store: Store, project: JsonNode,
+                   recipePath, budget, keyFile, number: string,
+                   binding: JsonNode = nil): JsonNode =
   let name = common.getStr(project, "name")
   let path = common.getStr(project, "path")
-  withProjectLocks(root, name):
-    let sha = requireClean(root, project)
+  let sha = requireClean(root, project)
+  var recipe: JsonNode
+  if binding != nil and binding["recipe"].kind == JObject:
+    recipe = binding["recipe"]
+  else:
     let file = if recipePath.len == 0: path / ".omnitest-plan.json"
       elif recipePath.allCharsInSet(IdentChars + {'-'}):
         sourceRoot() / "examples" / (recipePath & ".plan.json")
@@ -159,72 +173,87 @@ proc preparePlan*(root: string, store: Store, project: JsonNode,
     if not fileExists(file): refuse("Recette absente. Indiquez --recipe FICHIER ou ajoutez .omnitest-plan.json au projet.")
     if recipePath.len == 0 and git(@["ls-files", "--error-unmatch", "--", ".omnitest-plan.json"], path).code != 0:
       refuse("Versionnez .omnitest-plan.json ou sélectionnez explicitement une recette avec --recipe.")
-    var recipe: JsonNode
     try: recipe = parseJson(readCardFile(file))
     except CatchableError: refuse("Recette JSON illisible ou invalide.")
-    let args = parameters(recipe, budget)
-    let runner = program(path, common.getStr(recipe, "runner"))
-    if recipe.hasKey("generator"): discard program(path, common.getStr(recipe, "generator"))
-    var key = ""
-    if getBool(recipe, "key_file"):
-      let configured = if keyFile.len > 0: keyFile
-        else: setting(project, "key_file", common.getStr(loadConfig(root), "secrets_file"))
-      if configured.len == 0: refuse("Cette recette nécessite un chemin --key-file.")
-      key = absolutePath(expandTilde(configured), if keyFile.len > 0: getCurrentDir() else: path).normalizedPath
-    elif keyFile.len > 0: refuse("La recette n’a pas demandé de fichier de clés.")
-    var used = occupied(root, store, project)
-    var n = 0
-    if number.len > 0:
-      if not number.allCharsInSet(Digits) or number.len > 9 or parseInt(number) < 1:
-        refuse("Numéro de fiche attendu entre 1 et 999999999.")
-      n = parseInt(number)
-    for old in receipts(root, name):
-      if old["recipe"] == recipe and common.getStr(old, "path") == path and
-          common.getStr(old, "source_sha") == sha and common.getStr(old, "budget_usd") == budget and
-          common.getStr(old, "key_file") == key and (n == 0 or n == getInt(old, "number")):
-        verify(old)
-        return summary(old)
-      used.add getInt(old, "number")
-    let base = planBase(root, name)
-    if n == 0:
-      if used.len > 0 and max(used) >= 999999999: refuse("Choisissez un numéro libre avec --number.")
-      n = if used.len > 0: max(used) + 1 else: 1
-      # Never overwrite a partially prepared folder after a failed attempt.
-      while dirExists(safePath(base, $n)):
-        if n >= 999999999: refuse("Choisissez un numéro libre avec --number.")
-        inc n
-    if n in used: refuse("Numéro de fiche déjà réservé. Choisissez un autre --number.")
-    if base == path or base.startsWith(path & DirSep):
-      refuse("OMNITEST_HOME doit être hors du dépôt.")
-    let folder = safePath(base, $n)
-    let output = folder / "output"
-    if dirExists(folder):
-      refuse("Préparation incomplète conservée dans " & folder & ". Inspectez-la puis choisissez un autre --number.")
-    createDir(folder)
-    setFilePermissions(folder, {fpUserRead, fpUserWrite, fpUserExec})
-    createDir(output)
-    setFilePermissions(output, {fpUserRead, fpUserWrite, fpUserExec})
-    let prepared = runCmd(runner & @["--prepare", "--output", output] & args,
-      path, nativeProtocolEnvironment(), 900)
-    if prepared.code != 0:
-      refuse("Échec de préparation (code " & $prepared.code & "). Examiner les diagnostics privés dans " & output)
-    if requireClean(root, project) != sha: refuse("La révision a changé pendant la préparation.")
-    let planFile = safePath(output, "plan.json")
-    if not fileExists(planFile): refuse("Le programme n’a pas produit de plan.json dans " & output)
-    let plan = readProtocolJson(planFile)
-    let fingerprint = canonicalPlanHash(planFile)
-    for old in receipts(root, name):
-      if common.getStr(old, "plan_sha256") == fingerprint:
-        refuse("Plan déjà enregistré. Conservez son dossier d’origine.")
-    let record = %*{"project": name, "number": n, "path": path, "source_sha": sha,
-      "output": output, "plan_sha256": fingerprint, "recipe": recipe}
-    if budget.len > 0: record["budget_usd"] = %budget
-    if key.len > 0: record["key_file"] = %key
-    if plan.hasKey("jobs") and plan["jobs"].kind == JArray: record["jobs"] = %plan["jobs"].len
-    if plan.hasKey("max_posts"): record["max_posts"] = %getInt(plan, "max_posts")
-    verify(record)
-    writeJson(folder / "receipt.json", record)
-    return summary(record)
+  let args = parameters(recipe, budget)
+  let runner = program(path, common.getStr(recipe, "runner"))
+  if recipe.hasKey("generator"): discard program(path, common.getStr(recipe, "generator"))
+  var key = ""
+  if getBool(recipe, "key_file"):
+    let configured = if keyFile.len > 0: keyFile
+      else: setting(project, "key_file", common.getStr(loadConfig(root), "secrets_file"))
+    if configured.len == 0: refuse("Cette recette nécessite un chemin --key-file.")
+    key = absolutePath(expandTilde(configured), if keyFile.len > 0: getCurrentDir() else: path).normalizedPath
+  elif keyFile.len > 0: refuse("La recette n’a pas demandé de fichier de clés.")
+  var used = occupied(root, store, project, binding, binding != nil)
+  var n = 0
+  if number.len > 0:
+    if not number.allCharsInSet(Digits) or number.len > 9 or parseInt(number) < 1:
+      refuse("Numéro de fiche attendu entre 1 et 999999999.")
+    n = parseInt(number)
+  if binding != nil and n in used:
+    refuse("Cette fiche a déjà été soumise. Consultez omnitest status avant toute reprise.")
+  for old in receipts(root, name):
+    let sameCard = if binding == nil: not old.hasKey("card_fields")
+      else: old.hasKey("card_fields") and old["card_fields"] == binding
+    if sameCard and old["recipe"] == recipe and common.getStr(old, "path") == path and
+        common.getStr(old, "source_sha") == sha and common.getStr(old, "budget_usd") == budget and
+        common.getStr(old, "key_file") == key and (n == 0 or n == getInt(old, "number")):
+      verify(old)
+      return summary(old)
+    # A declined draft never owns an execution. A changed card or checkout
+    # can replace it, leaving the old output in place for inspection.
+    if binding != nil and n == getInt(old, "number") and old.hasKey("card_fields"): continue
+    used.add getInt(old, "number")
+  let base = planBase(root, name)
+  if n == 0:
+    if used.len > 0 and max(used) >= 999999999: refuse("Choisissez un numéro libre avec --number.")
+    n = if used.len > 0: max(used) + 1 else: 1
+    # Never overwrite a partially prepared folder after a failed attempt.
+    while dirExists(safePath(base, $n)):
+      if n >= 999999999: refuse("Choisissez un numéro libre avec --number.")
+      inc n
+  if n in used: refuse("Numéro de fiche déjà réservé. Choisissez un autre --number.")
+  if base == path or base.startsWith(path & DirSep):
+    refuse("OMNITEST_HOME doit être hors du dépôt.")
+  let folder = safePath(base, $n)
+  if dirExists(folder) and binding == nil:
+    refuse("Préparation incomplète conservée dans " & folder & ". Inspectez-la puis choisissez un autre --number.")
+  let subdir = if dirExists(folder): newId("output") else: "output"
+  let output = safePath(folder, subdir)
+  createDir(folder)
+  setFilePermissions(folder, {fpUserRead, fpUserWrite, fpUserExec})
+  createDir(output)
+  setFilePermissions(output, {fpUserRead, fpUserWrite, fpUserExec})
+  let prepared = runCmd(runner & @["--prepare", "--output", output] & args,
+    path, nativeProtocolEnvironment(), 900)
+  if prepared.code != 0:
+    refuse("Échec de préparation (code " & $prepared.code & "). Examiner les diagnostics privés dans " & output)
+  if requireClean(root, project) != sha: refuse("La révision a changé pendant la préparation.")
+  let planFile = safePath(output, "plan.json")
+  if not fileExists(planFile): refuse("Le programme n’a pas produit de plan.json dans " & output)
+  let plan = readProtocolJson(planFile)
+  let fingerprint = canonicalPlanHash(planFile)
+  for old in receipts(root, name):
+    if common.getStr(old, "plan_sha256") == fingerprint and getInt(old, "number") != n:
+      refuse("Plan déjà enregistré. Conservez son dossier d’origine.")
+  let record = %*{"project": name, "number": n, "path": path, "source_sha": sha,
+    "output": output, "plan_sha256": fingerprint, "recipe": recipe}
+  if subdir != "output": record["output_directory"] = %subdir
+  if binding != nil: record["card_fields"] = binding
+  if budget.len > 0: record["budget_usd"] = %budget
+  if key.len > 0: record["key_file"] = %key
+  if plan.hasKey("jobs") and plan["jobs"].kind == JArray: record["jobs"] = %plan["jobs"].len
+  if plan.hasKey("max_posts"): record["max_posts"] = %getInt(plan, "max_posts")
+  verify(record)
+  writeJson(folder / "receipt.json", record)
+  return summary(record)
+
+proc preparePlan*(root: string, store: Store, project: JsonNode,
+                  recipePath, budget, keyFile, number: string): JsonNode =
+  let name = common.getStr(project, "name")
+  withProjectLocks(root, name):
+    return prepareLocked(root, store, project, recipePath, budget, keyFile, number)
 
 proc optionMap(args: seq[string]): JsonNode =
   ## Compare argument groups regardless of option order. Repeated switches,
@@ -302,32 +331,76 @@ proc generatedCard(record: JsonNode): Card =
       "providers": providers, "commands": [command], "timeout_seconds": 3600}
   result = Card(fields: fields, source: %*{"directory": path, "branch": ""})
 
-proc approvePlan*(root: string, store: Store, project: JsonNode, fingerprint: string,
-                  publish: bool): JsonNode =
+proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: string,
+                   publish: bool, previous = "", reviewed: JsonNode = nil, prepared: JsonNode = nil): JsonNode =
   if not validHex(fingerprint, 64):
     refuse("L’approbation exige les 64 caractères de l’empreinte SHA-256.")
   let name = common.getStr(project, "name")
+  var selected: JsonNode
+  for record in receipts(root, name):
+    if common.getStr(record, "plan_sha256") == fingerprint.toLowerAscii:
+      if selected != nil: refuse("Plusieurs dossiers correspondent au même plan. Lancement refusé.")
+      selected = record
+  if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
+  let sha = common.getStr(selected, "source_sha")
+  if common.getStr(project, "path") != common.getStr(selected, "path") or requireClean(root, project) != sha:
+    refuse("Le dépôt ou la révision diffère du plan préparé.")
+  let n = getInt(selected, "number")
+  for run in listRuns(store, name):
+    if run.hasKey("card") and common.getStr(run["card"], "plan_sha256") == fingerprint.toLowerAscii:
+      refuse("Plan déjà soumis. Consultez omnitest status " & common.getStr(run, "id") & ".")
+  if reviewed != nil and (not selected.hasKey("card_fields") or selected["card_fields"] != reviewed or
+      summary(selected) != prepared):
+    refuse("Le plan ne correspond plus à la fiche examinée.")
+  if n in occupied(root, store, project, selected{"card_fields"}, reviewed != nil) or cardCompleted(store, name, n):
+    refuse("Le numéro de la fiche est déjà utilisé. Aucun lancement.")
+  verify(selected)
+  discard tmuxVersion()
+  let card = generatedCard(selected)
+  verify(selected)
+  if requireClean(root, project) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
+  let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
+    "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
+  return prepareCard(root, store, project, card, previous, "", false, publish, approval)
+
+proc approvePlan*(root: string, store: Store, project: JsonNode, fingerprint: string,
+                  publish: bool): JsonNode =
+  let name = common.getStr(project, "name")
   withProjectLocks(root, name):
-    var selected: JsonNode
-    for record in receipts(root, name):
-      if common.getStr(record, "plan_sha256") == fingerprint.toLowerAscii:
-        if selected != nil: refuse("Plusieurs dossiers correspondent au même plan. Lancement refusé.")
-        selected = record
-    if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
-    let sha = common.getStr(selected, "source_sha")
-    if common.getStr(project, "path") != common.getStr(selected, "path") or requireClean(root, project) != sha:
-      refuse("Le dépôt ou la révision diffère du plan préparé.")
-    let n = getInt(selected, "number")
-    for run in listRuns(store, name):
-      if run.hasKey("card") and common.getStr(run["card"], "plan_sha256") == fingerprint.toLowerAscii:
-        refuse("Plan déjà soumis. Consultez omnitest status " & common.getStr(run, "id") & ".")
-    if n in occupied(root, store, project) or cardCompleted(store, name, n):
-      refuse("Le numéro de la fiche est déjà utilisé. Aucun lancement.")
-    verify(selected)
-    discard tmuxVersion()
-    let card = generatedCard(selected)
-    verify(selected)
-    if requireClean(root, project) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
-    let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
-      "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
-    return prepareCard(root, store, project, card, "", "", false, publish, approval)
+    return approveLocked(root, store, project, fingerprint, publish)
+
+proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bool): PlanLauncher =
+  ## queueCards keeps both project locks from selection through submission.
+  return proc(card: Card, previous: string): JsonNode =
+    let fields = card.fields
+    let name = common.getStr(project, "name")
+    let number = $getInt(fields, "number")
+    let budget = common.getStr(fields, "budget_usd")
+    let recipe = common.getStr(fields, "recipe")
+    var key = common.getStr(fields, "key_file")
+    if key.len > 0: key = absolutePath(expandTilde(key), common.getStr(card.source, "directory"))
+    stderr.writeLine("Préparation du plan " & name & " — fiche " & number & "…")
+    let prepared = prepareLocked(root, store, project, recipe, budget, key, number, fields)
+    let output = common.getStr(prepared, "output")
+    let plan = readProtocolJson(safePath(output, "plan.json"))
+    let sha = common.getStr(prepared, "plan_sha256")
+    stderr.writeLine("Projet " & name & " · fiche " & number & " · recette " &
+      (if recipe.len > 0: recipe else: "intégrée"))
+    stderr.writeLine("Révision Git  " & common.getStr(prepared, "source_sha"))
+    stderr.writeLine("SHA-256  " & sha)
+    if prepared["recipe"].hasKey("providers"):
+      stderr.writeLine("Fournisseurs  " & $prepared["recipe"]["providers"])
+    if plan{"settings", "models"} != nil: stderr.writeLine("Modèles  " & $plan["settings"]["models"])
+    if prepared.hasKey("jobs"): stderr.writeLine("Essais  " & $getInt(prepared, "jobs"))
+    if prepared.hasKey("max_posts"): stderr.writeLine("Requêtes au maximum  " & $getInt(prepared, "max_posts"))
+    stderr.writeLine("Plan  " & $(%(output / "plan.json")))
+    if budget.len > 0:
+      stderr.writeLine("Plafond  " & budget & " USD")
+      stderr.write("Autoriser les tests payants de ce plan ? [oui/N] ")
+    else:
+      stderr.write("Aucun plafond déclaré. Autoriser l’exécution de ce plan ? [oui/N] ")
+    stderr.flushFile()
+    var answer: string
+    if not stdin.readLine(answer) or answer.strip.toLowerAscii notin ["oui", "o", "yes", "y"]:
+      refuse("Lancement annulé. Le plan est conservé sans autorisation.")
+    return approveLocked(root, store, project, sha, publish, previous, fields, prepared)

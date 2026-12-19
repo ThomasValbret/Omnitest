@@ -68,6 +68,22 @@ git pull --ff-only &&
   mv -fT bin/omnitest.new bin/omnitest
 ```
 
+## Mettre à jour les projets enregistrés
+
+| Commande | Effet |
+|---|---|
+| `omnitest update nimagent --check` | Récupère les références distantes et vérifie si la branche peut avancer. |
+| `omnitest update nimagent` | Met à jour la branche enregistrée de NimAgentLibrary depuis `origin`. |
+| `omnitest update --all` | Traite les projets enregistrés, sauf l'installation d'Omnitest. |
+| `omnitest discover` | Recherche aussi les nouveaux projets et actualise les dépôts classiques compatibles. |
+
+Les commandes de mise à jour des projets acceptent `--check` et `--json`. Elles ne
+lancent aucun test. Seuls GitHub et les dépôts Git locaux configurés comme origine
+sont synchronisés. Les dossiers sans origine restent locaux. Toute avance doit être
+possible sans créer de commit de fusion. En cas de divergence, de changements locaux
+à préserver ou de campagne active, Omnitest conserve le dossier et affiche le motif.
+Avec `--all`, les autres projets continuent et le code de sortie vaut 2 en cas de blocage.
+
 ## Gérer les projets et les fiches
 
 ```bash
@@ -104,36 +120,35 @@ tests indépendants. Les résultats incluent les échecs. Quand aucun test ne r�
 Omnitest joint une fiche `errorcard.json` aux rapports. Consulter le [guide des fiches](docs/FICHES.md)
 pour les dates, les clés API, le choix du dossier et les branches de publication.
 
-## Préparer puis approuver une campagne
+## Lancer une campagne avec confirmation
 
-Depuis la version 0.4.0, une [recette JSON](examples/c05g.plan.json) peut décrire une
-campagne qui exige une décision humaine. Pour C05g, enregistrer une copie propre de
-NimAgentLibrary qui contient les deux scripts de campagne. Garder toute copie utilisée
-par une campagne historique dans son état initial. Puis lancer depuis n’importe quel dossier
+À partir de la version 0.5.0, une [fiche](examples/c05g/omnicard.json) peut indiquer
+une recette et un plafond. La fiche C05g de NimAgentLibrary se trouve sur la branche
+[`omnicards`](https://github.com/ThomasValbret/NimAgentLibrary/blob/omnicards/omnicard-501.json).
 
-```bash
-omnitest prepare nimagent --recipe c05g --budget-usd 3
+```json
+{"number": 501, "recipe": "c05g", "budget_usd": 3}
 ```
 
-Le programme de NimAgentLibrary compile le banc et exécute ses contrôles locaux sans
-appel à un modèle. Les 3 USD représentent un plafond d’exemple. Vérifier les modèles,
-les limites et la révision dans le fichier `plan.json` du répertoire `output` affiché.
-`omnitest config nimagent` retrouve le plan et son empreinte.
-
-**La commande suivante autorise les appels payants.** Remplacer `EMPREINTE_SHA256`
-par les 64 caractères du plan vérifié et lancer uniquement après accord.
+Dans un terminal, avec une copie propre de NimAgentLibrary enregistrée sous `nimagent`,
+lancer simplement
 
 ```bash
-omnitest run nimagent --approve-plan EMPREINTE_SHA256 --wait
+omnitest run nimagent
 ```
 
-Pour suivre la campagne dans un autre terminal, utiliser `omnitest view nimagent --follow`.
-Omnitest génère et vérifie la fiche en mémoire. Aucun fichier à copier dans le dépôt.
-Le service et `run --latest` ne peuvent pas approuver un plan. La commande courte
-`omnitest nimagent` continue d’utiliser le manifeste historique.
+Omnitest récupère la fiche, actualise le dépôt si possible, puis prépare le plan.
+C05g compile le banc et effectue des contrôles locaux sans appel payant. Vérifier la
+révision, les modèles, les limites, le plafond de **3 USD** et l’empreinte affichés.
+Répondre **oui** pour autoriser le lancement de ce plan sous tmux. Appuyer sur Entrée
+annule le lancement et conserve le plan. Pour suivre la sortie, utiliser
+`omnitest view nimagent --follow`. Ajouter `--wait` à `run` pour attendre le résultat.
 
-Voir le [protocole des recettes](docs/FICHES.md#campagnes-avec-approbation) pour adapter
-ce fonctionnement à un autre projet, choisir le fichier de clés ou reprendre une campagne.
+Le programme du projet reste responsable du plafond réel et du registre des dépenses.
+Conserver toute copie occupée par une campagne historique dans son état initial.
+La commande courte `omnitest nimagent` utilise le manifeste historique.
+Le [guide des recettes](docs/FICHES.md#campagnes-avec-approbation) décrit les fiches
+locales, la préparation séparée, les clés et la reprise.
 
 ## Découverte et manifestes de campagne
 

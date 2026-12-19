@@ -98,6 +98,8 @@ Les lignes acceptent `=` ou `:` comme séparateur.
 |---|---|
 | `project` | Vérifie le nom enregistré, sans distinction de casse. |
 | `number` | Entier. Par défaut, numéro du fichier, puis 1 en l’absence de numéro. |
+| `recipe` | Nom de recette intégrée ou objet JSON. Déclenche le parcours avec confirmation. |
+| `budget_usd` | Plafond positif en USD, avec six décimales au maximum. Nécessite une recette. |
 | `version` | Branche, tag ou SHA Git. Par défaut, révision de la branche du projet. |
 | `start`, `end` | Fenêtre de lancement inclusive en UTC. Utiliser `2027-03-15` ou `2027-03-15T10:00:00Z`. Une date de fin seule inclut toute la journée. |
 | `environment` | `auto`, `system`, `python`, `pytest`, `unittest`, `nimble`, ou un objet de variables texte publiques. |
@@ -226,31 +228,45 @@ Conserver intact le dépôt d'une campagne historique en cours. Si besoin, enreg
 copie distincte sous un autre alias et remplacer `nimagent` par cet alias. C05g demande
 notamment Nim 2.4 ou plus récent, Python 3, Git, un compilateur C et OpenSSL.
 
-```bash
-omnitest prepare nimagent --recipe c05g --budget-usd 3
-omnitest config nimagent
+La branche `omnicards` de NimAgentLibrary fournit la [fiche 501](../examples/c05g/omnicard.json).
+
+```json
+{"number": 501, "recipe": "c05g", "budget_usd": 3}
 ```
 
-La [recette fournie](../examples/c05g.plan.json) fixe une répétition et 2 048 jetons
-de catalogue. Le plafond de 3 USD sert d'exemple et reste obligatoire pour cette recette.
-La préparation C05g utilise un fournisseur simulé. Omnitest choisit un numéro supérieur
-aux fiches locales connues, aux plans et à l'historique du projet. Pour choisir soi-même
-un numéro libre, ajouter par exemple `--number 501`. Pour spécifier le chemin du fichier
-de clés, ajouter `--key-file /chemin/prive/.yek` lors de la préparation. Sinon, le réglage
-`key_file` du projet puis le réglage général `secrets_file` s'appliquent dans cet ordre.
-
-Vérifier le plafond, les modèles, les limites et la révision dans `output/plan.json`.
-Le chemin exact de `output` et l'empreinte `plan_sha256` figurent dans la réponse.
-Une préparation identique retrouve le même plan. Une modification des paramètres
-demande une nouvelle préparation et une nouvelle approbation.
-
-**Seulement après cette vérification**, remplacer `EMPREINTE_SHA256` par l'empreinte
-complète pour autoriser les appels réels. Utiliser `--no-publish` si les rapports
-doivent rester locaux.
-
 ```bash
-omnitest run nimagent --approve-plan EMPREINTE_SHA256 --wait
+omnitest run nimagent
 ```
+
+La commande actualise les références et avance la branche enregistrée si elle est en
+retard et que Git permet une avance rapide. Elle conserve la branche courante. Une
+campagne à reprendre ou une copie historique protégée peut empêcher cette opération.
+La [recette C05g](../examples/c05g.plan.json) fixe une répétition et 2 048 jetons de
+catalogue. La préparation utilise un fournisseur simulé. Le plafond de 3 USD est
+modifiable. La fiche seule ne vaut jamais autorisation.
+
+Omnitest affiche notamment la révision Git, l'empreinte SHA-256, le chemin du plan,
+les fournisseurs et le plafond. Vérifier le détail dans le fichier `plan.json`.
+À la question `Autoriser les tests payants de ce plan ? [oui/N]`, répondre `oui`
+pour lancer les tests. Entrée ou `non` conserve le plan sans engager l'exécution.
+Une même commande peut alors le présenter à nouveau. Si la fiche, le budget ou la
+révision change après un refus, Omnitest prépare un nouveau plan et garde les
+fichiers du précédent. Une modification pendant la confirmation bloque le lancement.
+Une fiche déjà exécutée conserve son numéro dans l'index du projet.
+
+La confirmation nécessite un terminal et un projet explicite. Le service, une commande
+globale `run`, un flux redirigé, `--offline` ou `--json` ne confirment aucune recette.
+Les fiches ordinaires restent disponibles. `--latest` conserve la confirmation si la
+fiche choisie contient une recette. `--no-publish` garde les rapports sur la machine.
+
+Pour personnaliser le budget, enregistrer une copie de la fiche dans un dossier privé
+et utiliser `omnitest config nimagent card /chemin/prive/omnicard-501.json`. La fiche
+locale a priorité sur celle du même numéro publiée dans Git. Retirer cette sélection avec
+`omnitest config nimagent card unset`. Pour utiliser l'exemple fourni sans branche de fiches,
+`omnitest config nimagent card c05g` sélectionne le modèle fourni avec Omnitest.
+La commande `omnitest config nimagent key_file /chemin/prive/.yek` indique le fichier de
+clés. Par défaut, le réglage général `secrets_file` s'applique. Une fiche distante ne
+peut pas choisir le chemin local des clés.
 
 Depuis un autre terminal, suivre la session avec `omnitest view nimagent --follow`.
 Le programme C05g lit sa rubrique NimAgent dans le fichier de clés privé et applique
@@ -258,10 +274,8 @@ son propre plafond. Omnitest ne lui substitue aucun fournisseur. Un plafond faib
 interrompre les essais avant la fin. Le résultat de la campagne et la qualité des réponses
 des modèles sont deux mesures distinctes.
 
-La fiche est produite en mémoire et transmise au moteur tmux habituel. Le service,
-`run` et `--latest` ne donnent jamais leur accord. Lorsqu'un plan attend une décision,
-`run NOM --latest` indique comment l'approuver. Les fiches ordinaires de numéros distincts
-restent accessibles avec `run`. La commande courte `omnitest NOM` reste réservée au manifeste.
+La fiche d'exécution est produite en mémoire et transmise au moteur tmux habituel.
+La commande courte `omnitest NOM` reste réservée au manifeste.
 
 Conserver le dossier privé `$OMNITEST_HOME/plans/NOM/NUMERO/` et le dépôt au même endroit.
 La réponse de `config NOM` associe l'empreinte à l'état et à l'identifiant d'exécution.
@@ -271,19 +285,45 @@ du même plan est refusée. Les rapports Omnitest contiennent l'empreinte et la 
 Les données détaillées de C05g restent dans `output`, notamment `catalogue-comparison.json`
 et `summary.json` après exécution.
 
+### Préparation séparée
+
+Pour préparer un plan sans le lancer, les commandes de la version 0.4 restent disponibles.
+Choisir une seule méthode de préparation pour une campagne.
+
+```bash
+omnitest prepare nimagent --recipe c05g --budget-usd 3
+omnitest config nimagent
+```
+
+Omnitest choisit un numéro libre, ou accepte `--number N`. Pour spécifier le fichier
+de clés de cette préparation, ajouter `--key-file CHEMIN`. Après avoir vérifié le plan,
+la commande `omnitest run nimagent --approve-plan EMPREINTE_SHA256 --wait` autorise
+explicitement le lancement par les 64 caractères de son empreinte.
+
 ### Adapter la recette à un projet
 
-Placer un fichier `.omnitest-plan.json` à la racine du dépôt et le versionner, ou sélectionner
-un fichier local avec `--recipe ./essai.json`. Le moteur ne recherche pas de recette dans
-les branches de fiches. Exemple minimal pour un programme qui prend en charge les deux phases
-sans générateur externe
+Pour inclure tous les paramètres dans une seule fiche, placer l'objet de recette
+directement dans `recipe`. Le projet doit fournir le programme indiqué.
 
 ```json
 {
-  "runner": "qa/bench.py",
-  "parameters": {"repetitions": 2}
+  "number": 12,
+  "recipe": {
+    "runner": "qa/bench.py",
+    "budget_required": true,
+    "parameters": {"repetitions": 2}
+  },
+  "budget_usd": 1.25
 }
 ```
+
+Une fiche avec recette peut préciser le projet, le numéro, la fenêtre de dates et
+le chemin local des clés. Les autres paramètres d'exécution sont définis par la
+recette. La répétition automatique est interdite. En Markdown, les champs
+`Recette = c05g` et `Budget USD = 3` sont aussi reconnus.
+
+Pour `prepare NOM`, placer l'objet de recette seul dans un fichier versionné
+`.omnitest-plan.json` à la racine du dépôt ou fournir `--recipe ./essai.json`.
 
 Le programme doit être suivi par Git. Omnitest utilise Python 3 pour un fichier `.py`
 et lance directement les autres exécutables. Les arguments sont transmis séparément,
