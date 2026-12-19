@@ -49,7 +49,24 @@ réinitialiser un dépôt enregistré, déplacer un opérateur historique ou eff
 
 Depuis la version 0.6.0, conserver une inscription par dépôt. Utiliser
 `omnitest projects --all` pour diagnostiquer les anciens chemins, les copies et les
-worktrees. Vérifier le dossier actif avec `omnitest config atlas`. Un nom court peut
+worktrees. Vérifier le dossier actif avec `omnitest config atlas`. Les champs
+`project_id`, `path`, `profile` et `secrets_section` distinguent l'identifiant
+historique, le chemin du checkout, le profil local et la rubrique des clés.
+Pour corriger le chemin d'une inscription existante, utiliser
+`omnitest config atlas path /chemin/AtlasWork/Atlas` (le checkout lui-même, pas
+son conteneur). Cette opération ne déplace ni ne clone de fichier, ne renomme
+pas l'identifiant et ne migre pas l'historique. Elle refuse un autre dépôt,
+un checkout déjà inscrit, un worktree de test et une campagne à reprendre.
+Un dépôt Git sans origine doit conserver son identité physique ; un projet
+local non-Git peut être relocalisé après disparition de son ancien dossier.
+La création automatique des dossiers par `init` reste inchangée.
+Pour lier explicitement un ancien identifiant à sa rubrique de clés locale,
+utiliser `omnitest config atlas secrets_section atlas` ; `unset` revient à
+l'identifiant enregistré. Le réglage est local et exact, non fourni par une
+fiche distante. Les recettes approuvées continuent à lire elles-mêmes leurs
+clés via le chemin du fichier, sans injection par Omnitest.
+
+Un nom court peut
 désigner un ancien alias doublé, visible dans `registered_as` avec `list --json`.
 
 Depuis 0.7.0, sans `branch` ni `version`, Omnitest teste `main`, puis la branche

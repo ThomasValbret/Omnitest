@@ -583,19 +583,78 @@ proc projectInventory*(store: Store, all = false): seq[JsonNode] =
           retired[name.toLowerAscii] = key
       continue
     taken.incl name.toLowerAscii
-    labels.inc discoveryAlias(common.getStr(project, "path").lastPathPart)
+    labels.inc common.getStr(project, "display_alias",
+      discoveryAlias(common.getStr(project, "path").lastPathPart))
   for project in records:
     if project.hasKey("inventory_role") or getBool(project, "local"): continue
     let path = common.getStr(project, "path")
     let name = common.getStr(project, "name")
-    let stem = discoveryAlias(path.lastPathPart)
+    let savedAlias = common.getStr(project, "display_alias")
+    let stem = common.getStr(project, "display_alias", discoveryAlias(path.lastPathPart))
     let origin = projectOrigin(project)
     let legacy = name in [aliasWithSuffix(stem, stem), aliasWithSuffix(stem, digest(path)[0 .. 9])]
     if getBool(project{"availability"}, "origin_changed"): continue
-    if legacy and not getBool(project, "explicit") and stem notin taken and labels[stem] == 1 and
-        retired.getOrDefault(stem, origin) == origin:
+    if (savedAlias.len > 0 or (legacy and not getBool(project, "explicit"))) and
+        stem notin taken and labels[stem] == 1 and retired.getOrDefault(stem, origin) == origin:
       project["display_name"] = %stem
     if origin in prior: project["index_aliases"] = %prior[origin]
+
+proc relocateProject*(store: Store, project: JsonNode, destination: string) =
+  ## Rebind the existing record, not its name, history, profile or test copies.
+  ## The caller holds the project and worker locks and checks idle state.
+  if destination.strip.len == 0 or '\0' in destination:
+    raise newException(OmniError, "An existing checkout directory is required")
+  let inspection = inspectCheckout(expandTilde(destination))
+  let path = inspection.path
+  if path == physicalPath(common.getStr(project, "path")) and dirExists(path): return
+  let name = common.getStr(project, "name")
+  if not dirExists(path):
+    raise newException(OmniError, "Destination directory does not exist")
+  if path in testPaths(store):
+    raise newException(OmniError, "Destination is a registered test directory")
+  for known in listProjects(store):
+    if common.getStr(known, "name") != name and
+        (physicalPath(common.getStr(known, "path")) == path or
+          (inspection.identity.len > 0 and
+            common.getStr(known, "checkout_identity") == inspection.identity)):
+      raise newException(OmniError, "Destination already has a distinct project registration")
+  if getBool(project, "local"):
+    if checkoutMarker(path) or bareMarker(path) or
+        common.getStr(inspection.health, "status") != "not_git":
+      raise newException(OmniError, "Select a non-Git project directory for this local registration")
+    if dirExists(common.getStr(project, "path")):
+      raise newException(OmniError, "The original local directory still exists; move it before rebinding")
+    project["availability"] = localAvailability(path)
+  else:
+    if common.getStr(inspection.health, "status") notin ["ready", "unborn", "detached"] or
+        getBool(inspection.health, "linked_worktree"):
+      raise newException(OmniError, "Destination must be the root of a valid independent Git checkout")
+    let sameIdentity = inspection.identity.len > 0 and
+      inspection.identity == common.getStr(project, "checkout_identity")
+    let origin = projectOrigin(project)
+    if not sameIdentity and
+        (origin.len == 0 or origin != originKey(inspection.remote, path)):
+      raise newException(OmniError, "Destination is not a verified checkout of the registered origin")
+    if inspection.branch != common.getStr(project, "branch"):
+      raise newException(OmniError, "Destination branch differs from the registered branch")
+    if origin.len > 0 and origin != originKey(inspection.remote, path):
+      raise newException(OmniError, "Destination origin differs from the registered origin")
+    let label = projectLabel(project)
+    if label != name:
+      project["display_alias"] = %label
+    elif not getBool(project, "explicit"):
+      let previous = common.getStr(project, "path")
+      let stem = discoveryAlias(previous.lastPathPart)
+      if name in [aliasWithSuffix(stem, stem), aliasWithSuffix(stem, digest(previous)[0 .. 9])]:
+        project["display_alias"] = %stem
+    # Prefer the explicitly selected checkout over any subsequently discovered
+    # old clone, without changing its registered name.
+    project["explicit"] = %true
+    project["checkout_identity"] = %inspection.identity
+    project["remote"] = %inspection.remote
+    project["availability"] = registeredAvailability(project, inspection)
+  project["path"] = %path
+  putProject(store, project)
 
 proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode] =
   let config = loadConfig(root)
@@ -635,6 +694,8 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
     if identity.len > 0 and not knownIdentities.hasKey(identity):
       knownIdentities[identity] = refreshed
     usedNames.incl common.getStr(refreshed, "name").toLowerAscii
+    let alias = common.getStr(refreshed, "display_alias")
+    if alias.len > 0: usedNames.incl alias.toLowerAscii
 
   proc alreadyDiscovered(path: string): bool =
     for checkout in seen:

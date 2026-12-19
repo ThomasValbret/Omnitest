@@ -144,6 +144,9 @@ proc validateProject(project: JsonNode, id: string, ownerContext = "") =
   requireAbsolutePath(project, "path", context)
   for key in ["remote", "branch", "profile", "manifest"]:
     if project.hasKey(key): discard requireString(project, key, context, false)
+  for key in ["secrets_section", "display_alias"]:
+    if project.hasKey(key) and not validRecordId(requireString(project, key, context)):
+      invalidRecord(context, "invalid " & key & " field")
   if project.hasKey("profile") and common.getStr(project, "profile").len > 0 and
       not validRecordId(common.getStr(project, "profile")):
     invalidRecord(context, "invalid profile field")

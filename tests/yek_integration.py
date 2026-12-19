@@ -208,6 +208,37 @@ class YekCLI(unittest.TestCase):
         self.cli("nimagent-extra", "--offline", "--wait", "--no-publish")
         self.assertEqual(marker.read_text(), "ok")
 
+    def test_local_section_binding_for_manifest_and_card(self):
+        correct = fixture_value("correct")
+        wrong = fixture_value("wrong")
+        self.write_yek(f"[atlas]\nOLLAMA_API_KEY={correct}\n[other]\nOLLAMA_API_KEY={wrong}\n")
+        # A readable file is enough; Omnitest does not impose chmod.
+        self.secrets.chmod(0o644)
+        program = (
+            "import os,hashlib\n"
+            f"assert hashlib.sha256(os.environ['OLLAMA_API_KEY'].encode()).hexdigest() == {fingerprint(correct)!r}\n"
+        )
+        path = self.project("atlas-atlas", [self.unit("bound", program)])
+        record = json.loads(self.cli("env", "check", "atlas-atlas").stdout)
+        self.assertEqual(record["secrets_source"]["status"], "unmatched")
+        config = self.cli("config", "atlas-atlas", "secrets_section", "atlas")
+        self.assertEqual(json.loads(config.stdout)["project_id"], "atlas-atlas")
+        record = json.loads(self.cli("env", "check", "atlas-atlas").stdout)
+        self.assertEqual(record["secrets_source"]["section"], "atlas")
+        self.assertEqual(record["secrets_source"]["available"], ["OLLAMA_API_KEY"])
+        self.assert_no_values(config.stdout + config.stderr + json.dumps(record), [correct, wrong])
+        self.cli("atlas-atlas", "--offline", "--wait", "--no-publish")
+        (path / "omnicard-12.json").write_text(json.dumps({
+            "number": 12, "providers": ["ollama"],
+            "command": [sys.executable, "-c", program],
+        }))
+        self.cli("run", "atlas-atlas", "--wait", "--offline", "--no-publish")
+        self.assertTrue(all(run["status"] == "passed" for run in self.runs("atlas-atlas")))
+        self.assertEqual(self.secrets.stat().st_mode & 0o777, 0o644)
+        self.cli("config", "atlas-atlas", "secrets_section", "unset")
+        record = json.loads(self.cli("env", "check", "atlas-atlas").stdout)
+        self.assertEqual(record["secrets_source"]["status"], "unmatched")
+
     def test_yek_overrides_matching_profile_variables_and_keeps_other_profile_values(self):
         selected = fixture_value("selected")
         ollama = fixture_value("ollama")

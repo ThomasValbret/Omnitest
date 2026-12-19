@@ -4,7 +4,7 @@
 import std/[json, os, strutils, algorithm, tables]
 import ./[common, projects, storage, cardspec, cardkeys, manifest, runtime, github]
 import ./backends/tmux
-import ./updates, ./selfupdate
+import ./updates, ./selfupdate, ./yek
 
 type
   Card* = object
@@ -422,6 +422,8 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
     inputs["key_file"] = %keySource(root, common.getStr(card.source, "directory"), fields,
       not fromBranch or not card.fields.hasKey("key_file"))
     inputs["explicit"] = %fields.hasKey("key_file")
+    if project.hasKey("secrets_section"):
+      inputs["secrets_section"] = %credentialSection(project)
     if fields.hasKey("api_key"):
       inputs["inline"] = card.source
       inputs["inline"]["project_label"] = %projectLabel(project)
@@ -486,7 +488,24 @@ proc completedForProject*(store: Store, project: JsonNode, number: int): bool =
 
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
-  if key.len > 0:
+  if key in ["path", "secrets_section"]:
+    let name = common.getStr(project, "name")
+    let owner = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
+    defer: releaseLock(owner)
+    let worker = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
+    defer: releaseLock(worker)
+    requireIdle(store, project)
+    if key == "path":
+      relocateProject(store, project, value)
+    else:
+      if value == "unset":
+        if project.hasKey(key): project.delete(key)
+      elif value.len == 0 or value in [".", ".."] or not value.allCharsInSet(IdentChars + {'-', '.'}):
+        raise newException(OmniError, "Invalid project secrets section")
+      else:
+        project[key] = %value
+      putProject(store, project)
+  elif key.len > 0:
     if key notin ["card", "card_branch", "results_branch", "test_dir", "key_file", "providers",
                   "environment", "command", "version", "timeout_seconds", "stop_on_error"]:
       raise newException(OmniError, "Paramètre de projet inconnu. Voir docs/FICHES.md.")
@@ -505,8 +524,10 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
       settings[key] = parseCard($item, "omnicard", common.getStr(project, "name"), settingOnly = true)[key]
     project["settings"] = settings
     putProject(store, project)
-  result = %*{"project": projectLabel(project), "path": common.getStr(project, "path"),
-    "settings": settings, "suffixes": suffixes(loadConfig(root)), "cards": []}
+  result = %*{"project": projectLabel(project), "project_id": common.getStr(project, "name"),
+    "path": common.getStr(project, "path"), "profile": common.getStr(project, "profile"),
+    "secrets_section": credentialSection(project), "settings": settings,
+    "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:
     let n = getInt(card.fields, "number")
