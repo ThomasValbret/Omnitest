@@ -2,7 +2,7 @@
 ## The controller owns SQLite. Independent workers own atomic attempt files.
 import std/[json, os, strutils, strtabs, times, monotimes, posix]
 import ./backends/tmux
-import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol]
+import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol, proof_depth]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
 # Nim's POSIX binding does not expose this Linux fcntl flag.
@@ -268,6 +268,7 @@ proc workerMain*(root: string, specPath: string): int =
       env["TMUX"] = getEnv("TMUX")
       env["OMNITEST_SESSION"] = field(project["card_inputs"], "session")
     env["OMNITEST_ATTEMPT_ID"] = field(spec, "attempt_id")
+    setProofEnvironment(env, project, parentDir(parentDir(directory)), field(spec, "attempt_id"))
     secrets = snapshot.secrets
     let unit = spec["unit"]
     if project.hasKey("card_inputs") and field(unit, "kind") == "prepare":

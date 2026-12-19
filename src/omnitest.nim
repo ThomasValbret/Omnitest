@@ -20,6 +20,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest config <project> [key value]
     path <checkout>             Rebind an existing registration (no move or clone).
     secrets_section <name|unset>  Select a local credential section.
+    proof_depth <1|2|3|max|unset> Select local public evidence depth (default 1).
   omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval> <value>
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
   omnitest prepare <project> [--recipe name|file] [--budget-usd amount] [--number N] [--key-file path]

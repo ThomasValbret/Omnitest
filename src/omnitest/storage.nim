@@ -147,6 +147,8 @@ proc validateProject(project: JsonNode, id: string, ownerContext = "") =
   for key in ["secrets_section", "display_alias"]:
     if project.hasKey(key) and not validRecordId(requireString(project, key, context)):
       invalidRecord(context, "invalid " & key & " field")
+  if project.hasKey("proof_depth") and requireKind(project, "proof_depth", JInt, context).getInt notin 1..3:
+    invalidRecord(context, "invalid proof depth")
   if project.hasKey("profile") and common.getStr(project, "profile").len > 0 and
       not validRecordId(common.getStr(project, "profile")):
     invalidRecord(context, "invalid profile field")
