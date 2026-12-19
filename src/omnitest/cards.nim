@@ -49,7 +49,12 @@ proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): C
   var errors: seq[string]
   proc accept(filename, data, blob, branch: string, stamp: int64, directory = "") =
     try:
-      let fields = parseCard(data, filename, name)
+      let fields = parseCard(data, filename, name, alias = projectLabel(project))
+      if fields.hasKey("branch"):
+        let target = common.getStr(fields, "branch")
+        if target == "HEAD" or target.startsWith("refs/"):
+          raise newException(OmniError, "Indiquer le nom de la branche à tester, par exemple feature/demo.")
+        validateBranch(target)
       if fields.hasKey("recipe") and fields.hasKey("key_file") and branch.len > 0:
         raise newException(OmniError, "Définissez le chemin de clés dans la configuration locale du projet.")
       let n = getInt(fields, "number")
@@ -74,7 +79,7 @@ proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): C
   let wrapper = parentDir(path)
   if not local and wrapper.lastPathPart.len > 0:
     for suffix in suffixes(loadConfig(root)):
-      if wrapper.lastPathPart.toLowerAscii != name.toLowerAscii & suffix: continue
+      if wrapper.lastPathPart.toLowerAscii != projectLabel(project).toLowerAscii & suffix: continue
       for kind, file in walkDir(wrapper, relative = true, checkDir = true):
         if not isCard(file): continue
         try:
@@ -127,31 +132,39 @@ proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): C
   result.cards.sort(proc(a, b: Card): int = cmp(getInt(a.fields, "number"), getInt(b.fields, "number")))
   result.errors = errors
 
-proc resolveVersion(project: JsonNode, version: string, offline: bool): string =
+proc resolveVersion(project: JsonNode, fields: JsonNode, offline: bool): string =
+  let version = common.getStr(fields, "version")
+  let target = common.getStr(fields, "branch")
   let path = common.getStr(project, "path")
   if getBool(project, "local") or (project.hasKey("availability") and
       common.getStr(project["availability"], "status") == "unborn"):
-    if version.len > 0: raise newException(OmniError, "Version demandée sans historique Git. Créer un premier commit.")
+    if version.len > 0 or target.len > 0: raise newException(OmniError, "Version demandée sans historique Git. Créer un premier commit.")
     return ""
   let branch = common.getStr(project, "branch")
-  let refname = if version.len > 0: version else: branch
+  let refname = if target.len > 0: target elif version.len > 0: version else: branch
   if refname.startsWith("-") or refname.contains(':'):
     raise newException(OmniError, "Référence Git invalide.")
   var refs: seq[string]
   let remote = common.getStr(project, "remote")
   if not offline and refname.len > 0 and (isGithub(remote) or localRemote(remote)):
     refs.add "refs/remotes/origin/" & refname
-  refs.add(if version.len > 0: version else: "HEAD")
-  if version.len > 0: refs.add "refs/remotes/origin/" & version
+  if target.len > 0:
+    # Never resolve a tag, a revision expression or HEAD for a branch request.
+    refs.add "refs/heads/" & target
+    if offline: refs.add "refs/remotes/origin/" & target
+  else:
+    refs.add(if version.len > 0: version else: "HEAD")
+    if version.len > 0: refs.add "refs/remotes/origin/" & version
   for reference in refs:
     let resolved = git(@["rev-parse", "--verify", "--quiet", "--end-of-options", reference & "^{commit}"], path)
     if resolved.code == 0:
       result = resolved.output.strip
-      if version.len == 0 and reference != "HEAD" and
+      if version.len == 0 and target.len == 0 and reference != "HEAD" and
           git(@["merge-base", "--is-ancestor", "HEAD", result], path).code != 0:
         if git(@["merge-base", "--is-ancestor", result, "HEAD"], path).code == 0: return currentSha(project)
         raise newException(OmniError, "Historique divergent. Préciser version ou utiliser --offline.")
       return
+  if target.len > 0: raise newException(OmniError, "Branche à tester introuvable. Vérifier le champ branch et les références disponibles.")
   raise newException(OmniError, "Version Git introuvable. Vérifier version, les branches et les tags.")
 
 proc localFiles(base, directory: string, files: var seq[string]) =
@@ -187,7 +200,7 @@ proc workspace(project: JsonNode, fields: JsonNode, sha, installation, session: 
       discard gitChecked(@["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", source, sha], target, 600)
       discard gitChecked(@["-c", "core.hooksPath=/dev/null", "checkout", "--detach", sha], target)
     elif not dirExists(target / ".git") and not fileExists(target / ".git"):
-      if fields.hasKey("version"): raise newException(OmniError, "Le dossier de test ne permet pas de vérifier la version Git.")
+      if fields.hasKey("version") or fields.hasKey("branch"): raise newException(OmniError, "Le dossier de test ne permet pas de vérifier la version Git.")
     elif currentSha(result) != sha:
       raise newException(OmniError, "Version différente dans le dossier existant. Utiliser une copie isolée ou la révision déjà extraite.")
     if dirExists(target / ".git") or fileExists(target / ".git"): return
@@ -204,6 +217,18 @@ proc workspace(project: JsonNode, fields: JsonNode, sha, installation, session: 
   result["local_files"] = %files
   result["local_revision"] = %"local"
   result["local_revision"] = %("local-" & projectSnapshot(result))
+
+proc planCheckout*(root: string, project, binding: JsonNode, expected = ""): JsonNode =
+  ## The card stays in the registered repository. Only the runner and sources
+  ## come from the requested branch. Recheck the exact commit before approval.
+  if binding == nil or not binding.hasKey("branch"): return project
+  let sha = resolveVersion(project, binding, false)
+  let session = "plan-" & $getInt(binding, "number") & "-" & sha
+  let installation = common.getStr(loadConfig(root), "installation", installationRoot())
+  if expected.len > 0 and (sha != expected or not dirExists(safePath(installation,
+      "projects" / common.getStr(project, "name") / session / ".git"))):
+    raise newException(OmniError, "La branche ou le dossier du plan a changé. Préparer un nouveau plan.")
+  workspace(project, binding, sha, installation, session, true)
 
 proc cardManifest*(fields: JsonNode, path, name: string, publish: bool): JsonNode =
   let custom = fields.hasKey("command") or fields.hasKey("commands")
@@ -313,12 +338,13 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
   let fields = card.fields.copy
   for key, value in projectOptions(project):
     if approval != nil: break
+    if key == "version" and fields.hasKey("branch"): continue
     if key in ["card", "card_branch"] or (key == "command" and fields.hasKey("commands")): continue
     if not fields.hasKey(key) or (key == "providers" and fields[key].len == 0): fields[key] = value
   let fromBranch = common.getStr(card.source, "branch").len > 0
   let metadata = if publish: destination(config, project, fields, offline)
     else: %*{"results_repository": common.getStr(config, "installation", installationRoot()), "results_branch": "results"}
-  let session = name.replace('.', '-') & "-" & $getInt(fields, "number") & "-" & newId("s")[^10..^1]
+  let session = projectLabel(project).replace('.', '-') & "-" & $getInt(fields, "number") & "-" & newId("s")[^10..^1]
   metadata["number"] = fields["number"]
   metadata["stop_on_error"] = %getBool(fields, "stop_on_error")
   metadata["masked_logs"] = %true
@@ -335,11 +361,17 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
     inputs["key_file"] = %keySource(root, common.getStr(card.source, "directory"), fields,
       not fromBranch or not card.fields.hasKey("key_file"))
     inputs["explicit"] = %fields.hasKey("key_file")
-    if fields.hasKey("api_key"): inputs["inline"] = card.source
+    if fields.hasKey("api_key"):
+      inputs["inline"] = card.source
+      inputs["inline"]["project_label"] = %projectLabel(project)
     chooseKeys(inputs, name, alternative)
-  let sha = resolveVersion(project, common.getStr(fields, "version"), offline or approval != nil)
+  if fields.hasKey("branch"): metadata["test_branch"] = fields["branch"]
+  if approval != nil and approval.hasKey("test_branch"): metadata["test_branch"] = approval["test_branch"]
+  let sha = resolveVersion(project, fields, offline or approval != nil)
   let copy = workspace(project, fields, sha, common.getStr(config, "installation", installationRoot()),
                        session, fromBranch and card.fields.hasKey("test_dir"))
+  if fields.hasKey("test_dir") and common.getStr(copy, "path") != common.getStr(project, "path"):
+    rememberTestDirectory(store, common.getStr(copy, "path"))
   copy["card_inputs"] = inputs
   let spec = cardManifest(fields, common.getStr(copy, "path"), name, publish)
   result = createRun(root, store, copy, spec, currentSha(copy), metadata)
@@ -383,6 +415,12 @@ proc setGlobal*(root, variable, value: string) =
   else: raise newException(OmniError, "Paramètre inconnu. Voir omnitest --help.")
   saveConfig(root, config)
 
+proc completedForProject*(store: Store, project: JsonNode, number: int): bool =
+  if cardCompleted(store, common.getStr(project, "name"), number): return true
+  if project.hasKey("index_aliases"):
+    for alias in strings(project["index_aliases"]):
+      if cardCompleted(store, alias, number): return true
+
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
   if key.len > 0:
@@ -393,7 +431,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
       if settings.hasKey(key): settings.delete(key)
     elif key == "card":
       let file = localCard(value)
-      discard parseCard(readCardFile(file), file.lastPathPart, common.getStr(project, "name"))
+      discard parseCard(readCardFile(file), file.lastPathPart, common.getStr(project, "name"), alias = projectLabel(project))
       settings[key] = %(if value.allCharsInSet(IdentChars + {'-'}): value else: file)
     elif key == "card_branch":
       validateBranch(value)
@@ -404,15 +442,17 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
       settings[key] = parseCard($item, "omnicard", common.getStr(project, "name"), settingOnly = true)[key]
     project["settings"] = settings
     putProject(store, project)
-  result = %*{"project": common.getStr(project, "name"), "path": common.getStr(project, "path"),
+  result = %*{"project": projectLabel(project), "path": common.getStr(project, "path"),
     "settings": settings, "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:
     let n = getInt(card.fields, "number")
     let entry = %*{"number": n, "file": card.source["filename"],
-      "branch": card.source["branch"], "providers": card.fields["providers"],
-      "window": window(card.fields), "completed": cardCompleted(store, common.getStr(project, "name"), n),
+      "branch": card.source["branch"], "card_branch": card.source["branch"], "providers": card.fields["providers"],
+      "window": window(card.fields), "completed": completedForProject(store, project, n),
       "redo": getBool(card.fields, "redo")}
+    if card.fields.hasKey("branch"): entry["test_branch"] = card.fields["branch"]
+    if card.fields.hasKey("version"): entry["version"] = card.fields["version"]
     if card.fields.hasKey("recipe"):
       entry["recipe"] = %common.getStr(card.fields, "recipe", "inline")
       entry["approval_required"] = %true
@@ -443,7 +483,7 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
   for card in scan.cards:
     let n = getInt(card.fields, "number")
     if window(card.fields) != "ready": continue
-    if not getBool(card.fields, "redo") and cardCompleted(store, name, n): continue
+    if not getBool(card.fields, "redo") and completedForProject(store, project, n): continue
     eligible.add card
   if eligible.len == 0: return
   discard tmuxVersion()
@@ -452,7 +492,7 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
   # changes for ordinary cards, offline mode, or unattended batches.
   if launchPlan != nil and not offline and canUpdate(project):
     for card in eligible:
-      if not card.fields.hasKey("recipe"): continue
+      if not card.fields.hasKey("recipe") or card.fields.hasKey("branch"): continue
       requireIdle(store, project)
       protectCheckout(root, project)
       discard advanceBranch(project)

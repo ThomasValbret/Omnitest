@@ -160,8 +160,9 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
                    recipePath, budget, keyFile, number: string,
                    binding: JsonNode = nil): JsonNode =
   let name = common.getStr(project, "name")
-  let path = common.getStr(project, "path")
-  let sha = requireClean(root, project)
+  let checkout = planCheckout(root, project, binding)
+  let path = common.getStr(checkout, "path")
+  let sha = requireClean(root, checkout)
   var recipe: JsonNode
   if binding != nil and binding["recipe"].kind == JObject:
     recipe = binding["recipe"]
@@ -183,7 +184,7 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     let configured = if keyFile.len > 0: keyFile
       else: setting(project, "key_file", common.getStr(loadConfig(root), "secrets_file"))
     if configured.len == 0: refuse("Cette recette nécessite un chemin --key-file.")
-    key = absolutePath(expandTilde(configured), if keyFile.len > 0: getCurrentDir() else: path).normalizedPath
+    key = absolutePath(expandTilde(configured), if keyFile.len > 0: getCurrentDir() else: common.getStr(project, "path")).normalizedPath
   elif keyFile.len > 0: refuse("La recette n’a pas demandé de fichier de clés.")
   var used = occupied(root, store, project, binding, binding != nil)
   var n = 0
@@ -229,7 +230,7 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     path, nativeProtocolEnvironment(), 900)
   if prepared.code != 0:
     refuse("Échec de préparation (code " & $prepared.code & "). Examiner les diagnostics privés dans " & output)
-  if requireClean(root, project) != sha: refuse("La révision a changé pendant la préparation.")
+  if requireClean(root, checkout) != sha: refuse("La révision a changé pendant la préparation.")
   let planFile = safePath(output, "plan.json")
   if not fileExists(planFile): refuse("Le programme n’a pas produit de plan.json dans " & output)
   let plan = readProtocolJson(planFile)
@@ -343,7 +344,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
       selected = record
   if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
   let sha = common.getStr(selected, "source_sha")
-  if common.getStr(project, "path") != common.getStr(selected, "path") or requireClean(root, project) != sha:
+  let checkout = planCheckout(root, project, selected{"card_fields"}, sha)
+  if common.getStr(checkout, "path") != common.getStr(selected, "path") or requireClean(root, checkout) != sha:
     refuse("Le dépôt ou la révision diffère du plan préparé.")
   let n = getInt(selected, "number")
   for run in listRuns(store, name):
@@ -352,16 +354,18 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
   if reviewed != nil and (not selected.hasKey("card_fields") or selected["card_fields"] != reviewed or
       summary(selected) != prepared):
     refuse("Le plan ne correspond plus à la fiche examinée.")
-  if n in occupied(root, store, project, selected{"card_fields"}, reviewed != nil) or cardCompleted(store, name, n):
+  if n in occupied(root, store, project, selected{"card_fields"}, reviewed != nil) or completedForProject(store, project, n):
     refuse("Le numéro de la fiche est déjà utilisé. Aucun lancement.")
   verify(selected)
   discard tmuxVersion()
   let card = generatedCard(selected)
   verify(selected)
-  if requireClean(root, project) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
+  if requireClean(root, checkout) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
   let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
     "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
-  return prepareCard(root, store, project, card, previous, "", false, publish, approval)
+  if selected{"card_fields", "branch"} != nil:
+    approval["test_branch"] = selected["card_fields"]["branch"]
+  return prepareCard(root, store, checkout, card, previous, "", false, publish, approval)
 
 proc approvePlan*(root: string, store: Store, project: JsonNode, fingerprint: string,
                   publish: bool): JsonNode =
@@ -373,19 +377,19 @@ proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bo
   ## queueCards keeps both project locks from selection through submission.
   return proc(card: Card, previous: string): JsonNode =
     let fields = card.fields
-    let name = common.getStr(project, "name")
     let number = $getInt(fields, "number")
     let budget = common.getStr(fields, "budget_usd")
     let recipe = common.getStr(fields, "recipe")
     var key = common.getStr(fields, "key_file")
     if key.len > 0: key = absolutePath(expandTilde(key), common.getStr(card.source, "directory"))
-    stderr.writeLine("Préparation du plan " & name & " — fiche " & number & "…")
+    stderr.writeLine("Préparation du plan " & projectLabel(project) & " — fiche " & number & "…")
     let prepared = prepareLocked(root, store, project, recipe, budget, key, number, fields)
     let output = common.getStr(prepared, "output")
     let plan = readProtocolJson(safePath(output, "plan.json"))
     let sha = common.getStr(prepared, "plan_sha256")
-    stderr.writeLine("Projet " & name & " · fiche " & number & " · recette " &
+    stderr.writeLine("Projet " & projectLabel(project) & " · fiche " & number & " · recette " &
       (if recipe.len > 0: recipe else: "intégrée"))
+    if fields.hasKey("branch"): stderr.writeLine("Branche testée  " & common.getStr(fields, "branch"))
     stderr.writeLine("Révision Git  " & common.getStr(prepared, "source_sha"))
     stderr.writeLine("SHA-256  " & sha)
     if prepared["recipe"].hasKey("providers"):

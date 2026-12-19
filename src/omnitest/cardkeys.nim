@@ -30,7 +30,7 @@ proc available(inputs: JsonNode, project: string): seq[Key] =
       else: checkedCmd(@["git", "cat-file", "blob", blob], directory)
     if digest(contents.strip) != common.getStr(source, "fingerprint"):
       raise newException(OmniError, "La fiche contenant la clé a changé.")
-    direct = common.getStr(parseCard(contents, filename, project), "api_key")
+    direct = common.getStr(parseCard(contents, filename, project, alias = common.getStr(source, "project_label")), "api_key")
   elif path.len > 0:
     var missing = false
     let contents = readSecretsFile(path, missing)

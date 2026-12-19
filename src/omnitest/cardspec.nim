@@ -16,6 +16,7 @@ proc fieldName(raw: string): string =
   of "number", "id", "numero", "numero_de_la_fiche", "fiche", "card_number",
      "numero_du_test", "numero_de_test", "test_number": "number"
   of "version", "version_testee", "version_teste", "ref": "version"
+  of "branch", "branche", "test_branch", "target_branch", "branche_cible", "branche_a_tester", "branche_de_test": "branch"
   of "start", "start_date", "date_de_depart", "date_de_debut", "debut": "start"
   of "end", "end_date", "date_de_fin", "fin": "end"
   of "environment", "env", "environnement", "environnement_de_tests": "environment"
@@ -109,14 +110,14 @@ proc window*(card: JsonNode): string =
 
 proc identifiesTest(fields: JsonNode): bool =
   # A project name, credentials or control flags alone do not describe a test.
-  for key in ["version", "start", "end", "prepare", "command", "commands", "recipe"]:
+  for key in ["version", "branch", "start", "end", "prepare", "command", "commands", "recipe"]:
     if fields.hasKey(key): return true
   if fields.hasKey("providers") and fields["providers"].len > 0: return true
   if fields.hasKey("environment") and (fields["environment"].kind == JString or
       fields["environment"].len > 0): return true
   getBool(fields, "test_dir") or common.getStr(fields, "test_dir").len > 0
 
-proc parseCard*(contents, filename, project: string, settingOnly = false): JsonNode =
+proc parseCard*(contents, filename, project: string, settingOnly = false, alias = ""): JsonNode =
   let data = contents.strip
   if data.len == 0 or data.len > 1024*1024 or '\0' in data:
     invalid("Contenu vide, binaire ou supérieur à 1 Mio.")
@@ -177,7 +178,8 @@ proc parseCard*(contents, filename, project: string, settingOnly = false): JsonN
     else:
       if value.kind != JString or '\0' in value.getStr: invalid("Valeur texte attendue.")
       result[name] = %value.getStr.strip
-  if common.getStr(result, "project", project).toLowerAscii != project.toLowerAscii:
+  if canonicalProject(common.getStr(result, "project", project)) notin
+      [canonicalProject(project), canonicalProject(alias)]:
     invalid("Le projet indiqué ne correspond pas au nom enregistré.")
   if common.getStr(result, "start") > common.getStr(result, "end", "9999"):
     invalid("La fin précède le début.")
@@ -187,11 +189,13 @@ proc parseCard*(contents, filename, project: string, settingOnly = false): JsonN
       invalid("Précisez le numéro du test dans la fiche ou son nom, une version, une commande ou un autre paramètre de test.")
     # Retain the original index of existing unnumbered cards.
     result["number"] = %(if number < 0: 1 else: number)
+  if result.hasKey("branch") and result.hasKey("version"):
+    invalid("Choisir branch ou version pour désigner la révision à tester.")
   if result.hasKey("budget_usd") and not result.hasKey("recipe"):
     invalid("Un budget exige une recette avec approbation.")
   if result.hasKey("recipe"):
     for key in result.keys:
-      if key notin ["number", "project", "recipe", "budget_usd", "start", "end", "redo", "key_file"]:
+      if key notin ["number", "project", "branch", "recipe", "budget_usd", "start", "end", "redo", "key_file"]:
         invalid("Une recette définit ses propres options de test. Vérifiez les champs de la fiche.")
     if getBool(result, "redo") or getInt(result, "number") notin 1..999999999:
       invalid("Une recette demande un numéro positif et interdit la répétition automatique.")

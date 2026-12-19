@@ -248,22 +248,39 @@ retrouvé, il propose un manifeste de départ pour Nimble, pytest ou uv. Relire 
 committer cette fiche avant une campagne synchronisée avec GitHub. Les conventions détectées
 ne remplacent pas la connaissance des commandes et prérequis propres au projet.
 
-Les alias déjà enregistrés sont conservés, ainsi que leurs profils. Pour un nouveau projet,
-le nom de la fiche est utilisé lorsqu'il est disponible ; sinon le nom du dossier de projet
-sert de base, en retirant le suffixe configuré quand le dossier contient le dépôt. Plusieurs dépôts dans un même dossier
-reçoivent des alias distincts fondés sur leurs noms. Les collisions sont résolues par des
-suffixes stables, sans abandonner silencieusement les dépôts suivants.
+### Un projet par dépôt
 
-La sélection dans **toutes les commandes**, y compris `status`, `logs` et `resume`, ignore
-la casse et reconnaît `nimagent` / `nimagentlibrary`. Un nom enregistré exact reste prioritaire.
-Le chemin du checkout peut aussi servir de sélecteur. En cas d'ambiguïté entre plusieurs
-entrées anciennes, Omnitest affiche les choix et demande un nom exact ou un chemin ; il ne
-choisit pas un autre dépôt par ressemblance. Les profils et historiques conservent leurs noms.
+Depuis la version 0.6.0, `discover`, `projects` et `list` affichent un projet par
+dépôt. Après une mise à jour, lancer `omnitest discover --offline` pour recalculer la
+liste à partir des dossiers existants. `omnitest list --all` permet ensuite de
+retrouver les anciens chemins, worktrees, copies et diagnostics.
 
-Un déplacement sur le même système de fichiers peut être reconnu par l'identité physique
-du checkout et de son répertoire Git : l'alias et le profil sont alors conservés. Une simple
-égalité d'URL Git ou de commit ne fusionne jamais deux clones. Un ancien chemin disparu reste
-visible comme manquant lorsque son identité ne permet pas de reconnaître le nouvel emplacement.
+Par exemple, si le dépôt principal se trouve dans
+`NimAgentLibraryWork/NimAgentLibrary`, ses worktrees de campagne n’ajoutent
+aucune ligne au projet `nimagentlibrary`. Le sélecteur `nimagent` fonctionne aussi.
+Pour tester une branche, placer une fiche comme celle-ci dans le dépôt principal,
+son dossier parent configuré ou la branche `omnicards` du projet.
+
+```json
+{"number": 42, "branch": "feature/essai"}
+```
+
+`omnitest run nimagent` traite les fiches éligibles par numéro. La fiche 42 teste le
+commit de `feature/essai` dans une copie détachée. Le dépôt principal conserve sa
+branche et ses modifications locales. Utiliser un numéro libre pour chaque nouvel
+essai, y compris si plusieurs fiches visent des branches différentes.
+[Choix des branches et des dossiers de test](docs/FICHES.md#tester-une-branche).
+
+Le manifeste peut fournir le nom d’un nouveau projet. À défaut, Omnitest
+reprend le nom du dossier de projet et retire le suffixe configuré si ce dossier
+contient le dépôt. Les collisions entre projets distincts reçoivent des suffixes
+stables. Les sélecteurs acceptent les chemins et ignorent la casse. En cas
+d’ambiguïté, indiquer le nom enregistré exact ou le chemin du checkout.
+
+Un déplacement reconnu par l’identité physique du dossier et de ses métadonnées
+Git conserve l’alias et le profil. Pour un autre clone, le nom court affiché
+peut différer de l’identifiant enregistré (`registered_as` en JSON). Les profils,
+réglages et historiques restent associés à leurs identifiants d’origine.
 
 ## Utilisation quotidienne des manifestes
 
@@ -360,11 +377,11 @@ omnitest doctor nimagent
 omnitest doctor
 ```
 
-La liste des projets distingue les dépôts prêts, absents, vides, détachés ou défectueux.
-Un fichier `.git` pointant vers un ancien worktree ou une erreur de confiance Git possède
-un diagnostic et une piste de correction, plutôt qu'un simple code 128. Le problème d'un
-dépôt n'interrompt pas l'enregistrement des autres. Deux vrais clones ou worktrees restent
-des entrées distinctes ; leur présence ne provoque aucune suppression de dossier ou branche.
+`omnitest projects --all` détaille aussi les chemins absents, les dépôts nus,
+les worktrees cassés et les copies secondaires. Aucun dossier, profil ou
+historique de campagne n’est supprimé. Une erreur de confiance Git reste visible
+sur le projet concerné. Vérifier le propriétaire du dossier avant toute action.
+Omnitest ne modifie pas les règles de confiance de Git.
 
 `doctor projet` collecte les problèmes indépendants dans un même rapport JSON. Il vérifie
 les exécutables déclarés, en plus des contraintes de version. Une préparation peut créer

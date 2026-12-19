@@ -45,6 +45,20 @@ Le dossier de référence initial est le parent d'Omnitest. Le suffixe de créat
 `work` est configurable. Respecter les chemins et suffixes existants. Ne pas
 réinitialiser un dépôt enregistré, déplacer un opérateur historique ou effacer son registre.
 
+## Plusieurs branches d’un projet
+
+Depuis la version 0.6.0, conserver une inscription par dépôt. Utiliser
+`omnitest projects --all` pour diagnostiquer les anciens chemins, les copies et les
+worktrees. Vérifier le dossier actif avec `omnitest config atlas`. Un nom court peut
+désigner un ancien alias doublé, visible dans `registered_as` avec `list --json`.
+
+Pour tester une branche, ajouter par exemple `"branch": "feature/essai"` à une
+fiche et choisir un numéro libre dans tout le projet. Ne pas cumuler `branch` et
+`version`. Laisser `test_dir` vide pour tester dans une copie détachée. Vérifier
+`test_branch` et `source_sha` dans les résultats. Le réglage `card_branch` désigne
+la branche qui contient les fiches et `results_branch` la destination des rapports.
+Éviter de créer un projet, un worktree ou une branche supplémentaire pour un essai.
+
 ## Mettre à jour sans lancer de tests
 
 - `omnitest update --check` vérifie la version d'Omnitest. `omnitest update` met à

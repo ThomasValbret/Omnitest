@@ -127,6 +127,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
     copyScalar(run, result, field)
   if run.hasKey("card"):
     result["card_number"] = run["card"]["number"]
+    if run["card"].hasKey("test_branch"): result["test_branch"] = run["card"]["test_branch"]
     if run["card"].hasKey("plan_sha256"): result["plan_sha256"] = run["card"]["plan_sha256"]
     result["session"] = run["card"]["session"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
@@ -201,6 +202,8 @@ proc makeMarkdown(report: JsonNode): string =
     "- Created: " & md(common.getStr(report, "created_at")) & "\n"
   if report.hasKey("card_number"):
     result.add "- Card #" & $getInt(report, "card_number") & " (" & md(common.getStr(report, "session")) & ")\n"
+  if report.hasKey("test_branch"):
+    result.add "- Tested branch: `" & md(common.getStr(report, "test_branch")) & "`\n"
   if report.hasKey("error_card"):
     result.add "- No successful test. See [errorcard.json](errorcard.json) for failure details.\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:

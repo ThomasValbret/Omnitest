@@ -146,7 +146,11 @@ Online discovery preserves historical NimAgent operators even when a native mani
 is missing. An offline inventory never fetches a remote.
 `projectAvailability(project): JsonNode` reports status, reason, hint, runnable, syncable, head_sha and branch.
 Discovery refreshes existing entries and retains unavailable ones with their diagnostics.
-Deduplicate physical checkout identities; distinct clones/worktrees stay distinct even with matching origins.
+Keep distinct physical records for diagnosis with `--all`. Project lists and bulk operations use
+one primary checkout per origin. Exclude linked worktrees, registered test directories and stale
+paths from that selection. A short display alias does not change stored IDs or profiles.
+A card's `branch` selects the exact local or origin branch for a detached test copy. Keep the
+card's source branch and the optional publication branch independent. Record the resolved SHA.
 Only a proven physical identity can reattach a moved checkout to its existing alias/profile.
 Never disable Git ownership checks, remove worktrees, or guess relocation from repository URLs.
 `addProject(root: string, store: Store, url, name: string): JsonNode` single clone if needed.

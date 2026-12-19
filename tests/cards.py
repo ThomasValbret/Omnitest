@@ -47,6 +47,66 @@ class Cards(unittest.TestCase):
     def init(self, name):
         return Path(self.data("init", name)["path"])
 
+    def test_branch_card_uses_exact_branch_in_detached_workspace_only_once(self):
+        source = self.base / "Atlas"
+        self.git(self.base, "init", "-b", "main", source)
+        (source / "data").write_text("main")
+        self.git(source, "add", ".")
+        self.git(source, "commit", "-m", "root")
+        self.git(source, "tag", "feature/try")
+        self.git(source, "switch", "-c", "feature/try")
+        (source / "data").write_text("test this")
+        self.git(source, "commit", "-am", "change")
+        sha = self.git(source, "rev-parse", "HEAD")
+        self.git(source, "switch", "-c", "omnicards", "main")
+        (source / "omnicard-10.json").write_text(json.dumps(
+            {"branch": "feature/try", "command": ["cat", "data"]}))
+        self.git(source, "add", ".")
+        self.git(source, "commit", "-m", "card")
+        self.git(source, "switch", "main")
+        checkout = Path(self.data("init", source.as_uri())["path"])
+        secondary = self.root / "other"
+        self.git(checkout, "worktree", "add", "-b", "scratch", secondary, "HEAD")
+        (secondary / "omnicard-11.json").write_text('{"command":"false"}')
+        clone = self.root / "clone"
+        self.git(self.root, "clone", source.as_uri(), clone)
+        (clone / "omnicard-12.json").write_text('{"command":"false"}')
+        refs = self.git(checkout, "show-ref", "--heads")
+        self.cli("discover", "--offline")
+        info, = self.data("config", "atlas")["cards"]
+        self.assertEqual((info["branch"], info["test_branch"]), ("omnicards", "feature/try"))
+        run, = self.data("run", "--wait", "--no-publish")
+        self.assertEqual((run["project"], run["test_branch"], run["source_sha"]), ("atlas", "feature/try", sha))
+        self.assertEqual(self.cli("view", run["session"]).stdout.strip(), "test this")
+        self.assertEqual(self.git(run["test_dir"], "branch", "--show-current"), "")
+        self.assertEqual(self.git(checkout, "branch", "--show-current"), "main")
+        self.assertEqual(self.git(checkout, "show-ref", "--heads"), refs)
+        self.assertEqual((checkout / "data").read_text(), "main")
+        self.assertEqual([p["project"] for p in self.data("update", "--all", "--check")], ["atlas"])
+        self.assertEqual(self.data("run", "--wait", "--no-publish"), [])
+        self.assertEqual(self.data("status")[0]["test_branch"], "feature/try")
+        report = self.state / "runs" / run["id"] / "reports" / "report.json"
+        self.assertEqual(json.loads(report.read_text())["test_branch"], "feature/try")
+
+    def test_explicit_test_directory_and_invalid_branch_never_change_source(self):
+        source = self.root / "fixture"
+        self.git(self.root, "init", "-b", "main", source)
+        self.git(source, "commit", "--allow-empty", "-m", "init")
+        self.git(source, "tag", "tagonly")
+        self.cli("discover", "--offline")
+        target = self.root / "sandboxWork"
+        card = source / "omnicard.json"
+        for fields in [{"branch":"tagonly"}, {"branch":"does-not-exist"}, {"branch":"HEAD~1"},
+                       {"version":"HEAD", "branch":"main"}]:
+            card.write_text(json.dumps({**fields, "number": 44, "command":"true"}))
+            self.cli("run", "fixture", "--wait", "--no-publish", code=2)
+            self.assertEqual(self.data("status"), [])
+        card.write_text(json.dumps({"number": 44, "branche": "main", "test_dir": str(target), "command":"true"}))
+        run, = self.data("run", "fixture", "--wait", "--no-publish")
+        self.assertEqual(Path(run["test_dir"]), target)
+        self.assertNotIn(str(target), self.cli("discover", "--offline", "--all").stdout)
+        self.assertTrue((target / ".git").is_dir())
+
     def test_agent_guide_examples_are_readable_without_launching(self):
         project = self.init("atlas")
         guide = self.cli("--guide").stdout
@@ -219,6 +279,11 @@ class Cards(unittest.TestCase):
         self.assertEqual((alpha/'version').read_text(),'unsaved')
         self.assertEqual((beta/'version').read_text(),'v2')
         self.assertEqual(self.data('update','beta')['status'],'up_to_date')
+        warnings = self.data('discover')
+        rows = [item for item in warnings if item["name"] == "alpha"]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Modifications locales", rows[0]["sync_warning"])
+        self.assertEqual((alpha/"version").read_text(), "unsaved")
         self.git(alpha,'commit','-am','Local history')
         self.cli('update','alpha',code=2)
         self.assertEqual((alpha/'version').read_text(),'unsaved')

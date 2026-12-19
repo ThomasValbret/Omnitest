@@ -59,7 +59,8 @@ class DiscoveryResilience(unittest.TestCase):
         return path
 
     def projects(self):
-        result = self.cli("projects", "--json")
+        """Physical inventory including diagnostics and historical records."""
+        result = self.cli("projects", "--all", "--json")
         return json.loads(result.stdout), result
 
     def set_profile(self, name, profile):
@@ -68,6 +69,69 @@ class DiscoveryResilience(unittest.TestCase):
             record = json.loads(raw)
             record["profile"] = profile
             connection.execute("UPDATE projects SET document=? WHERE name=?", (json.dumps(record), name))
+
+    def test_one_project_per_origin_and_worktrees_are_diagnostics_only(self):
+        main = self.repository(self.work / "AtlasWork/Atlas")
+        self.git(main, "remote", "add", "origin", "git@github.com:Owner/Atlas.git")
+        linked = main.parent / "other"
+        self.git(main, "worktree", "add", "-b", "changes", linked)
+        detached = self.work / "standalone"
+        self.git(main, "worktree", "add", "--detach", detached, "HEAD")
+        copy = self.repository(self.work / "copy")
+        self.git(copy, "remote", "add", "origin", "https://github.com/owner/atlas")
+        fork = self.repository(self.work / "fork")
+        self.git(fork, "remote", "add", "origin", "https://github.com/another/atlas.git")
+        separate = self.repository(self.work / "project-campaign")
+        for cmd in [("discover", "--offline"), ("projects",), ("list",)]:
+            active = json.loads(self.cli(*cmd, "--json").stdout)
+            self.assertEqual({e["name"]: Path(e["path"]) for e in active},
+                             {"atlas": main, "fork": fork, "project-campaign": separate})
+        detail = json.loads(self.cli("list", "--all", "--json").stdout)
+        self.assertEqual({Path(p["path"]): p["inventory_role"] for p in detail if "inventory_role" in p},
+                         {copy: "copy", detached: "worktree", linked: "worktree"})
+
+    def test_upgrade_old_duplicate_registry_shares_card_index_but_keeps_profiles_separate(self):
+        old = self.repository(self.work / "NimAgentLibrary")
+        self.git(old, "remote", "add", "origin", "git@github.com:Owner/NimAgentLibrary.git")
+        old_worktree = self.work / "NimAgentLibrary-campaign"
+        self.git(old, "worktree", "add", "--detach", old_worktree, "HEAD")
+        self.cli("discover", "--offline")
+        (old / "omnicard-41.json").write_text('{"number":41,"command":["true"]}')
+        self.cli("run", "nimagent", "--wait", "--offline", "--no-publish")
+        self.set_profile("nimagentlibrary", "kept")
+        old.rename(self.base / "old")
+        checkout = self.repository(self.work / "NimAgentLibraryWork/NimAgentLibrary")
+        self.git(checkout, "remote", "add", "origin", "https://github.com/owner/nimagentlibrary")
+        broken = checkout.parent / old_worktree.name
+        old_worktree.rename(broken)
+        (self.work / "Omnitestwork").mkdir()
+        omni = self.repository(self.work / "Omnitest")
+        # Simulate the duplicate alias recorded by 0.5.1, with a completed test.
+        alias = "nimagentlibrary-nimagentlibrary"
+        self.cli("register", checkout, "--name", alias)
+        with sqlite3.connect(self.state / "state.sqlite3") as db:
+            doc = json.loads(db.execute("SELECT document FROM projects WHERE name=?", (alias,)).fetchone()[0])
+            doc.pop("explicit", None)
+            db.execute("UPDATE projects SET document=? WHERE name=?", (json.dumps(doc), alias))
+        (checkout / "omnicard.json").write_text('{"number":42,"command":["true"]}')
+        self.cli("run", alias, "--wait", "--offline", "--no-publish")
+        for command in [("discover", "--offline"), ("projects",), ("list",)]:
+            records = json.loads(self.cli(*command, "--json").stdout)
+            self.assertEqual([(i["name"], Path(i["path"])) for i in records],
+                             [("nimagentlibrary", checkout), ("omnitest", omni)])
+            self.assertEqual(records[0]["profile"], alias)  # No credentials transferred between clones.
+        (checkout.parent / "omnicard-41.json").write_text('{"project":"nimagent","command":["false"]}')
+        for selector in ("nimagent", "NimAgentLibrary", checkout, alias):
+            info = json.loads(self.cli("config", selector).stdout)
+            self.assertEqual(Path(info["path"]), checkout)
+            self.assertEqual([(c["number"], c["completed"]) for c in info["cards"]],
+                             [(41, True), (42, True)])
+        self.assertEqual(json.loads(self.cli("run", "nimagent", "--offline", "--json").stdout), [])
+        inventory = json.loads(self.cli("list", "--all", "--json").stdout)
+        saved = next(e for e in inventory if e["name"] == "nimagentlibrary")
+        self.assertEqual((saved["profile"], saved["inventory_role"]), ("kept", "missing"))
+        self.assertIn("broken_worktree", self.cli("list", "--all").stdout)
+        self.assertTrue((broken / ".git").is_file())
 
     def test_bad_worktree_and_config_remain_visible_without_hiding_other_checkouts(self):
         direct = self.repository(self.work / "NimAgentLibrary")
@@ -149,6 +213,7 @@ class DiscoveryResilience(unittest.TestCase):
         moved.rename(outside)
         absent, _ = self.projects()
         self.assertEqual(len(absent), 1)
+        self.assertEqual(json.loads(self.cli("list", "--json").stdout), [])
         self.assertEqual(absent[0]["availability"]["status"], "missing")
         self.assertEqual(absent[0]["checkout_identity"], identity)
         self.assertEqual(absent[0]["profile"], "retained-profile")

@@ -16,7 +16,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest update [project | --all] [--check] [--json]
   omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
   omnitest setup --secrets-file /home/work/.sec/.yek
-  omnitest discover [--offline] [--root <directory>] | projects | list
+  omnitest discover [--offline] [--root <directory>] [--all] | projects [--all] | list [--all]
   omnitest config <project> [key value]
   omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval> <value>
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
@@ -49,6 +49,7 @@ Global: --state <directory> (or OMNITEST_HOME), --json, --help, --version.
 The default command detaches execution from the terminal. --wait returns the test result.
 Cards use private tmux sessions. Results branches can be created without changing HEAD.
 Both discover and projects rescan existing repositories. --root saves the workspace root.
+Use --all with discover, projects or list to include auxiliary and missing checkouts.
 Project selectors ignore case and accept nimagent/nimagentlibrary or a checkout path.
 Doctor without a project inventories the workspace without executing project probes.
 Native campaigns use --campaign <id> or the manifest default, with a durable request identity.
@@ -105,13 +106,14 @@ proc validateArguments(args: Arguments) =
     allowed.add @["check", "all"]
     if not flag(args, "all"): maximum = 2
   of "setup": allowed.add @["root", "results-repo", "results-branch", "interval", "secrets-file", "installation", "card-results"]
-  of "ps", "list": discard
+  of "ps": discard
+  of "list": allowed.add "all"
   of "set": minimum = 3; maximum = 3
   of "config":
     minimum = 2; maximum = 4
     if args.positional.len == 3: raise newException(OmniError, "Usage: omnitest config projet [paramètre valeur]")
   of "discover", "projects":
-    allowed.add "root"
+    allowed.add @["root", "all"]
     if command == "discover": allowed.add "offline"
   of "add", "register", "init":
     minimum = 2; maximum = 2
@@ -191,8 +193,10 @@ proc runSummary(run: JsonNode): JsonNode =
     "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
     "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
   if run.hasKey("card"):
+    if run.hasKey("project_record"): result["project"] = %projectLabel(run["project_record"])
     result["session"] = run["card"]["session"]
     result["card_number"] = run["card"]["number"]
+    if run["card"].hasKey("test_branch"): result["test_branch"] = run["card"]["test_branch"]
     if run["card"].hasKey("plan_sha256"): result["plan_sha256"] = run["card"]["plan_sha256"]
     result["test_dir"] = run["path"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
@@ -588,7 +592,7 @@ proc runCards(root: string, store: Store, args: Arguments): int =
   if flag(args, "suite") or flag(args, "campaign") or flag(args, "new"):
     if not single: raise newException(OmniError, "Préciser le projet pour --suite, --campaign ou --new.")
     return startProject(root, store, args.positional[1], args)
-  let projects = if single: @[projectByName(root, store, args.positional[1])] else: listProjects(store)
+  let projects = if single: @[projectByName(root, store, args.positional[1])] else: projectInventory(store)
   let allowManifest = single and not flag(args, "latest") and not flag(args, "provider")
   var runs: seq[JsonNode]
   let asJson = flag(args, "json")
@@ -871,19 +875,20 @@ proc main(): int =
   defer: store.close()
   case command
   of "update":
-    let projects = if flag(args, "all"): listProjects(store)
+    let projects = if flag(args, "all"): projectInventory(store)
       else: @[projectByName(root, store, args.positional[1], refresh = false)]
     let reports = newJArray()
     let installation = common.getStr(loadConfig(root), "installation", installationRoot())
     var code = 0
     for project in projects:
-      let name = common.getStr(project, "name")
+      let name = projectLabel(project)
       if common.getStr(project, "path") in [sourceRoot(), installation]:
         if flag(args, "all"): continue
         raise newException(OmniError, "Utilisez omnitest update sans nom pour mettre Omnitest à jour.")
       var item: JsonNode
       try:
         item = updateRegistered(root, store, project, flag(args, "check"))
+        item["project"] = %name
       except CatchableError as error:
         item = %*{"project": name, "status": "blocked", "reason": error.msg}
         code = 2
@@ -952,8 +957,9 @@ proc main(): int =
       config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
       saveConfig(root, config)
     if command != "list": discard discoverProjects(root, store)
+    var warnings = initTable[string, string]()
     if command == "discover" and not flag(args, "offline"):
-      for project in listProjects(store):
+      for project in projectInventory(store):
         if not getBool(project["availability"], "syncable"): continue
         let name = common.getStr(project, "name")
         try:
@@ -968,11 +974,22 @@ proc main(): int =
           updateRefs(project, not isNativeManifest(parsed))
           project["availability"] = projectAvailability(project)
           putProject(store, project)
-        except CatchableError as error: stderr.writeLine(name & " — " & error.msg)
-    if flag(args, "json"): echo pretty(%listProjects(store))
+        except CatchableError as error: warnings[name] = error.msg
+    let inventory = projectInventory(store, flag(args, "all"))
+    for project in inventory:
+      let name = common.getStr(project, "name")
+      if name in warnings: project["sync_warning"] = %warnings[name]
+      if project.hasKey("display_name") and not flag(args, "all"):
+        project["registered_as"] = %name
+        project["name"] = project["display_name"]
+        project.delete("display_name")
+    if flag(args, "json"): echo pretty(%inventory)
     else:
-      for project in listProjects(store):
+      for project in inventory:
         var line = common.getStr(project, "name") & "  " & common.getStr(project, "path")
+        let role = common.getStr(project, "inventory_role")
+        if role.len > 0 and role != common.getStr(project["availability"], "status"):
+          line.add "  [" & role & "]"
         if project.hasKey("availability"):
           let availability = project["availability"]
           let status = common.getStr(availability, "status")
@@ -980,6 +997,7 @@ proc main(): int =
             line.add "  [" & status & "] " & common.getStr(availability, "reason")
           elif not getBool(availability, "syncable"):
             line.add "  [offline only] " & common.getStr(availability, "reason")
+        if project.hasKey("sync_warning"): line.add "  [sync] " & common.getStr(project, "sync_warning")
         echo line
   of "add":
     let project = addProject(root, store, at(args, 1, "Usage: omnitest add <git-url> [--name alias]"), opt(args, "name"))

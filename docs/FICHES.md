@@ -47,12 +47,27 @@ fichiers du checkout courant. Les processus conservent les droits du compte Linu
 | `omnitest set add_suffix essais` et `omnitest set remove_suffix work` | Modifient la liste sans renommer les projets existants. |
 | `omnitest discover` | Actualise le registre et les références GitHub ou locales. Avance les branches classiques propres par avance rapide quand c’est possible. |
 | `omnitest discover --offline` ou `omnitest projects` | Recherche les projets sur disque sans synchronisation réseau. |
-| `omnitest list --json` | Affiche le registre sans explorer de nouveau le disque. |
+| `omnitest list --json` | Affiche les projets actifs sans relancer la découverte. |
+| `omnitest list --all` | Affiche aussi les emplacements secondaires et leurs diagnostics. |
+| `omnitest projects --all --json` | Actualise l’inventaire physique et indique le motif d’exclusion dans `inventory_role`. |
 
 Le suffixe initial est `work`, sans distinction de casse. Un dossier suffixé contenant un
 seul dépôt et son checkout désignent normalement un même projet. Les dépôts sans suffixe
 sont également reconnus. Une installation, un changement de suffixes ou un déplacement ne
 supprime pas l’historique. Relancer `discover` après un changement sur disque.
+
+`discover`, `run` sans nom et `update --all` traitent un seul checkout par origine
+Git. Les URL SSH et HTTPS d’un même dépôt GitHub sont équivalentes. Les propriétaires
+différents, les dépôts locaux indépendants et les projets portant un nom voisin
+restent distincts. Un checkout prêt est prioritaire, puis un enregistrement explicite
+et un nom correspondant au dépôt. Un worktree lié, un ancien chemin absent, un
+dépôt nu ou une copie détachée découverte automatiquement restent consultables
+avec `--all`. Cette option de diagnostic ne les ajoute pas aux synchronisations.
+
+Les anciens noms doublés peuvent être abrégés en l’absence d’ambiguïté. Le champ
+`registered_as` de `list --json` permet de retrouver le profil et les journaux
+associés au checkout. Les numéros terminés sur les autres copies de la même
+origine sont pris en compte. Les exécutions restent consultables par leur ID.
 
 `omnitest config exemple` affiche le chemin, les paramètres spécifiques, les numéros,
 les périodes de validité, les erreurs de lecture et les exécutions déjà indexées.
@@ -103,6 +118,7 @@ Les lignes acceptent `=` ou `:` comme séparateur.
 | `number` | Entier. Par défaut, numéro du fichier, puis 1 en l’absence de numéro. |
 | `recipe` | Nom de recette intégrée ou objet JSON. Déclenche le parcours avec confirmation. |
 | `budget_usd` | Plafond positif en USD, avec six décimales au maximum. Nécessite une recette. |
+| `branch` ou `branche` | Nom exact de la branche à tester, par exemple `feature/essai`. Incompatible avec `version` dans une même fiche. |
 | `version` | Branche, tag ou SHA Git. Par défaut, révision de la branche du projet. |
 | `start`, `end` | Fenêtre de lancement inclusive en UTC. Utiliser `2027-03-15` ou `2027-03-15T10:00:00Z`. Une date de fin seule inclut toute la journée. |
 | `environment` | `auto`, `system`, `python`, `pytest`, `unittest`, `nimble`, ou un objet de variables texte publiques. |
@@ -117,6 +133,40 @@ Les lignes acceptent `=` ou `:` comme séparateur.
 | `providers` | Fournisseurs à utiliser, par exemple `["ollama","openai"]`. |
 | `key_file` | Fichier Markdown, ancien fichier INI de type `.yek`, ou fichier texte avec une seule clé. |
 | `api_key` | Une clé directe, associée à un seul fournisseur. Éviter de versionner ce champ. Préférer un fichier privé externe. |
+
+### Tester une branche
+
+Une seule inscription suffit pour toutes les branches du projet. Par exemple,
+dans la branche `omnicards`, créer `omnicard-42.json` avec le contenu suivant.
+
+```json
+{"number": 42, "branch": "feature/essai", "command": ["python3", "-m", "pytest"]}
+```
+
+- `card_branch` configure l’emplacement des fiches. Dans `omnitest config atlas`,
+  le champ `branch` de la liste des fiches indique cette provenance.
+- `branch` dans la fiche choisit le code à tester. `config`, `status --json`
+  et le rapport indiquent `test_branch`. Les résultats contiennent aussi
+  `source_sha`, le commit effectivement testé.
+- `results_branch` choisit où publier les résultats. Le laisser vide pour
+  conserver la destination habituelle d’Omnitest.
+
+En ligne, Omnitest cherche d’abord la référence actualisée de la branche sur
+`origin` pour GitHub ou une origine locale, puis la branche locale. Hors ligne,
+il privilégie la branche locale et accepte une référence distante déjà disponible.
+Un tag du même nom ne peut pas remplacer la branche. Si elle est introuvable,
+la fiche est signalée et son numéro reste disponible pour un nouvel essai.
+
+Par défaut, Omnitest extrait le commit dans une copie détachée, sans créer de
+branche de travail ni changer de branche dans le dépôt principal. Les répertoires
+de test choisis par une fiche sont exclus de la découverte automatique. Un
+enregistrement explicite indépendant reste prioritaire. Pour tester une autre
+branche, réserver un autre numéro dans le même projet.
+
+Une recette avec `branch` prépare le plan dans une copie dédiée au numéro et
+au commit. Omnitest vérifie de nouveau le commit de la référence connue et
+le plan avant l’exécution. La confirmation reste obligatoire pour les essais
+payants. Sans `branch`, la recette utilise le dépôt enregistré comme auparavant.
 
 Une version Git explicite exige un commit disponible. Une copie isolée utilise les fichiers
 du commit. Pour les modifications non commitées, utiliser `test_dir: true`. Un dossier de test

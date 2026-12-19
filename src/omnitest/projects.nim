@@ -162,7 +162,7 @@ proc inspectCheckout(path: string, allowParent = false): CheckoutInspection =
     let treeId = directoryIdentity(result.path)
     let gitId = directoryIdentity(physicalPath(directory.output.strip))
     if treeId.len > 0 and gitId.len > 0:
-      # Common-dir alone would incorrectly merge distinct linked worktrees.
+      # Retain each physical identity for diagnostics and frozen campaigns.
       result.identity = "tree:" & treeId & ";git:" & gitId
     if isBare:
       result.health = availability("bare", "Git repository has no working checkout",
@@ -196,6 +196,11 @@ proc inspectCheckout(path: string, allowParent = false): CheckoutInspection =
     else:
       result.health = availability("ready", "Git checkout is ready",
         "Use --offline unless an origin is configured for synchronization.", true)
+    if linked:
+      let shared = git(@["rev-parse", "--git-common-dir"], result.path, 5)
+      if shared.code == 0 and physicalPath(absolutePath(shared.output.strip, result.path)) !=
+          physicalPath(directory.output.strip):
+        result.health["linked_worktree"] = %true
     result.health["head_sha"] = %sha
     result.health["branch"] = %result.branch
     let origin = git(@["remote", "get-url", "origin"], result.path, 5)
@@ -220,6 +225,8 @@ proc inspectCheckout(path: string, allowParent = false): CheckoutInspection =
 
 proc registeredAvailability(project: JsonNode, inspection: CheckoutInspection): JsonNode =
   result = parseJson($inspection.health)
+  if project.hasKey("remote") and common.getStr(project, "remote") != inspection.remote:
+    result["origin_changed"] = %true
   if getBool(result, "syncable"):
     let branch = common.getStr(project, "branch")
     let remote = common.getStr(project, "remote")
@@ -274,7 +281,7 @@ proc localAvailability(path: string): JsonNode =
   availability("local", "Projet local sans Git", "Ajouter les sources et une omnicard ou testcard.", true)
 
 proc registerInspection(root: string, store: Store, inspection: CheckoutInspection,
-    name: string, allowLocal = false): JsonNode =
+    name: string, allowLocal = false, explicit = true): JsonNode =
   ensureState(root)
   let checkout = inspection.path
   if checkout.len == 0:
@@ -314,6 +321,7 @@ proc registerInspection(root: string, store: Store, inspection: CheckoutInspecti
   result = if same.kind == JObject: parseJson($same)
     else: %*{"name": alias, "profile": alias, "manifest": ".omnitest.json",
       "branch": "", "remote": ""}
+  if explicit: result["explicit"] = %true
   result["path"] = %checkout
   if inspection.identity.len > 0: result["checkout_identity"] = %inspection.identity
   if inspection.identity.len > 0 and common.getStr(inspection.health, "status") in
@@ -462,6 +470,133 @@ proc aliasWithSuffix(alias, suffix: string): string =
   let length = min(alias.len, 127 - suffix.len)
   alias[0 ..< length] & "-" & suffix
 
+proc originKey(remote, checkout: string): string =
+  ## Compare actual origins, never just repository names, commits or prefixes.
+  if remote.len == 0: return ""
+  if isGithub(remote):
+    var repo = if remote.startsWith("git@"): remote.split(':', 1)[1]
+               else: parseUri(remote).path
+    repo = repo.strip(chars = {'/'}).toLowerAscii
+    if repo.endsWith(".git"): repo.setLen(repo.len - 4)
+    if repo.count('/') == 1: return "github:" & repo
+  if localRemote(remote):
+    let path = if remote.startsWith("file:///"): decodeUrl(parseUri(remote).path, false)
+               else: remote
+    return "path:" & physicalPath(absolutePath(path, checkout))
+  if remote.contains("://") or ':' in remote: return "url:" & remote
+
+proc projectStatus(project: JsonNode): string =
+  if project.kind == JObject and project.hasKey("availability"): common.getStr(project["availability"], "status")
+  else: ""
+
+proc projectOrigin(project: JsonNode): string =
+  originKey(common.getStr(project, "remote"), common.getStr(project, "path"))
+
+proc auxiliaryRole(project: JsonNode): string =
+  let status = projectStatus(project)
+  let path = common.getStr(project, "path")
+  if status in ["missing", "broken_worktree", "bare", "not_git"]: return status
+  if project.hasKey("availability") and getBool(project["availability"], "linked_worktree"):
+    return "worktree"
+  if status == "detached" and not getBool(project, "explicit"): return "detached"
+  if status == "local" and not getBool(project, "explicit"):
+    # A wrapper registered before its repository was cloned is a container now.
+    if dirExists(path):
+      for kind, child in walkDir(path):
+        if kind == pcDir and checkoutMarker(child): return "wrapper"
+
+proc rankProject(project: JsonNode): int =
+  let name = common.getStr(project, "name").toLowerAscii
+  let path = common.getStr(project, "path")
+  if projectStatus(project) == "ready": result += 16
+  if getBool(project, "explicit"): result += 8
+  if name == discoveryAlias(path.lastPathPart): result += 4
+  let remote = common.getStr(project, "remote")
+  if remote.len > 0:
+    try:
+      if path.lastPathPart.toLowerAscii == repositoryName(remote).toLowerAscii: result += 2
+    except OmniError: discard
+  if project.hasKey("availability") and getBool(project["availability"], "syncable"): inc result
+
+proc rememberTestDirectory*(store: Store, path: string) =
+  let identity = directoryIdentity(path)
+  if identity.len > 0: putTestDirectory(store, physicalPath(path), identity)
+
+proc testPaths(store: Store): HashSet[string] =
+  for row in testDirectories(store):
+    if directoryIdentity(row[0]) == row[1]: result.incl row[0]
+
+proc projectLabel*(project: JsonNode): string =
+  common.getStr(project, "display_name", common.getStr(project, "name"))
+
+proc projectInventory*(store: Store, all = false): seq[JsonNode] =
+  ## Keep physical records for diagnosis and historical runs. Only one checkout
+  ## per repository participates in discovery, bulk updates and card execution.
+  let records = listProjects(store)
+  let tests = testPaths(store)
+  var primary = initTable[string, JsonNode]()
+  var gitPaths = initHashSet[string]()
+  for project in records:
+    let role = if common.getStr(project, "path") in tests and not getBool(project, "explicit"):
+        "test_dir" else: auxiliaryRole(project)
+    if role.len > 0:
+      project["inventory_role"] = %role
+      continue
+    let path = common.getStr(project, "path")
+    if getBool(project, "local"): continue
+    gitPaths.incl parentDir(path) / discoveryAlias(path.lastPathPart)
+    var key = projectOrigin(project)
+    if key.len == 0 or getBool(project{"availability"}, "origin_changed"):
+      key = "checkout:" & path
+    if key notin primary:
+      primary[key] = project
+      continue
+    if rankProject(project) > rankProject(primary[key]):
+      primary[key]["inventory_role"] = %"copy"
+      primary[key] = project
+    else:
+      project["inventory_role"] = %"copy"
+  for project in records:
+    let path = common.getStr(project, "path")
+    if getBool(project, "local") and not getBool(project, "explicit") and
+        not project.hasKey("inventory_role") and dirExists(path):
+      let stem = common.getStr(project, "wrapper_stem")
+      if stem.len > 0 and parentDir(path) / stem in gitPaths:
+        try:
+          if isEmptyDir(path): project["inventory_role"] = %"wrapper"
+        except OSError: discard
+    if all or not project.hasKey("inventory_role"): result.add project
+
+  # A presentation alias never moves the old checkout's settings, bindings or
+  # credentials to a different clone. Keep the physical ID for locks and runs.
+  var taken = initHashSet[string]()
+  var labels = initCountTable[string]()
+  var prior = initTable[string, seq[string]]()
+  var retired = initTable[string, string]()
+  for project in records:
+    let name = common.getStr(project, "name")
+    if project.hasKey("inventory_role"):
+      if common.getStr(project, "inventory_role") in ["copy", "missing"]:
+        let key = projectOrigin(project)
+        if key.len > 0 and common.getStr(project, "branch").len > 0:
+          prior.mgetOrPut(key, @[]).add name
+          retired[name.toLowerAscii] = key
+      continue
+    taken.incl name.toLowerAscii
+    labels.inc discoveryAlias(common.getStr(project, "path").lastPathPart)
+  for project in records:
+    if project.hasKey("inventory_role") or getBool(project, "local"): continue
+    let path = common.getStr(project, "path")
+    let name = common.getStr(project, "name")
+    let stem = discoveryAlias(path.lastPathPart)
+    let origin = projectOrigin(project)
+    let legacy = name in [aliasWithSuffix(stem, stem), aliasWithSuffix(stem, digest(path)[0 .. 9])]
+    if getBool(project{"availability"}, "origin_changed"): continue
+    if legacy and not getBool(project, "explicit") and stem notin taken and labels[stem] == 1 and
+        retired.getOrDefault(stem, origin) == origin:
+      project["display_name"] = %stem
+    if origin in prior: project["index_aliases"] = %prior[origin]
+
 proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode] =
   let config = loadConfig(root)
   if not config.hasKey("roots"): return
@@ -469,12 +604,12 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
   let statePath = expandFilename(root).normalizedPath
   var knownPaths = initTable[string, JsonNode]()
   var knownIdentities = initTable[string, JsonNode]()
+  var inspected = initTable[string, CheckoutInspection]()
   var usedNames = initHashSet[string]()
   var oldWrappers = initHashSet[string]()
   var seen = initHashSet[string]()
-  var included = initHashSet[string]()
+  let tests = testPaths(store)
   var visited = initHashSet[string]()
-  var discovered: seq[JsonNode] = @[]
   for known in listProjects(store):
     if known.hasKey("previous_wrappers"):
       for path in strings(known["previous_wrappers"]): oldWrappers.incl path
@@ -489,36 +624,44 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
     if inspection.identity.len > 0:
       refreshed["checkout_identity"] = %inspection.identity
       refreshed["path"] = %inspection.path
+    if getBool(refreshed, "local"):
+      let leaf = inspection.path.lastPathPart
+      refreshed["wrapper_stem"] = %discoveryAlias(leaf, matchedSuffix(leaf, endings))
     if $refreshed != $known: putProject(store, refreshed)
-    knownPaths[physicalPath(common.getStr(refreshed, "path"))] = refreshed
+    let path = physicalPath(common.getStr(refreshed, "path"))
+    knownPaths[path] = refreshed
+    inspected[path] = inspection
     let identity = common.getStr(refreshed, "checkout_identity")
     if identity.len > 0 and not knownIdentities.hasKey(identity):
       knownIdentities[identity] = refreshed
     usedNames.incl common.getStr(refreshed, "name").toLowerAscii
-
-  proc includeProject(project: JsonNode) =
-    let name = common.getStr(project, "name")
-    if name notin included:
-      included.incl name
-      discovered.add project
 
   proc alreadyDiscovered(path: string): bool =
     for checkout in seen:
       if path == checkout or path.startsWith(checkout & DirSep): return true
 
   proc registerGroup(workspace: string, candidates: seq[string]) =
-    for candidate in candidates:
+    # Test copies and worktrees must not affect the alias of a sole checkout.
+    var regular, secondary: seq[string]
+    for path in candidates:
+      if alreadyDiscovered(path): continue
+      if path in tests: continue
+      if path notin inspected: inspected[path] = inspectCheckout(path)
+      let health = inspected[path].health
+      if getBool(health, "linked_worktree") or
+          common.getStr(health, "status") in ["broken_worktree", "detached", "bare"]:
+        secondary.add path
+      else: regular.add path
+    for candidate in regular & secondary:
       if alreadyDiscovered(candidate): continue
       seen.incl candidate
-      if knownPaths.hasKey(candidate):
-        includeProject(knownPaths[candidate])
-        continue
+      if knownPaths.hasKey(candidate): continue
       if candidate == workspace and isWorkFolder(candidate, endings) and not checkoutMarker(candidate) and
           not bareMarker(candidate):
         if candidate in oldWrappers and isEmptyDir(candidate): return
         for path in knownPaths.keys:
           if path.startsWith(candidate & DirSep): return
-      let inspection = inspectCheckout(candidate)
+      let inspection = inspected[candidate]
       if inspection.identity.len > 0 and knownIdentities.hasKey(inspection.identity):
         var known = knownIdentities[inspection.identity]
         if common.getStr(known["availability"], "status") == "missing":
@@ -536,7 +679,6 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
           discoveryNote(candidate, "Existing checkout moved; retained alias " &
             $(%common.getStr(moved, "name")) & " and its profile", quiet)
         knownPaths[candidate] = known
-        includeProject(known)
         continue
       # A direct checkout keeps its directory's name. A wrapper, at any
       # depth, gives its alias to the only checkout below it.
@@ -546,7 +688,8 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
       var preferred = (if isWorkFolder(candidate, endings) and not checkoutMarker(candidate):
           discoveryAlias(candidate.lastPathPart, matchedSuffix(candidate.lastPathPart, endings))
         elif workspace.lastPathPart.toLowerAscii in endings: repoAlias
-        elif candidates.len == 1: groupAlias else:
+        elif candidate in secondary: repoAlias
+        elif regular.len == 1 or groupAlias == repoAlias: groupAlias else:
         aliasWithSuffix(groupAlias, repoAlias))
       # Keep the existing manifest-name convention, including its profile
       # association, when a valid manifest is already present. An absent or
@@ -559,8 +702,11 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
             if validName(manifestName): preferred = manifestName
           except CatchableError: discard
           break
+      if candidate in secondary:
+        # Diagnostic records must not reserve an active project's alias.
+        preferred = aliasWithSuffix(repoAlias, digest(candidate)[0 .. 9])
       var alias = preferred
-      if alias.toLowerAscii in usedNames:
+      if alias.toLowerAscii in usedNames and groupAlias != repoAlias:
         alias = aliasWithSuffix(groupAlias, repoAlias)
       if alias.toLowerAscii in usedNames:
         alias = aliasWithSuffix(preferred, digest(candidate)[0 .. 9])
@@ -572,15 +718,17 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
       try:
         # Discovery does not require a valid manifest. `plan`, `init` and
         # `run` perform their own checks when the user requests them.
-        let project = registerInspection(root, store, inspection, alias)
+        let project = registerInspection(root, store, inspection, alias, explicit = false)
+        if getBool(project, "local"):
+          project["wrapper_stem"] = %discoveryAlias(candidate.lastPathPart, matchedSuffix(candidate.lastPathPart, endings))
+          putProject(store, project)
         knownPaths[common.getStr(project, "path")] = project
         if inspection.identity.len > 0: knownIdentities[inspection.identity] = project
         usedNames.incl common.getStr(project, "name").toLowerAscii
-        includeProject(project)
-        if alias != preferred:
+        if alias != preferred and candidate notin secondary and projectStatus(getProject(store, preferred)) != "missing":
           discoveryNote(candidate, "Alias " & $(%preferred) &
             " is already in use; registered as " & $(%alias), quiet)
-        if not getBool(project, "local") and common.getStr(inspection.health, "status") notin ["ready", "detached", "unborn", "bare"]:
+        if candidate notin secondary and not getBool(project, "local") and common.getStr(inspection.health, "status") notin ["ready", "detached", "unborn", "bare"]:
           discoveryNote(candidate, common.getStr(inspection.health, "reason") & ". " &
             common.getStr(inspection.health, "hint"), quiet)
       except CatchableError as error:
@@ -614,7 +762,7 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
         var candidates: seq[string] = @[]
         collectCheckouts(workspace, base, statePath, quiet, endings, candidates, visited)
         registerGroup(workspace, candidates)
-  result = discovered
+  result = projectInventory(store)
 
 proc addProject*(root: string, store: Store, url, name: string): JsonNode =
   validateRepositoryUrl(url)

@@ -151,6 +151,25 @@ class Plans(unittest.TestCase):
         self.git('commit','-m','Recipe with budget')
         return card
 
+    def test_recipe_targets_isolated_branch_and_rechecks_it_on_confirmation(self):
+        original = self.git('rev-parse', 'HEAD')
+        self.git('branch', 'qa/pilot')
+        card = self.install_card()
+        card.write_text(json.dumps({'recipe':self.options, 'branch':'qa/pilot', 'budget_usd':3}))
+        self.git('commit', '-am', 'Target a branch')
+        main = self.git('rev-parse', 'HEAD')
+        self.terminal_run('oui', code=2, change=lambda: self.git('branch', '-f', 'qa/pilot', main))
+        record, = json.loads(self.cli('config', 'demo').stdout)['plans']
+        self.assertEqual(record['source_sha'], original)
+        self.assertFalse((Path(record['output'])/'launched').exists())
+        self.git('branch', '-f', 'qa/pilot', original)
+        self.assertIn('qa/pilot', self.terminal_run('oui'))
+        run, = json.loads(self.cli('status', '--json').stdout)
+        self.assertEqual((run['test_branch'], run['source_sha'], run['status']), ('qa/pilot', original, 'passed'))
+        self.assertNotEqual(run['test_dir'], str(self.repo))
+        self.assertEqual(self.git('rev-parse', 'HEAD'), main)
+        self.assertEqual(self.git('status', '--porcelain'), '')
+
     def test_select_card_without_changing_checkout(self):
         report = json.loads(self.cli('config','demo','card','c05g').stdout)
         card,=report['cards']

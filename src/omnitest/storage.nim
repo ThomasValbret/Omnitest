@@ -48,6 +48,7 @@ proc openStore*(root: string): Store =
     rawExec(result, "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;")
     rawExec(result, """
       CREATE TABLE IF NOT EXISTS projects(name TEXT PRIMARY KEY, document TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS test_directories(path TEXT PRIMARY KEY, identity TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, project TEXT NOT NULL,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL,
         document TEXT NOT NULL);
@@ -284,11 +285,22 @@ proc validateRun(run: JsonNode, id: string) =
       for key in ["spec_path", "result_path", "pid_path", "log_path"]:
         requireAbsolutePath(attempt, key, attemptContext)
 
+proc putTestDirectory*(store: Store, path, identity: string) =
+  discard execute(store, "INSERT OR REPLACE INTO test_directories(path,identity) VALUES(?,?)",
+    @[path, identity])
+
+proc testDirectories*(store: Store): seq[seq[string]] =
+  execute(store, "SELECT path,identity FROM test_directories", @[], 2)
+
 proc putProject*(store: Store, project: JsonNode) =
   let name = common.getStr(project, "name")
   validateProject(project, name)
+  # Logical inventory fields are recalculated from the current checkouts.
+  let record = project.copy
+  for key in ["display_name", "index_aliases", "inventory_role"]:
+    if record.hasKey(key): record.delete(key)
   discard execute(store, "INSERT INTO projects(name,document) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET document=excluded.document",
-    @[name, $project])
+    @[name, $record])
 
 proc getProject*(store: Store, name: string): JsonNode =
   let rows = execute(store, "SELECT document FROM projects WHERE name=?", @[name])

@@ -17,21 +17,21 @@ proc uniqueMatch(candidates: seq[JsonNode], selector: string): JsonNode =
   raise newException(OmniError, message)
 
 proc registeredProject*(store: Store, selector: string): JsonNode =
-  ## Exact stored identities win; only case and the documented NimAgent alias
-  ## are normalized. Never guess a different repository from a similar name.
+  ## A stale duplicate must never intercept the live alias or checkout path.
   requireSelector(selector)
-  result = getProject(store, selector)
-  if result.kind != JNull: return
-  let records = listProjects(store)
+  let records = projectInventory(store)
+  for project in records:
+    if common.getStr(project, "name") == selector or projectLabel(project) == selector: return project
   var matches: seq[JsonNode]
   for project in records:
-    if common.getStr(project, "name").toLowerAscii == selector.toLowerAscii:
+    if common.getStr(project, "name").toLowerAscii == selector.toLowerAscii or
+        projectLabel(project).toLowerAscii == selector.toLowerAscii:
       matches.add project
   result = uniqueMatch(matches, selector)
   if result.kind != JNull: return
   matches.setLen(0)
   for project in records:
-    if canonicalProject(common.getStr(project, "name")) == canonicalProject(selector):
+    if canonicalProject(projectLabel(project)) == canonicalProject(selector):
       matches.add project
   result = uniqueMatch(matches, selector)
   if result.kind != JNull: return
@@ -45,6 +45,9 @@ proc registeredProject*(store: Store, selector: string): JsonNode =
     let path = common.getStr(project, "path")
     if path == requested or path == physical: matches.add project
   result = uniqueMatch(matches, selector)
+  if result.kind != JNull: return
+  # Keep deliberately selected historical checkouts addressable by exact ID.
+  result = getProject(store, selector)
 
 proc projectByName*(root: string, store: Store, selector: string,
                     refresh = true): JsonNode =
@@ -66,14 +69,15 @@ proc selectRun*(root: string, store: Store, selector: string): JsonNode =
   requireSelector(selector)
   result = getRun(store, selector)
   if result.kind != JNull: return
-  for candidate in listRuns(store):
+  let runs = listRuns(store)
+  for candidate in runs:
     if candidate.hasKey("card") and common.getStr(candidate["card"], "session") == selector: return candidate
-  var records = listRuns(store, selector)
-  if records.len > 0: return records[0]
-  let project = projectByName(root, store, selector, refresh = false)
-  let name = common.getStr(project, "name")
-  records = listRuns(store, name)
-  if records.len == 0:
-    raise newException(OmniError, "No campaign found for " & $(%name) &
-      ". Start one with omnitest " & name & ".")
-  result = records[0]
+  let project = registeredProject(store, selector)
+  let name = common.getStr(project, "name", selector)
+  let aliases = strings(project{"index_aliases"})
+  for run in runs:
+    if common.getStr(run, "project") == name or common.getStr(run, "project") in aliases: return run
+  if project.kind == JNull:
+    raise newException(OmniError, "Unknown project: " & $(%selector))
+  raise newException(OmniError, "No campaign found for " & $(%name) &
+    ". Start one with omnitest " & name & ".")
