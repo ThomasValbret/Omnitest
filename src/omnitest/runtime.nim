@@ -5,6 +5,8 @@ import ./backends/tmux
 import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+# Nim's POSIX binding does not expose this Linux fcntl flag.
+var OpenNoFollow {.importc: "O_NOFOLLOW", header: "<fcntl.h>".}: cint
 
 proc field(node: JsonNode, key: string, default = ""): string =
   common.getStr(node, key, default)
@@ -399,7 +401,7 @@ proc workerMain*(root: string, specPath: string): int =
         # Ordinary campaigns have their own private direct-to-file log. Read
         # only a bounded tail once the process and descendants have stopped.
         # Never pass free-form output to the receipt or the public report.
-        let fd = posix.open(field(spec, "log_path").cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK or O_NOFOLLOW)
+        let fd = posix.open(field(spec, "log_path").cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK or OpenNoFollow)
         if fd >= 0:
           defer: discard posix.close(fd)
           var info: Stat
