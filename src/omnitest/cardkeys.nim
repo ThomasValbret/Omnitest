@@ -19,6 +19,7 @@ proc keySource*(root, directory: string, card: JsonNode, local: bool): string =
 
 proc available(inputs: JsonNode, project: string): seq[Key] =
   let requested = strings(inputs["providers"])
+  let section = common.getStr(inputs, "secrets_section", project)
   let path = common.getStr(inputs, "key_file")
   var direct = ""
   if inputs.hasKey("inline"):
@@ -38,7 +39,7 @@ proc available(inputs: JsonNode, project: string): seq[Key] =
       raise newException(OmniError, "Fichier de clés introuvable. Vérifier key_file.")
     if missing: return
     if path.toLowerAscii.endsWith(".yek") or path.toLowerAscii.endsWith(".ini"):
-      let selected = parseYek(contents, project)
+      let selected = parseYek(contents, section)
       for name, value in selected.values:
         let provider = identify(name, value, requested)
         if provider.len > 0 and value.len > 0:
@@ -48,7 +49,10 @@ proc available(inputs: JsonNode, project: string): seq[Key] =
         not path.toLowerAscii.endsWith(".md"):
       direct = contents.strip
     else:
-      return parseMarkdown(contents, project, requested)
+      for entry in parseMarkdown(contents, section, requested):
+        if not inputs.hasKey("secrets_section") or entry.section == section.toLowerAscii:
+          result.add entry
+      return
   if direct.len > 0:
     var provider = if requested.len == 1: requested[0] else: identify("", direct, @[])
     if provider.len == 0: provider = "api"

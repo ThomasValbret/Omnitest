@@ -147,7 +147,8 @@ proc nativeCommandChecks(project, parsed: JsonNode, env: StringTableRef): JsonNo
     if not ready: result["ok"] = %false
 
 proc diagnoseProject*(root: string, project: JsonNode, checkPrograms = true): JsonNode =
-  result = %*{"project": common.getStr(project, "name"), "path": common.getStr(project, "path"),
+  result = %*{"project": common.getStr(project, "name"), "display_name": projectLabel(project),
+    "secrets_section": credentialSection(project), "path": common.getStr(project, "path"),
     "ok": true, "issues": []}
   let repository = projectAvailability(project)
   result["repository"] = repository

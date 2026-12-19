@@ -16,6 +16,10 @@ proc canonicalProject*(name: string): string =
   result = name.strip.toLowerAscii
   if result == "nimagentlibrary": result = "nimagent"
 
+proc credentialSection*(project: JsonNode): string =
+  ## The optional binding is set locally, not by a manifest or remote card.
+  common.getStr(project, "secrets_section", common.getStr(project, "name"))
+
 proc emptySecrets(projectName, status: string): ProjectSecrets =
   ProjectSecrets(status: status, source: "", section: canonicalProject(projectName),
     values: newStringTable(modeCaseSensitive))
@@ -98,13 +102,13 @@ proc readSecretsFile*(path: string, missing: var bool): string =
     copyMem(addr result[offset], addr buffer[0], count)
 
 proc projectSecrets*(root: string, project: JsonNode): ProjectSecrets =
-  ## Selection is based exclusively on the locally registered project name.
+  ## Selection is based exclusively on the local registration.
   ## A manifest or another profile cannot select a different project's section.
   let config = loadConfig(root)
   if config.hasKey("secrets_file") and config["secrets_file"].kind != JString:
     raise newException(OmniError, "Project secrets file configuration must be a string")
   let source = common.getStr(config, "secrets_file", DefaultSecretsFile)
-  let projectName = common.getStr(project, "name")
+  let projectName = credentialSection(project)
   result = emptySecrets(projectName, "disabled")
   result.source = source
   if source.strip.len == 0: return
@@ -120,7 +124,8 @@ proc projectSecrets*(root: string, project: JsonNode): ProjectSecrets =
   if path.toLowerAscii.endsWith(".md"):
     result = emptySecrets(projectName, "unmatched")
     for entry in parseMarkdown(contents, projectName, @[]):
-      if entry.priority != high(int): continue
+      if entry.priority != high(int) or
+          (project.hasKey("secrets_section") and entry.section != projectName.toLowerAscii): continue
       result.section = entry.section
       result.status = "matched"
       if not result.values.hasKey(entry.variable): result.values[entry.variable] = entry.value
