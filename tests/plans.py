@@ -532,7 +532,7 @@ class Plans(unittest.TestCase):
         self.options['parameters']['refuse'] = 3
         self.recipe.write_text(json.dumps(self.options))
         self.prepare()
-        run, = json.loads(self.approve(code=2).stdout)
+        run, = json.loads(self.approve(code=1).stdout)
         folder = Path(self.cli('report',run['id']).stdout.strip())
         failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
         self.assertEqual(failure['exit_code'], 1)

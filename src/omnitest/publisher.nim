@@ -321,9 +321,12 @@ proc makeJunit(report: JsonNode): string =
     else:
       inc errors
       cases.add "      <error message=\"" & xml(status) & "\"/>\n"
+    var diagnostics: seq[string]
     for attempt in unit["attempts"]:
       if attempt.hasKey("runner_diagnostics"):
-        cases.add "      <system-out>" & xml($attempt["runner_diagnostics"]) & "</system-out>\n"
+        diagnostics.add($attempt["runner_diagnostics"])
+    if diagnostics.len > 0:
+      cases.add "      <system-out>" & xml(diagnostics.join("\n")) & "</system-out>\n"
     cases.add "    </testcase>\n"
   if common.getStr(report, "status") != "passed" and failures == 0 and errors == 0:
     inc tests

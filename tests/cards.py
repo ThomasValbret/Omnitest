@@ -427,6 +427,27 @@ class Cards(unittest.TestCase):
             if count == 1: self.assertEqual(report["units"][1]["cause"], "stopped_after_error")
         self.assertEqual(self.data("run"), [])
 
+    def test_ordinary_card_diagnostic_propagates_without_recipe_specific_rules(self):
+        path = self.init("control")
+        details = {"code":"execution","phase":"execution","ledger":"verified","reserved_posts":7,
+                   "raw":"NEVER-PUBLISH-PRIVATE-DIAGNOSTIC"}
+        command = ("print(" + repr("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(details)) + ");"
+                   "print('OMNITEST_DIAGNOSTIC_V1=execution');raise SystemExit(2)")
+        (path / "omnicard.json").write_text(json.dumps({
+            "number": 1, "commands": [[sys.executable, "-c", command]]}))
+        record, = self.data("run", "--wait", "--no-publish", code=1)
+        self.assertEqual(record["status"], "failed")
+        folder = Path(self.cli("report", record["id"]).stdout.strip())
+        fail = json.loads((folder/"errorcard.json").read_text())["failures"][0]
+        self.assertEqual(fail["cause"], "test_failed")
+        self.assertEqual(fail["exit_code"], 2)
+        self.assertEqual(fail["runner_diagnostics"], {
+            "code":"execution", "phase":"execution", "ledger":"verified","reserved_posts":7})
+        for name in ("errorcard.json", "report.json", "report.md", "junit.xml"):
+            content = (folder/name).read_text()
+            self.assertIn("reserved_posts", content)
+            self.assertNotIn("NEVER-PUBLISH-PRIVATE-DIAGNOSTIC", content)
+
     def test_preparation_problem_is_reported_and_retryable(self):
         path = self.init("delay")
         card = path / "testcard"
