@@ -394,14 +394,27 @@ proc workerMain*(root: string, specPath: string): int =
     let receipt = workerResult(spec, finalStatus, started,
       elapsed, exitCode, signal,
       if stopped: "Campaign stopped by request" else: "")
-    if finalStatus == "failed" and exitCode == 2 and
-        project.hasKey("card_inputs") and project["card_inputs"].hasKey("approval"):
-      let lines = diagnosticTail.strip(chars = {'\r', '\n'}).splitLines()
-      if lines.len > 0 and lines[^1].len > RunnerDiagnosticPrefix.len and
-          lines[^1].startsWith(RunnerDiagnosticPrefix):
-        let code = lines[^1][RunnerDiagnosticPrefix.len..^1]
-        if code in RunnerDiagnosticCodes:
-          receipt["runner_reported_diagnostic"] = %code
+    if finalStatus != "passed":
+      if not capture:
+        # Ordinary campaigns have their own private direct-to-file log. Read
+        # only a bounded tail once the process and descendants have stopped.
+        # Never pass free-form output to the receipt or the public report.
+        let fd = posix.open(field(spec, "log_path").cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK or O_NOFOLLOW)
+        if fd >= 0:
+          defer: discard posix.close(fd)
+          var info: Stat
+          if fstat(fd, info) == 0 and S_ISREG(info.st_mode):
+            if lseek(fd, max(Off(0), info.st_size - Off(4096)), SEEK_SET) >= 0:
+              var chunk: array[4096, char]
+              let count = posix.read(fd, addr chunk[0], chunk.len)
+              if count > 0:
+                diagnosticTail = newString(count)
+                copyMem(addr diagnosticTail[0], addr chunk[0], count)
+                diagnosticTail = redact(diagnosticTail, secrets)
+      let diagnostic = runnerDiagnosticFromTail(diagnosticTail)
+      if diagnostic.hasKey("code"):
+        receipt["runner_reported_diagnostic"] = diagnostic["code"]
+        receipt["runner_diagnostics"] = diagnostic
     writeJson(resultPath, receipt)
     result = if finalStatus == "passed": 0 else: 1
   except CatchableError as error:
@@ -451,11 +464,9 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "units": units, "suites_expanded": false, "complete": false,
     "execution_complete": false,
     "publication": {"status": "pending"}}
-  if card != nil:
-    result["card"] = card
-    if card.hasKey("plan_sha256"):
-      # Frozen on creation so publishing an older run never changes its report.
-      result["runner_diagnostics_version"] = %1
+  if card != nil: result["card"] = card
+  # Freeze report semantics on creation, including ordinary campaigns.
+  result["runner_diagnostics_version"] = %2
   persist(store, result, "campaign_created")
 
 proc consumeResult(attempt: JsonNode): JsonNode =

@@ -96,6 +96,24 @@ proc failureKind(unit: JsonNode, approvedPlan = false): string =
     "blocked"
   else: ""
 
+proc approvedDiagnostics(run: JsonNode): bool =
+  let version = getInt(run, "runner_diagnostics_version")
+  version == 1 or (version == 2 and run.hasKey("card") and run["card"].hasKey("plan_sha256"))
+
+proc copyRunnerDiagnostics(run, attempt, entry: JsonNode) =
+  let version = getInt(run, "runner_diagnostics_version")
+  let diagnostic = common.getStr(attempt, "runner_reported_diagnostic")
+  if version == 1:
+    if common.getStr(attempt, "status") == "failed" and
+        getInt(attempt, "exit_code") == 2 and diagnostic in RunnerDiagnosticCodes:
+      entry["runner_reported_diagnostic"] = %diagnostic
+  elif version == 2 and common.getStr(attempt, "status") in
+      ["failed", "blocked", "crashed", "timeout", "interrupted"]:
+    let details = runnerDiagnosticProjection(nodeField(attempt, "runner_diagnostics"))
+    if details.hasKey("code") and details["code"].getStr == diagnostic:
+      entry["runner_reported_diagnostic"] = %diagnostic
+      entry["runner_diagnostics"] = details
+
 proc errorCard*(run: JsonNode): JsonNode =
   ## Only controlled classifications and exit metadata may leave the machine.
   if not run.hasKey("card") or not getBool(run, "execution_complete") or
@@ -105,16 +123,15 @@ proc errorCard*(run: JsonNode): JsonNode =
     if common.getStr(unit, "status") == "passed":
       if common.getStr(unit, "kind") == "test": return newJNull()
       continue
-    let kind = failureKind(unit, getInt(run, "runner_diagnostics_version") == 1)
+    let kind = failureKind(unit, approvedDiagnostics(run))
     if kind.len == 0 or kind == "stopped_after_error": continue
     let entry = %*{"phase": unit["kind"], "unit": unit["id"], "cause": kind}
     if unit.hasKey("selector"): entry["test"] = %common.getStr(unit, "selector").split('[')[0]
     if unit["attempts"].len > 0:
       let last = unit["attempts"][unit["attempts"].len - 1]
       for field in ["exit_code", "signal", "duration_ms"]: copyScalar(last, entry, field)
-      let diagnostic = common.getStr(last, "runner_reported_diagnostic")
-      if kind == "plan_runner_refused" and diagnostic in RunnerDiagnosticCodes:
-        entry["runner_reported_diagnostic"] = %diagnostic
+      if getInt(run, "runner_diagnostics_version") == 2 or kind == "plan_runner_refused":
+        copyRunnerDiagnostics(run, last, entry)
     failures.add entry
   %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
      "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
@@ -167,7 +184,8 @@ proc reportMetadata(run: JsonNode): JsonNode =
         copyScalar(unit, item, field)
       if run.hasKey("card"):
         if unit.hasKey("selector"): item["test"] = %common.getStr(unit, "selector").split('[')[0]
-        let cause = failureKind(unit, getInt(run, "runner_diagnostics_version") == 1)
+      if run.hasKey("card") or getInt(run, "runner_diagnostics_version") == 2:
+        let cause = failureKind(unit, approvedDiagnostics(run))
         if cause.len > 0: item["cause"] = %cause
       item["attempts"] = newJArray()
       let attempts = nodeField(unit, "attempts")
@@ -177,11 +195,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
           for field in ["number", "index", "status", "exit_code", "code", "signal",
                         "duration_ms", "started_at", "finished_at"]:
             copyScalar(attempt, entry, field)
-          let diagnostic = common.getStr(attempt, "runner_reported_diagnostic")
-          if getInt(run, "runner_diagnostics_version") == 1 and
-              common.getStr(attempt, "status") == "failed" and
-              getInt(attempt, "exit_code") == 2 and diagnostic in RunnerDiagnosticCodes:
-            entry["runner_reported_diagnostic"] = %diagnostic
+          copyRunnerDiagnostics(run, attempt, entry)
           item["attempts"].add entry
       result["units"].add item
   if run.hasKey("native"):
@@ -254,6 +268,15 @@ proc makeMarkdown(report: JsonNode): string =
     result.add "| " & md(common.getStr(unit, "id")) & " | " & md(common.getStr(unit, "kind")) &
       " | " & md(common.getStr(unit, "status")) & " | " & $unit["attempts"].len & " | " &
       (if getBool(unit, "cache_hit"): md(common.getStr(unit, "cached_from_run")) else: "—") & " |\n"
+  var diagnosticHeading = false
+  for unit in report["units"]:
+    for attempt in unit["attempts"]:
+      if attempt.hasKey("runner_diagnostics"):
+        if not diagnosticHeading:
+          result.add "\n## Runner-reported diagnostics\n\n"
+          diagnosticHeading = true
+        result.add "- " & md(common.getStr(unit, "id")) & ": `" &
+          md($attempt["runner_diagnostics"]) & "`\n"
   result.add "\nReports intentionally contain selected result metadata; credentials and raw process logs are not published.\n"
 
 proc makeJunit(report: JsonNode): string =
@@ -298,6 +321,9 @@ proc makeJunit(report: JsonNode): string =
     else:
       inc errors
       cases.add "      <error message=\"" & xml(status) & "\"/>\n"
+    for attempt in unit["attempts"]:
+      if attempt.hasKey("runner_diagnostics"):
+        cases.add "      <system-out>" & xml($attempt["runner_diagnostics"]) & "</system-out>\n"
     cases.add "    </testcase>\n"
   if common.getStr(report, "status") != "passed" and failures == 0 and errors == 0:
     inc tests
