@@ -2,86 +2,142 @@
 
 **Des campagnes de tests Nim et Python, lancées en une commande et reprises après interruption.**
 
-Omnitest est un programme Nim pour Linux. Il découvre les projets, actualise leur checkout Git,
-prépare leurs dépendances, lance les tests, conserve les résultats et les publie dans un dépôt
-central. Aucun modèle de langage n'est nécessaire pour son fonctionnement.
+Omnitest est un programme Nim pour Linux. Une fiche `omnicard` ou `testcard` décrit les tests
+d’un projet Git ou d’un dossier local. **`omnitest run`** récupère les fiches des projets
+enregistrés, prépare les tests, les exécute sous tmux et publie leurs résultats.
+Les campagnes existantes avec manifeste `.omnitest.json` restent disponibles.
 
-Chaque projet conserve son checkout et sa branche habituelle. Les rapports de cette installation
-vont dans [ThomasValbret/Omnitest, branche results](https://github.com/ThomasValbret/Omnitest/tree/results).
-Le logiciel ne crée aucune branche de travail ni aucun worktree dans les projets testés.
+**[Guide des fiches](docs/FICHES.md)** · [Exemple JSON](examples/omnicard.json) · [Exemple Markdown](examples/testcard.md)
 
-## Installation dans `/home/work/Omnitest`
+## Installation et premier test
 
-Prérequis : Linux avec `/proc`, Git, un compilateur C, Nim 2.x, `libsqlite3` et les bibliothèques
-OpenSSL. Le développement est vérifié avec Nim 2.4.2. Python et pytest sont nécessaires seulement
-aux projets et aux tests qui les utilisent. La CI est configurée pour construire et vérifier
-séparément les binaires Linux x86_64 et ARM64.
-Les campagnes natives v2 nécessitent également **tmux 3.2 ou ultérieur**. Les suites
-classiques Nim, pytest et argv conservent leur backend détaché et n'en dépendent pas.
+Sous Linux avec `/proc`, prévoir Git, un compilateur C, Nim 2.x, SQLite et OpenSSL.
+Les fiches et les campagnes natives utilisent tmux 3.2 ou ultérieur.
+Les tests du projet utilisent Python 3 et pytest. La CI vérifie les architectures x86_64 et ARM64
+avec Nim 2.4.2.
+
+Depuis le répertoire où vous souhaitez regrouper vos projets, utiliser les commandes suivantes.
 
 ```bash
-mkdir -p /home/work
-git clone --single-branch https://github.com/ThomasValbret/Omnitest.git /home/work/Omnitest
-cd /home/work/Omnitest
+git clone https://github.com/ThomasValbret/Omnitest.git
+cd Omnitest
 bash install.sh
 export PATH="$HOME/.local/bin:$PATH"
+
+omnitest init exemple
+cp examples/omnicard.json ../exemplework/
+omnitest run exemple --wait
+omnitest view exemple
 ```
 
-Pour mettre à jour une installation existante :
+L’installateur compile `bin/omnitest`, crée le lien `~/.local/bin/omnitest` et enregistre
+les projets présents dans **le dossier parent d’Omnitest**, quel que soit son nom. Il ne
+lance aucun test. Il remplace le binaire atomiquement, conserve l’historique et les profils
+et laisse les fichiers du shell intacts. Pour les autres emplacements, voir `bash install.sh --help`.
+
+## Mettre Omnitest à jour
+
+Depuis n’importe quel répertoire, exécuter **`omnitest update`**. La commande utilise le
+clone qui a servi à l’installation, même avec un `--prefix` distinct. Conserver ce clone,
+Git, Nim et le compilateur C. La variable `NIM` permet de choisir un autre compilateur Nim.
+
+| Commande | Effet |
+|---|---|
+| `omnitest update --check` | Actualise la référence distante et vérifie si une mise à jour est disponible. La branche locale et le binaire restent inchangés. |
+| `omnitest update` | Compile la révision distante dans un dossier temporaire, vérifie `--version`, avance la branche locale puis remplace le binaire atomiquement. |
+| `omnitest update --check --json` | Renvoie notamment `status` (`available` ou `up_to_date`), la branche et le commit cible. |
+
+Omnitest suit la branche distante configurée dans Git. À défaut, il cherche la branche
+du même nom sur `origin`. Il réutilise les accès Git et GitHub existants. Utiliser un dépôt
+de confiance, car la compilation exécute du code provenant de cette branche.
+
+Une modification locale de fichier suivi, une branche divergente ou une erreur de
+compilation bloque la mise à jour. Omnitest conserve alors l’exécutable en place.
+Les paramètres, les profils, les projets enregistrés, les fiches et l’historique sont
+préservés. Les processus déjà lancés continuent avec leur version. Pour un service
+permanent, le redémarrer au moment souhaité pour charger la nouvelle version.
+
+Si `omnitest --help` ne mentionne pas encore `update`, il faut d’abord compiler une fois
+une révision qui contient la commande. Pour une installation standard, depuis le clone Omnitest,
+la procédure suivante conserve le lien existant et laisse les réglages intacts.
 
 ```bash
-git -C /home/work/Omnitest pull --ff-only
-bash /home/work/Omnitest/install.sh
+git pull --ff-only &&
+  nim c -d:release --path:src -o:bin/omnitest.new src/omnitest.nim &&
+  bin/omnitest.new --version &&
+  mv -fT bin/omnitest.new bin/omnitest
 ```
 
-L'installateur compile le binaire dans `/home/work/Omnitest/bin/omnitest`, crée la commande
-`~/.local/bin/omnitest`, configure **`/home/work` comme racine des projets**, puis recherche les
-dépôts existants. Il conserve l'état, les profils et les réglages de publication déjà présents.
-Les clés par projet sont lues automatiquement dans **`/home/work/.sec/.yek`**, si ce fichier existe.
-Pour une première configuration, les résultats vont dans `ThomasValbret/Omnitest`, branche `results`.
-Il remplace le binaire atomiquement, sans réécrire les fichiers de configuration du shell.
+## Gérer les projets et les fiches
 
-Les options `--prefix`, `--work-root`, `--bin-dir` et `--state` permettent de choisir d'autres
-emplacements ; `bash install.sh --help` présente les options. Ajouter `~/.local/bin` au `PATH`
-de son shell si nécessaire. `config.nims` active HTTPS à la compilation.
-Le programme n'a aucune dépendance Nimble à télécharger. SQLite et OpenSSL restent des
-bibliothèques système ; le binaire n'est pas entièrement statique.
+```bash
+omnitest init https://github.com/org/Exemple.git --parent /mnt/projets
+omnitest set suffixes work,lab
+omnitest set add_suffix essais
+omnitest discover
+omnitest list
+omnitest config exemple
+omnitest run
+omnitest ps
+omnitest view all --follow
+```
 
-## Configuration initiale
+Avec les réglages initiaux, le clone ci-dessus se trouve sous `/mnt/projets/exemplework/Exemple/`.
+Le premier suffixe configuré sert aux créations. Tous les suffixes sont reconnus sans distinction
+de casse. Les dépôts Git sont découverts même sans suffixe. Un dossier suffixé vide peut donc
+être enregistré avant la création du projet.
+
+`discover` actualise les références et applique une avance rapide aux branches classiques
+propres lorsqu’elle est possible. `projects` ou `discover --offline` se limitent à l’inventaire
+local. `list` consulte le registre existant. `config NOM` indique les réglages spécifiques,
+les fiches, leur validité et leurs éventuelles erreurs.
+
+`run` traite les fiches dans l’ordre numérique par projet. Les numéros terminés sont ignorés
+sauf si `redo` est activé. `stop_on_error` vaut `false` par défaut, afin de poursuivre les
+tests indépendants. Les résultats incluent les échecs. Quand aucun test ne réussit,
+Omnitest joint une fiche `errorcard.json` aux rapports. Consulter le [guide des fiches](docs/FICHES.md)
+pour les dates, les clés API, le choix du dossier et les branches de publication.
+
+## Découverte et manifestes de campagne
+
+Les exemples ci-dessous utilisent `/home/work` comme racine personnalisée. Pour un
+projet avec manifeste, la commande courte `omnitest NOM` conserve le fonctionnement
+des campagnes v1 et natives v2. Leurs réglages de publication restent indépendants
+de la branche choisie par une fiche numérotée.
+
+### Passer de la version 0.2.0 à la version 0.3.0
+
+Conserver le même répertoire d’état (`OMNITEST_HOME` si vous l’avez personnalisé).
+Au premier accès, Omnitest ajoute l’index des fiches à la base existante. Les profils,
+les alias et les campagnes précédentes restent disponibles. La configuration se règle
+toujours avec `setup`. Par exemple, pour choisir une racine et un dépôt central de rapports,
+utiliser la commande suivante.
 
 ```bash
 omnitest setup --root /home/work \
-  --results-repo https://github.com/ThomasValbret/Omnitest.git \
+  --results-repo https://github.com/proprietaire/rapports.git \
   --results-branch results
-omnitest discover
-omnitest projects
 ```
 
-L'installateur effectue cette configuration. Les commandes ci-dessus permettent de la changer
-manuellement. Sur une configuration neuve, la racine par défaut est `/home/work` lorsqu'elle
-existe, sinon `~/work`. Une racine explicitement configurée reste prioritaire.
-
-`discover` et **`projects` relancent tous les deux la découverte**. Le suffixe `work` est une
-convention de nommage, pas une condition d'enregistrement. Les dépôts sont reconnus directement
-sous la racine ou à travers plusieurs dossiers intermédiaires, notamment :
-
-| Disposition | Exemple |
+| Besoin | Commande |
 |---|---|
-| Dépôt direct | `/home/work/Omnitest` |
-| Dossier de projet habituel | `/home/work/nimagentwork/NimAgentLibrary` |
-| Dépôt dans le dossier du projet lui-même | `/home/work/monprojetwork` |
-| Dossiers intermédiaires | `/home/work/atelier/sources/mon-repo` |
+| Exécuter les fiches numérotées des projets enregistrés | `omnitest run` |
+| Reprendre la campagne en attente d’un projet, sinon lancer ses fiches ou, à défaut, son manifeste | `omnitest run NOM` |
+| Utiliser le manifeste même si le projet contient des fiches | `omnitest NOM` |
+| Sélectionner une suite classique ou une campagne native | `omnitest run NOM --suite ID` ou `omnitest run NOM --campaign ID` |
+| Consulter une exécution précise, même après d’autres tests du projet | `omnitest logs ID` ou `omnitest report ID` |
+| Afficher toutes les sorties | `omnitest view all` |
 
-Une fiche `.omnitest.json` n'est **pas nécessaire pour être référencé**. Elle devient nécessaire
-pour définir et lancer une campagne. La découverte n'exécute aucune commande de test, ne génère
-aucune fiche et ne modifie pas les dépôts.
+Une fiche terminée laisse disponible la reprise d’une campagne précédente. Pour
+reprendre une exécution particulière, utiliser `omnitest resume ID --wait`.
+
+### Trouver un dépôt existant
 
 Le parcours s'arrête à la racine d'un checkout : les sous-modules et les dépôts imbriqués dans
 ses dépendances ne deviennent pas d'autres projets. Les répertoires techniques, notamment
 `.sec`, sont exclus. Un lien vers un checkout déjà situé sous une racine configurée est
 dédupliqué ; les liens vers des arbres extérieurs ne sont pas explorés automatiquement.
-Les dossiers ordinaires sans Git restent silencieux ; un prochain scan retrouve un dépôt
-cloné entre-temps. Le service effectue aussi cette découverte périodiquement.
+Les dossiers sans Git ni suffixe sont traversés sans être enregistrés. Le service effectue aussi cette découverte périodiquement.
 
 Pour corriger la racine d'une installation qui regardait encore dans `~/work` :
 
@@ -101,13 +157,14 @@ omnitest init projet
 ```
 
 `add` clone une seule fois dans la racine configurée. `register` utilise le checkout existant.
-`init` produit une fiche de départ en reconnaissant Nimble, pytest et les projets uv. Relire et
+`init NOM` recherche un dépôt existant avant de créer un dossier. Pour un dépôt Git
+retrouvé, il propose un manifeste de départ pour Nimble, pytest ou uv. Relire et
 committer cette fiche avant une campagne synchronisée avec GitHub. Les conventions détectées
 ne remplacent pas la connaissance des commandes et prérequis propres au projet.
 
 Les alias déjà enregistrés sont conservés, ainsi que leurs profils. Pour un nouveau projet,
 le nom de la fiche est utilisé lorsqu'il est disponible ; sinon le nom du dossier de projet
-sert de base, en retirant son éventuel suffixe `work`. Plusieurs dépôts dans un même dossier
+sert de base, en retirant le suffixe configuré quand le dossier contient le dépôt. Plusieurs dépôts dans un même dossier
 reçoivent des alias distincts fondés sur leurs noms. Les collisions sont résolues par des
 suffixes stables, sans abandonner silencieusement les dépôts suivants.
 
@@ -122,7 +179,7 @@ du checkout et de son répertoire Git : l'alias et le profil sont alors conserv�
 égalité d'URL Git ou de commit ne fusionne jamais deux clones. Un ancien chemin disparu reste
 visible comme manquant lorsque son identité ne permet pas de reconnaître le nouvel emplacement.
 
-## Utilisation quotidienne
+## Utilisation quotidienne des manifestes
 
 ```bash
 omnitest nimagent
@@ -413,7 +470,7 @@ Après une rotation des secrets, `omnitest logs` refuse d'afficher les journaux 
 campagne dont les valeurs ne peuvent plus être masquées. Les empreintes restent locales et
 ne sont pas incluses dans les rapports publiés.
 
-## Git, nettoyage et résultats
+## Git, nettoyage et résultats des campagnes avec manifeste
 
 Avant une nouvelle campagne en ligne, Omnitest résout la branche distante en un SHA, tente de
 lire uniquement sa fiche sur GitHub, puis actualise le même checkout par avance rapide.

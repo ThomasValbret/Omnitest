@@ -1,3 +1,6 @@
+import std/termios
+from posix import TPollfd, POLLIN, poll, read
+import omnitest/[cards, github, selfupdate]
 import std/[os, strutils, json, tables, sets, monotimes, times, hashes]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publication, native_projection]
@@ -7,19 +10,24 @@ const Version = OmnitestVersion
 const Help = """
 Omnitest — durable test campaigns for Nim and Python
 
+  omnitest update [--check] [--json]
   omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
   omnitest setup --secrets-file /home/work/.sec/.yek
-  omnitest discover | projects [--root <directory>]
+  omnitest discover [--offline] [--root <directory>] | projects | list
+  omnitest config <project> [key value]
+  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval> <value>
+  omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
+  omnitest run [project] [--latest] [--wait] [--offline] [--no-publish] [--provider name]
+  omnitest ps [--json] | view <session|all> [--follow | -f]
   omnitest add <git-url> [--name alias]
   omnitest register <path> [--name alias]
-  omnitest init <project-or-path>
   omnitest env import <project> --declared
   omnitest env check <project>
   omnitest plan <project> | doctor [project]
   omnitest native configure <project> --bindings <local-json>
   omnitest native configure nimagent --context-parent <historical-campaign-directory>
   omnitest <project> [--wait] [--new] [--offline] [--suite id] [--no-publish]
-  omnitest run <project> [same options]
+  omnitest run <project> [same manifest options, or --campaign id]
   omnitest resume <project-or-run-id> [--wait]
   omnitest status [project-or-run-id] [--json]
   omnitest logs <project-or-run-id> [--follow]
@@ -34,7 +42,7 @@ Omnitest — durable test campaigns for Nim and Python
 
 Global: --state <directory> (or OMNITEST_HOME), --json, --help, --version.
 The default command detaches execution from the terminal. --wait returns the test result.
-Commands never create a project branch or worktree. Secrets stay in .yek or local profiles.
+Cards use private tmux sessions. Results branches can be created without changing HEAD.
 Both discover and projects rescan existing repositories. --root saves the workspace root.
 Project selectors ignore case and accept nimagent/nimagentlibrary or a checkout path.
 Doctor without a project inventories the workspace without executing project probes.
@@ -49,13 +57,14 @@ type Arguments = object
 
 proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
-    "pending", "once", "enable", "linger", "help", "version"]
+    "latest", "pending", "once", "enable", "linger", "help", "version", "check"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
-    "campaign", "bindings", "context-parent", "key-file"]
+    "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider"]
   var i = 0
   while i < values.len:
     let item = values[i]
     if item in ["-h", "--help"]: result.options["help"] = "true"
+    elif item == "-f": result.options["follow"] = "true"
     elif item == "-v": result.options["version"] = "true"
     elif item.startsWith("--"):
       let parts = item[2..^1].split('=', 1)
@@ -86,11 +95,20 @@ proc validateArguments(args: Arguments) =
   var minimum = 1
   var allowed: seq[string] = @["state", "json", "help", "version"]
   case command
-  of "setup": allowed.add @["root", "results-repo", "results-branch", "interval", "secrets-file"]
-  of "discover", "projects": allowed.add "root"
+  of "update": allowed.add "check"
+  of "setup": allowed.add @["root", "results-repo", "results-branch", "interval", "secrets-file", "installation", "card-results"]
+  of "ps", "list": discard
+  of "set": minimum = 3; maximum = 3
+  of "config":
+    minimum = 2; maximum = 4
+    if args.positional.len == 3: raise newException(OmniError, "Usage: omnitest config projet [paramètre valeur]")
+  of "discover", "projects":
+    allowed.add "root"
+    if command == "discover": allowed.add "offline"
   of "add", "register", "init":
     minimum = 2; maximum = 2
     allowed.add "name"
+    if command == "init": allowed.add @["parent", "dest"]
   of "env":
     minimum = 3; maximum = 3
     if args.positional.len > 1 and args.positional[1] == "import": allowed.add "declared"
@@ -106,12 +124,13 @@ proc validateArguments(args: Arguments) =
     allowed.add @["bindings", "context-parent", "key-file", "campaign"]
   of "__native-run": minimum = 3; maximum = 3
   of "run":
-    minimum = 2; maximum = 2
+    maximum = 2
+    allowed.add @["latest", "provider"]
     allowed.add @["wait", "new", "offline", "suite", "no-publish", "campaign"]
   of "resume":
     minimum = 2; maximum = 2
     allowed.add "wait"
-  of "logs":
+  of "logs", "view":
     minimum = 2; maximum = 2
     allowed.add "follow"
   of "serve": allowed.add "once"
@@ -124,7 +143,7 @@ proc validateArguments(args: Arguments) =
   for argument in args.positional:
     if argument.strip.len == 0:
       raise newException(OmniError, "Project or campaign selector must be non-empty")
-  for option in ["root", "name", "suite", "campaign", "bindings", "context-parent", "key-file"]:
+  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file"]:
     if flag(args, option) and opt(args, option).strip.len == 0:
       raise newException(OmniError, "Option --" & option & " requires a non-empty value")
   for option in args.options.keys:
@@ -156,6 +175,13 @@ proc runSummary(run: JsonNode): JsonNode =
   result = %*{"id": common.getStr(run, "id"), "project": common.getStr(run, "project"),
     "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
     "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
+  if run.hasKey("card"):
+    result["session"] = run["card"]["session"]
+    result["card_number"] = run["card"]["number"]
+    result["test_dir"] = run["path"]
+    result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
+    if errorCard(run).kind == JObject:
+      result["error_card"] = %(stateRoot() / "runs" / common.getStr(run, "id") / "reports/errorcard.json")
   if run.hasKey("publication"): result["publication"] = run["publication"]
   if run.hasKey("cleanup_status"): result["cleanup_status"] = run["cleanup_status"]
   if run.hasKey("native"):
@@ -177,8 +203,10 @@ proc showRun(run: JsonNode, asJson = false) =
     echo pretty(summary)
   else:
     var line = common.getStr(summary, "id") & "  " & common.getStr(summary, "project") & "  " & common.getStr(summary, "status")
+    if summary.hasKey("session"): line.add "  tmux=" & common.getStr(summary, "session")
     if summary.hasKey("publication"): line.add "  publication=" & common.getStr(summary["publication"], "status", "pending")
     echo line
+    if summary.hasKey("error_card"): echo "  Fiche d’erreur " & common.getStr(summary, "error_card")
     if summary.hasKey("native"):
       let native = summary["native"]
       let state = native["result"]["execution"]
@@ -220,7 +248,7 @@ proc needsRecovery(run: JsonNode): bool =
     (not getBool(run, "execution_complete") and
      common.getStr(run, "status") in ["queued", "running", "interrupted", "blocked"])
 
-proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
+proc waitCampaign(root: string, store: Store, id: string, asJson: bool, silent = false): int =
   var previous = ""
   var absentSince = getMonoTime()
   var restarts = 0
@@ -228,17 +256,17 @@ proc waitCampaign(root: string, store: Store, id: string, asJson: bool): int =
     let run = getRun(store, id)
     if run.kind == JNull: raise newException(OmniError, "Campaign vanished from state")
     let status = common.getStr(run, "status")
-    if status != previous and not asJson:
+    if status != previous and not asJson and not silent:
       showRun(run)
       previous = status
     let waitingForNativeSubmission = run.hasKey("native") and
       not getBool(run["native"], "submitted") and status in ["planned", "prepared"]
     if getBool(run, "complete") and not waitingForNativeSubmission:
-      if asJson: showRun(run, true)
+      if asJson and not silent: showRun(run, true)
       return campaignExit(run)
     if run.hasKey("native") and common.getStr(run, "status") in ["paused", "blocked", "interrupted"] and
         not identityAlive(common.getStr(run, "controller_identity")) and not needsRecovery(run):
-      if asJson: showRun(run, true)
+      if asJson and not silent: showRun(run, true)
       return campaignExit(run)
     let identity = common.getStr(run, "controller_identity")
     if identityAlive(identity):
@@ -285,6 +313,7 @@ proc selectSuite(parsed: JsonNode, selector: string) =
 
 proc dispatchRun(root: string, store: Store, initial: JsonNode) =
   let id = common.getStr(initial, "id")
+  if not cardReady(store, initial): raise newException(LockBusyError, "Fiche précédente en cours.")
   if initial.hasKey("native"):
     if getBool(initial, "execution_complete"):
       if nativePublicationPending(initial): finishNativePublication(root, store, initial)
@@ -435,28 +464,34 @@ proc startSelectedNative(root: string, store: Store, selected: JsonNode, args: A
   if common.getStr(current, "status") in ["paused", "blocked", "failed"]: return campaignExit(current)
   0
 
+proc pendingManifest(store: Store, name: string, beforeScan = false): JsonNode =
+  # Cards have a separate queue. They must neither mask nor be resumed as
+  # the previous manifest campaign, even when both use the same project.
+  for previous in listRuns(store, name):
+    if previous.hasKey("card"): continue
+    if previous.hasKey("native") and not getBool(previous, "execution_complete"):
+      # Only nativeSelection can choose the requested native campaign.
+      if beforeScan: return previous
+      break
+    if needsRecovery(previous): return previous
+    break
+  newJNull()
+
 proc startProject(root: string, store: Store, name: string, args: Arguments): int =
   let project = projectByName(root, store, name)
   let projectName = common.getStr(project, "name")
   let native = nativeSelection(root, store, project, args)
   if native.kind != JNull: return startSelectedNative(root, store, native, args)
-  let previousRuns = listRuns(store, projectName)
-  var chosen = newJNull()
-  if not flag(args, "new") and previousRuns.len > 0:
-    let previous = previousRuns[0]
-    if needsRecovery(previous):
-      chosen = previous
+  var chosen = if flag(args, "new"): newJNull() else: pendingManifest(store, projectName)
   if chosen.kind == JNull:
     let lock = acquireLock(root / "locks" / ("project-" & digest(projectName) & ".lock"))
     try:
       # Recheck under the project lock to serialize concurrent submissions.
-      if not flag(args, "new"):
-        let freshRuns = listRuns(store, projectName)
-        if freshRuns.len > 0:
-          let previous = freshRuns[0]
-          if needsRecovery(previous):
-            chosen = previous
+      if not flag(args, "new"): chosen = pendingManifest(store, projectName)
       if chosen.kind == JNull:
+        for item in listRuns(store, projectName):
+          if item.hasKey("card") and common.getStr(item, "status") in ["queued", "running"]:
+            raise newException(OmniError, "Une fiche est en cours. Consultez omnitest ps avant de lancer une campagne.")
         var parsed: JsonNode
         var sha: string
         if flag(args, "offline"):
@@ -501,7 +536,7 @@ proc startProject(root: string, store: Store, name: string, args: Arguments): in
           # A previous controller may have completed before this lock was held.
           # Never replace its completed result with a pre-lock snapshot.
           for oldRun in listRuns(store, projectName):
-            if common.getStr(oldRun, "id") != common.getStr(chosen, "id") and
+            if not oldRun.hasKey("card") and common.getStr(oldRun, "id") != common.getStr(chosen, "id") and
                 common.getStr(oldRun, "status") in ["queued", "running"]:
               oldRun["status"] = %"interrupted"
               oldRun["complete"] = %true
@@ -515,6 +550,68 @@ proc startProject(root: string, store: Store, name: string, args: Arguments): in
   if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
   showRun(chosen, flag(args, "json"))
   0
+
+proc retryGithub(root: string, store: Store, run: JsonNode) =
+  if not run.hasKey("card") or not getBool(run["publication"], "auth_required"): return
+  if promptGithub(common.getStr(run["card"], "results_repository")):
+    run["publication"] = publishRun(root, run)
+    putRun(store, run)
+
+proc runCards(root: string, store: Store, args: Arguments): int =
+  let single = args.positional.len == 2
+  if flag(args, "suite") or flag(args, "campaign") or flag(args, "new"):
+    if not single: raise newException(OmniError, "Préciser le projet pour --suite, --campaign ou --new.")
+    return startProject(root, store, args.positional[1], args)
+  let projects = if single: @[projectByName(root, store, args.positional[1])] else: listProjects(store)
+  let allowManifest = single and not flag(args, "latest") and not flag(args, "provider")
+  var runs: seq[JsonNode]
+  let asJson = flag(args, "json")
+  for project in projects:
+    let name = common.getStr(project, "name")
+    # Previously submitted campaigns are recovered before any network access.
+    if allowManifest and pendingManifest(store, name, beforeScan = true).kind != JNull:
+      return startProject(root, store, name, args)
+    try:
+      let scan = scanCards(root, project, flag(args, "offline"))
+      if scan.cards.len == 0 and scan.errors.len == 0:
+        # The first manifest may have been committed upstream since registration.
+        if allowManifest and not getBool(project, "local") and
+            (manifestEntryExists(manifestPath(project)) or
+             (not flag(args, "offline") and common.getStr(project, "remote").len > 0)):
+          return startProject(root, store, name, args)
+        if single:
+          raise newException(OmniError, "Aucune fiche. Ajouter omnicard.json ou testcard.md à la racine du projet.")
+        if not asJson: echo name & " — aucune fiche."
+        continue
+      let batch = queueCards(root, store, project, scan, flag(args, "latest"), flag(args, "offline"),
+        not flag(args, "no-publish"), opt(args, "provider"))
+      if batch.failed: result = 2
+      if batch.runs.len == 0:
+        if not asJson and not batch.failed: echo name & " — aucune fiche à exécuter."
+        continue
+      dispatchRun(root, store, batch.runs[0])
+      runs.add batch.runs
+    except CatchableError as error:
+      stderr.writeLine(name & " — " & error.msg)
+      result = 2
+  var summaries = newJArray()
+  for run in runs:
+    let id = common.getStr(run, "id")
+    if flag(args, "wait"):
+      try:
+        result = max(result, waitCampaign(root, store, id, asJson, silent = true))
+      except CatchableError as error:
+        stderr.writeLine(error.msg)
+        result = 2
+    let current = getRun(store, id)
+    if flag(args, "wait"): retryGithub(root, store, current)
+    if flag(args, "wait") and common.getStr(current["publication"], "status") in ["blocked", "pending"]:
+      stderr.writeLine(id & " — " & common.getStr(current["publication"], "reason") & " (omnitest publish " & id & ")")
+      result = 2
+    if asJson: summaries.add runSummary(current)
+    else: showRun(current)
+  if asJson: echo pretty(summaries)
+  elif projects.len == 0: echo "Aucun projet enregistré. Utiliser omnitest discover ou omnitest init."
 
 proc publishSelected(root: string, store: Store, selector: string): int =
   let records = if selector.len == 0: listRuns(store) else: @[selectRun(root, store, selector)]
@@ -532,47 +629,23 @@ proc publishSelected(root: string, store: Store, selector: string): int =
     let updated = getRun(store, common.getStr(run, "id"))
     updated["publication"] = publication
     putRun(store, updated)
+    retryGithub(root, store, updated)
     showRun(updated)
-    if common.getStr(publication, "status") notin ["published", "disabled"]: result = 2
+    if common.getStr(updated["publication"], "status") notin ["published", "disabled"]: result = 2
 
-proc safeLogPrefix(data: string, secrets: seq[string], final: bool): tuple[text: string, consumed: int] =
-  var longest = 0
-  for secret in secrets: longest = max(longest, secret.len)
-  var boundary = if final: data.len else: max(0, data.len - max(0, longest - 1))
-  # Withhold an incomplete suffix and any complete match crossing the boundary;
-  # a key written over multiple stdout writes must never escape in fragments.
-  var adjusted = true
-  while adjusted:
-    adjusted = false
-    for secret in secrets:
-      if secret.len == 0: continue
-      var found = data.find(secret)
-      while found >= 0 and found < boundary:
-        if found + secret.len > boundary:
-          boundary = found
-          adjusted = true
-        found = data.find(secret, found + 1)
-  result.consumed = boundary
-  if boundary > 0: result.text = redact(data[0..<boundary], secrets)
-
-proc logs(root: string, store: Store, selector: string, follow: bool) =
-  var offsets = initTable[string, int]()
-  let runId = common.getStr(selectRun(root, store, selector), "id")
-  while true:
-    let run = getRun(store, runId)
-    if run.hasKey("native"):
-      # Delegation means the controller cannot mask a historical raw log after
-      # a key rotation. Stream only the adapter's typed public observation.
-      let viewed = observeNative(root, run)
-      let data = pretty(nativeProjection(viewed))
-      let signature = hash(data)
-      if offsets.getOrDefault("native-view", low(int)) != int(signature):
-        echo data
-        offsets["native-view"] = int(signature)
-      if not follow or getBool(run, "execution_complete") or
-          common.getStr(run, "status") in ["paused", "blocked", "interrupted"]: break
-      sleep(500)
-      continue
+proc readLogs(root: string, store: Store, run: JsonNode,
+              offsets: var Table[string, int], label: string): bool =
+  let id = common.getStr(run, "id")
+  if run.hasKey("native"):
+    let data = pretty(nativeProjection(observeNative(root, run)))
+    let signature = int(hash(data))
+    if offsets.getOrDefault(id, low(int)) != signature:
+      echo label & data
+      offsets[id] = signature
+    return getBool(run, "execution_complete") or
+      common.getStr(run, "status") in ["paused", "blocked", "interrupted"]
+  var secrets: seq[string]
+  if not run.hasKey("card") or not getBool(run["card"], "masked_logs"):
     let project = if run.hasKey("project_record"): run["project_record"]
       else: getProject(store, common.getStr(run, "project"))
     if project.kind == JNull:
@@ -585,25 +658,63 @@ proc logs(root: string, store: Store, selector: string, follow: bool) =
     if not sameSecrets:
       raise newException(OmniError,
         "Campaign secrets changed; log display is blocked because old values can no longer be masked")
-    let secrets = snapshot.secrets
-    let finished = not follow or getBool(run, "complete") or
-      common.getStr(run, "status") in ["passed", "failed", "blocked", "interrupted"]
-    if run.hasKey("units"):
-      for unit in run["units"]:
-        if not unit.hasKey("attempts"): continue
-        for attempt in unit["attempts"]:
-          let path = common.getStr(attempt, "log_path")
-          if path.len == 0 or not fileExists(path): continue
-          let data = readFile(path)
-          let offset = offsets.getOrDefault(path, 0)
-          if data.len > offset:
-            let chunk = safeLogPrefix(data[offset..^1], secrets, finished or
-              common.getStr(attempt, "status") notin ["running", "dispatching"])
-            stdout.write chunk.text
-            stdout.flushFile()
-            offsets[path] = offset + chunk.consumed
-    if finished: break
-    sleep(200)
+    secrets = snapshot.secrets
+  result = getBool(run, "complete") or
+    (not run.hasKey("card") and common.getStr(run, "status") in ["passed", "failed", "blocked", "interrupted"])
+  for unit in run["units"]:
+    if not unit.hasKey("attempts"): continue
+    for attempt in unit["attempts"]:
+      let path = common.getStr(attempt, "log_path")
+      if path.len == 0 or not fileExists(path): continue
+      let offset = offsets.getOrDefault(path, 0)
+      if getFileSize(path) <= offset: continue
+      let file = open(path, fmRead)
+      defer: file.close()
+      file.setFilePos(offset)
+      let chunk = safeLogPrefix(file.readAll(), secrets, result or
+        common.getStr(attempt, "status") notin ["running", "dispatching"])
+      if chunk.consumed > 0:
+        stdout.write label & chunk.text
+        stdout.flushFile()
+        offsets[path] = offset + chunk.consumed
+
+proc logs(root: string, store: Store, selector: string, follow, all: bool) =
+  var offsets = initTable[string, int]()
+  var ids: seq[string]
+  if all:
+    for run in listRuns(store): ids.add common.getStr(run, "id")
+  else: ids.add common.getStr(selectRun(root, store, selector), "id")
+  var saved: Termios
+  let keyboard = follow and tcGetAttr(0, addr saved) == 0
+  if keyboard:
+    var mode = saved
+    mode.c_lflag = mode.c_lflag and not Cflag(ECHO or ICANON or ISIG)
+    discard tcSetAttr(0, TCSANOW, addr mode)
+  defer:
+    if keyboard: discard tcSetAttr(0, TCSANOW, addr saved)
+  var statuses = initTable[string, string]()
+  while true:
+    var active = false
+    for id in ids:
+      let run = getRun(store, id)
+      let session = if run.hasKey("card"): common.getStr(run["card"], "session") else: id
+      let label = if all: "[" & session & "] " else: ""
+      if all and statuses.getOrDefault(id) != common.getStr(run, "status"):
+        showRun(run)
+        statuses[id] = common.getStr(run, "status")
+      try:
+        if not readLogs(root, store, run, offsets, label): active = true
+      except CatchableError as error:
+        if not all: raise
+        stderr.writeLine(label & error.msg)
+    if not follow or not active: break
+    if keyboard:
+      var descriptor = TPollfd(fd: 0, events: POLLIN)
+      if poll(addr descriptor, 1, 200) > 0:
+        var key: char
+        discard read(0, addr key, 1)
+        break
+    else: sleep(200)
 
 proc serviceCommand(root: string, args: Arguments): int =
   let action = at(args, 1, "Usage: omnitest service install|start|stop|status")
@@ -644,6 +755,7 @@ proc serve(root: string, store: Store, once: bool) =
           except LockBusyError: discard
           except CatchableError as error: stderr.writeLine "Native recovery: " & error.msg
         continue
+      if not cardReady(store, run): continue
       if (common.getStr(run, "status") in ["queued", "running"] or
           (getBool(run, "execution_complete") and not getBool(run, "complete"))) and
           not identityAlive(common.getStr(run, "controller_identity")):
@@ -668,10 +780,25 @@ proc main(): int =
     echo Help
     return 0
   validateArguments(args)
+  let command = args.positional[0]
+  if command == "update":
+    updateOmnitest(flag(args, "check"), flag(args, "json"))
+    return 0
   let root = stateRoot()
   ensureState(root)
-  let command = args.positional[0]
-  if command == "__run": return runCampaign(root, at(args, 1, "Missing campaign id"))
+  if command == "__run":
+    let id = args.positional[1]
+    result = runCampaign(root, id)
+    let queue = openStore(root)
+    defer: queue.close()
+    let done = getRun(queue, id)
+    if done.hasKey("card") and getBool(done, "complete"):
+      for pending in listRuns(queue, common.getStr(done, "project")):
+        if pending.hasKey("card") and common.getStr(pending["card"], "after") == id and
+            common.getStr(pending, "status") == "queued":
+          dispatchRun(root, queue, pending)
+          break
+    return
   if command == "__worker": return workerMain(root, at(args, 1, "Missing worker specification"))
   if command == "__native-run":
     var generation: int
@@ -685,6 +812,7 @@ proc main(): int =
   of "setup":
     let config = loadConfig(root)
     if flag(args, "root"): config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
+    if flag(args, "installation"): config["installation"] = %absolutePath(opt(args, "installation"))
     if flag(args, "secrets-file"):
       let location = opt(args, "secrets-file")
       config["secrets_file"] = %(if location.len == 0: ""
@@ -692,6 +820,8 @@ proc main(): int =
     if flag(args, "results-repo"):
       validateRepositoryUrl(opt(args, "results-repo"))
       config["results_repository"] = %opt(args, "results-repo")
+      if config.hasKey("card_results"): config.delete("card_results")
+    if flag(args, "card-results"): config["card_results"] = %opt(args, "card-results")
     if flag(args, "results-branch"):
       let branch = opt(args, "results-branch")
       if branch.len == 0 or runCmd(@["git", "check-ref-format", "refs/heads/" & branch]).code != 0:
@@ -705,12 +835,36 @@ proc main(): int =
       config["scan_seconds"] = %interval
     saveConfig(root, config)
     echo pretty(config)
-  of "discover", "projects":
+  of "set":
+    setGlobal(root, args.positional[1], args.positional[2])
+    if flag(args, "json"): echo pretty(loadConfig(root))
+  of "config":
+    let project = projectByName(root, store, args.positional[1])
+    let update = args.positional.len == 4
+    echo pretty(configureProject(root, store, project, if update: args.positional[2] else: "",
+      if update: args.positional[3] else: ""))
+  of "discover", "projects", "list":
     if flag(args, "root"):
       let config = loadConfig(root)
       config["roots"] = %(@[absolutePath(expandTilde(opt(args, "root")))])
       saveConfig(root, config)
-    discard discoverProjects(root, store)
+    if command != "list": discard discoverProjects(root, store)
+    if command == "discover" and not flag(args, "offline"):
+      for project in listProjects(store):
+        if not getBool(project["availability"], "syncable"): continue
+        let name = common.getStr(project, "name")
+        try:
+          let lock = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
+          defer: releaseLock(lock)
+          let worker = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
+          defer: releaseLock(worker)
+          let parsed = inspectManifest(project).value
+          # A historical operator may still have a v1 or missing manifest.
+          if not isNativeManifest(parsed) and guardNimagentDiscoverySync(root, project, parsed): continue
+          updateRefs(project, not isNativeManifest(parsed))
+          project["availability"] = projectAvailability(project)
+          putProject(store, project)
+        except CatchableError as error: stderr.writeLine(name & " — " & error.msg)
     if flag(args, "json"): echo pretty(%listProjects(store))
     else:
       for project in listProjects(store):
@@ -731,6 +885,25 @@ proc main(): int =
     echo "Registered " & common.getStr(project, "name")
   of "init":
     let selector = at(args, 1, "Usage: omnitest init <project-or-path>")
+    var known = registeredProject(store, selector)
+    let existing = dirExists(expandTilde(selector))
+    let explicitTarget = selector.contains("://") or selector.startsWith("git@") or
+      flag(args, "parent") or flag(args, "dest")
+    if known.kind == JNull and not explicitTarget and not existing and '/' notin selector:
+      discard discoverProjects(root, store, quiet = true)
+      known = registeredProject(store, selector)
+    if explicitTarget or
+        (known.kind == JNull and (not existing or
+          (not fileExists(expandTilde(selector) / ".git") and not dirExists(expandTilde(selector) / ".git")))):
+      let created = initProject(root, store, selector, opt(args, "name"), opt(args, "parent"), opt(args, "dest"))
+      if flag(args, "json"): echo pretty(created)
+      else:
+        echo common.getStr(created, "name") & "  " & common.getStr(created, "path")
+        echo "Ajouter les sources et une omnicard ou testcard, puis lancer omnitest run."
+      return 0
+    if getBool(known, "local"):
+      echo pretty(configureProject(root, store, known, "", ""))
+      return 0
     let project = if dirExists(expandTilde(selector)):
       registerPath(root, store, absolutePath(expandTilde(selector)), opt(args, "name"))
     else: projectByName(root, store, selector)
@@ -806,7 +979,15 @@ proc main(): int =
       echo pretty(reports)
     else:
       for run in listRuns(store): showRun(observeNative(root, run))
-  of "run": return startProject(root, store, at(args, 1, "Project required"), args)
+  of "ps":
+    var active = newJArray()
+    for run in listRuns(store):
+      if common.getStr(run, "status") notin ["queued", "running", "prepared", "paused"]: continue
+      let record = observeNative(root, run)
+      if flag(args, "json"): active.add runSummary(record)
+      else: showRun(record)
+    if flag(args, "json"): echo pretty(active)
+  of "run": return runCards(root, store, args)
   of "resume":
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     let id = common.getStr(run, "id")
@@ -825,7 +1006,9 @@ proc main(): int =
     dispatchRun(root, store, run)
     if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
     showRun(run, flag(args, "json"))
-  of "logs": logs(root, store, at(args, 1, "Campaign or project required"), flag(args, "follow"))
+  of "logs", "view":
+    let selector = at(args, 1, "Campaign or project required")
+    logs(root, store, selector, flag(args, "follow"), command == "view" and selector == "all")
   of "stop":
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     if run.hasKey("native"):

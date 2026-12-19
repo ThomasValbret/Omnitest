@@ -1,0 +1,10 @@
+{
+  "number": 1,
+  "commands": [
+    ["python3", "-c", "print('Premier contrôle')"],
+    ["python3", "-c", "print('Second contrôle')"]
+  ],
+  "timeout_seconds": 60,
+  "stop_on_error": false,
+  "redo": false
+}

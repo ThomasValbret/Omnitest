@@ -1,12 +1,21 @@
 # Implementation contract
 
-Linux first. One existing checkout per project, no automatic branch or worktree creation.
-Reports go to the central configured Git repository's existing `results` branch.
+Linux first. Manifest campaigns use an existing checkout and the configured results branch.
+[Numbered cards](FICHES.md) use isolated project copies by default, support non-Git
+projects, run test units in tmux, and may create a results branch. Their SQLite index
+records a completed test and its number in the same transaction. A failed preparation
+can be retried. A complete failure adds a sealed errorcard.json to the report bundle.
 All runtime source is Nim except the pytest event/collection adapter. Use standard Nim
 libraries and libsqlite3 via a small local binding; no Nimble dependency download.
 
 ## Module responsibilities
 
+- `cardspec.nim` and `cards.nim` parse and schedule contracts and resolve test workspaces.
+- `providers.nim` and `cardkeys.nim` select credentials by project and provider.
+- `github.nim` supplies the GitHub HTTPS authentication fallback.
+- `selfupdate.nim` checks the source checkout's upstream, builds a pinned commit with
+  a private Git index, verifies the candidate and atomically replaces the executable.
+  Update runs before opening campaign state. It only permits fast-forward merges.
 - `common.nim`, `storage.nim`: durable files, locks, process identities and SQLite storage.
 - `src/omnitest.nim`: CLI, background supervisor and user service installation.
 - `manifest.nim`, `environment.nim`, `adapters/omnitest_pytest.py`: project contracts, isolated profiles and language adapters.
@@ -129,7 +138,10 @@ under configured roots, directly or below arbitrary intermediate directories. St
 a checkout and exclude technical environment/cache directories, including `.sec`. Preserve existing aliases/profiles;
 optional valid manifest names take priority for new records, and name collisions get stable suffixes.
 Both `discover` and `projects` rescan. Their `--root` option persists the selected workspace root.
-The fresh default root prefers `/home/work` when present; `install.sh` configures it explicitly.
+The initial root is the parent of the installation. Explicit roots take priority.
+Configured folder suffixes also register local projects before their first commit.
+Online discovery preserves historical NimAgent operators even when a native manifest
+is missing. An offline inventory never fetches a remote.
 `projectAvailability(project): JsonNode` reports status, reason, hint, runnable, syncable, head_sha and branch.
 Discovery refreshes existing entries and retains unavailable ones with their diagnostics.
 Deduplicate physical checkout identities; distinct clones/worktrees stay distinct even with matching origins.
@@ -147,7 +159,7 @@ ignore only declared cleanup/output paths and Git metadata; no source changes wh
 
 ## Runtime API
 
-`createRun(root: string, store: Store, project: JsonNode, manifest: JsonNode, sha: string): JsonNode`.
+`createRun(root: string, store: Store, project: JsonNode, manifest: JsonNode, sha: string, card: JsonNode = nil): JsonNode`.
 `runCampaign(root: string, runId: string): int` opens own Store, holds per-project lock, resumes.
 `workerMain(root: string, specPath: string): int` independent attempt process, writes pid + final result.
 `startDetached(root: string, runId: string): int` starts same binary __run detached from terminal.

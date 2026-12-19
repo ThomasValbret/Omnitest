@@ -3,7 +3,7 @@
 import std/[os, json, strutils, strtabs]
 import posix
 import ./common, ./storage, ./environment, ./projects
-import ./native_projection
+import ./native_projection, ./github
 
 const ReportFiles = ["report.json", "report.md", "junit.xml"]
 
@@ -51,7 +51,8 @@ proc reportSecrets(root: string, run: JsonNode): seq[string] =
     return @[]
   let store = openStore(root)
   defer: store.close()
-  var project = getProject(store, common.getStr(run, "project"))
+  var project = if run.hasKey("card"): run["project_record"]
+    else: getProject(store, common.getStr(run, "project"))
   let manifest = nodeField(run, "manifest")
   if project.kind == JNull:
     project = %*{"name": common.getStr(run, "project"), "path": common.getStr(run, "path"),
@@ -75,6 +76,48 @@ proc maskStrings(node: JsonNode, secrets: seq[string]): JsonNode =
     for key, value in node: result[key] = maskStrings(value, secrets)
   else: result = node
 
+proc failureKind(unit: JsonNode): string =
+  let status = common.getStr(unit, "status")
+  if common.getStr(unit, "reason") == "stop_on_error": return "stopped_after_error"
+  case status
+  of "failed":
+    if common.getStr(unit, "kind") == "prepare": "preparation_failed" else: "test_failed"
+  of "timeout": "timeout"
+  of "crashed": "signal"
+  of "interrupted": "interrupted"
+  of "blocked":
+    if unit["attempts"].len > 0:
+      let last = unit["attempts"][unit["attempts"].len - 1]
+      if "executable is unavailable" in common.getStr(last, "reason"): return "missing_executable"
+    if "collection" in common.getStr(unit, "reason").toLowerAscii: return "collection_failed"
+    "blocked"
+  else: ""
+
+proc errorCard*(run: JsonNode): JsonNode =
+  ## Only controlled classifications and exit metadata may leave the machine.
+  if not run.hasKey("card") or not getBool(run, "execution_complete") or
+      common.getStr(run, "status") == "passed": return newJNull()
+  var failures = newJArray()
+  for unit in run["units"]:
+    if common.getStr(unit, "status") == "passed":
+      if common.getStr(unit, "kind") == "test": return newJNull()
+      continue
+    let kind = failureKind(unit)
+    if kind.len == 0 or kind == "stopped_after_error": continue
+    let entry = %*{"phase": unit["kind"], "unit": unit["id"], "cause": kind}
+    if unit.hasKey("selector"): entry["test"] = %common.getStr(unit, "selector").split('[')[0]
+    if unit["attempts"].len > 0:
+      let last = unit["attempts"][unit["attempts"].len - 1]
+      for field in ["exit_code", "signal", "duration_ms"]: copyScalar(last, entry, field)
+    failures.add entry
+  %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
+     "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
+     "failures": failures}
+
+proc reportFiles(run: JsonNode): seq[string] =
+  result = @ReportFiles
+  if errorCard(run).kind == JObject: result.add "errorcard.json"
+
 proc reportMetadata(run: JsonNode): JsonNode =
   ## An allowlist, not the persisted campaign with a few fields removed. Neither
   ## publication bookkeeping nor updated_at changes the immutable published run.
@@ -82,6 +125,11 @@ proc reportMetadata(run: JsonNode): JsonNode =
   for field in ["id", "project", "source_sha", "status", "created_at", "omnitest_version",
                 "manifest_digest", "profile", "profile_version"]:
     copyScalar(run, result, field)
+  if run.hasKey("card"):
+    result["card_number"] = run["card"]["number"]
+    result["session"] = run["card"]["session"]
+    result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
+    if errorCard(run).kind == JObject: result["error_card"] = %"errorcard.json"
   let repository = common.getStr(run, "source_repository")
   if repository.len > 0:
     validateRepositoryUrl(repository)
@@ -109,6 +157,10 @@ proc reportMetadata(run: JsonNode): JsonNode =
       for field in ["id", "kind", "status", "optional", "suite_id", "had_failure",
                     "cache_hit", "cached_from_run", "cached_at"]:
         copyScalar(unit, item, field)
+      if run.hasKey("card"):
+        if unit.hasKey("selector"): item["test"] = %common.getStr(unit, "selector").split('[')[0]
+        let cause = failureKind(unit)
+        if cause.len > 0: item["cause"] = %cause
       item["attempts"] = newJArray()
       let attempts = nodeField(unit, "attempts")
       if attempts.kind == JArray:
@@ -146,6 +198,10 @@ proc makeMarkdown(report: JsonNode): string =
     "- Tested source commit: `" & md(common.getStr(report, "source_sha")) & "`\n" &
     "- Campaign status: **" & md(common.getStr(report, "status")) & "**\n" &
     "- Created: " & md(common.getStr(report, "created_at")) & "\n"
+  if report.hasKey("card_number"):
+    result.add "- Card #" & $getInt(report, "card_number") & " (" & md(common.getStr(report, "session")) & ")\n"
+  if report.hasKey("error_card"):
+    result.add "- No successful test. See [errorcard.json](errorcard.json) for failure details.\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:
     if report.hasKey(field): result.add "- " & field & ": `" & md(common.getStr(report, field)) & "`\n"
   let host = nodeField(report, "host")
@@ -207,6 +263,13 @@ proc makeJunit(report: JsonNode): string =
     let status = common.getStr(unit, "status")
     case status
     of "passed": discard
+    of "blocked":
+      if common.getStr(unit, "cause") == "stopped_after_error":
+        inc skipped
+        cases.add "      <skipped message=\"stop_on_error\"/>\n"
+      else:
+        inc errors
+        cases.add "      <error message=\"blocked\"/>\n"
     of "failed":
       inc failures
       cases.add "      <failure message=\"Unit failed\"/>\n"
@@ -243,20 +306,24 @@ proc writeReports*(root: string, run: JsonNode): string =
     let seal = readJson(sealPath)
     if common.getStr(seal, "input_fingerprint") != inputFingerprint:
       raise newException(OmniError, "Sealed campaign results changed; use a new campaign identifier")
-    for filename in ReportFiles:
+    for filename in reportFiles(run):
       if not fileExists(result / filename) or
           common.getStr(seal["files"], filename) != digest(readFile(result / filename)):
         raise newException(OmniError, "Sealed campaign report is missing or corrupted")
     return
   # Apply known-value masking even to narrow metadata. Persist the final report
   # once so later credential rotation cannot change an immutable published run.
-  let report = maskStrings(metadata, reportSecrets(root, run))
+  let secrets = reportSecrets(root, run)
+  let report = maskStrings(metadata, secrets)
+  let failure = errorCard(run)
+  if failure.kind == JObject:
+    writeJson(result / "errorcard.json", maskStrings(failure, secrets))
   writeJson(result / "report.json", report)
   durableText(result / "report.md", makeMarkdown(report))
   durableText(result / "junit.xml", makeJunit(report))
   if getBool(run, "execution_complete"):
     var seal = %*{"input_fingerprint": inputFingerprint, "files": {}}
-    for filename in ReportFiles:
+    for filename in reportFiles(run):
       seal["files"][filename] = %digest(readFile(result / filename))
     writeJson(sealPath, seal)
 
@@ -293,8 +360,9 @@ proc publishDirectory(root: string, run: JsonNode, directory, prefix: string,
                       files: seq[string]): JsonNode =
   ensureState(root)
   let config = loadConfig(root)
-  let repository = common.getStr(config, "results_repository")
-  let branch = common.getStr(config, "results_branch", "results")
+  let destination = if run.hasKey("card"): run["card"] else: config
+  let repository = common.getStr(destination, "results_repository")
+  let branch = common.getStr(destination, "results_branch", "results")
   if repository.len == 0:
     return publication("pending", "Results repository is not configured")
   try:
@@ -303,11 +371,23 @@ proc publishDirectory(root: string, run: JsonNode, directory, prefix: string,
     return publication("blocked", "Invalid results repository", false)
   let native = nodeField(run, "native")
   let historical = common.getStr(nodeField(native, "execution"), "repository")
-  let cwd = if historical.len > 0 and dirExists(historical): historical
+  var cwd = if historical.len > 0 and dirExists(historical): historical
     else: common.getStr(run, "path")
-  if not dirExists(cwd): return publication("pending", "Project checkout is unavailable")
-  let lock = acquireLock(root / "locks" / "publish.lock")
+  if not run.hasKey("card") and not dirExists(cwd): return publication("pending", "Project checkout is unavailable")
+  var lock = -1.cint
+  for attempt in 0..600:
+    try:
+      lock = acquireLock(root / "locks" / "publish.lock")
+      break
+    except LockBusyError:
+      if not run.hasKey("card") or attempt == 600: raise
+      sleep(50)
   defer: releaseLock(lock)
+  if run.hasKey("card"):
+    # A local project may not have .git. Keep all technical refs in state.
+    cwd = root / "publish" / "cards.git"
+    if not dirExists(cwd):
+      discard checkedCmd(@["git", "init", "--bare", cwd], root, gitEnvironment())
   let index = root / "publish" / newId("index")
   var env = gitEnvironment()
   env["GIT_INDEX_FILE"] = index
@@ -327,10 +407,18 @@ proc publishDirectory(root: string, run: JsonNode, directory, prefix: string,
       # never forces a remote update; the subsequent push is always ordinary.
       let fetched = git(@["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", repository,
         "+" & remoteRef & ":" & privateRef], cwd, env)
+      var base = ""
       if fetched.code != 0:
-        return publication("pending", "Cannot fetch the existing results branch; check network, access and branch")
-      let base = gitMust(@["rev-parse", "--verify", privateRef & "^{commit}"], cwd, env)
-      case existingMatches(base, prefix, directory, cwd, env, files)
+        if githubHttps(repository) and authFailure(fetched.output):
+          result = publication("pending", githubError(repository))
+          result["auth_required"] = %true
+          return
+        if not run.hasKey("card") or
+            git(@["ls-remote", "--exit-code", "--heads", repository, remoteRef], cwd, env).code != 2:
+          return publication("pending", "Cannot fetch results. Check repository access and branch, then use omnitest publish.")
+      else:
+        base = gitMust(@["rev-parse", "--verify", privateRef & "^{commit}"], cwd, env)
+      case (if base.len == 0: 0 else: existingMatches(base, prefix, directory, cwd, env, files))
       of 1:
         result = publication("published", "Identical campaign results already exist", false)
         result["commit"] = %base
@@ -340,15 +428,20 @@ proc publishDirectory(root: string, run: JsonNode, directory, prefix: string,
       of -1:
         return publication("blocked", "Run identifier already exists with different results", false)
       else: discard
-      discard gitMust(@["read-tree", base], cwd, env)
+      discard gitMust(@["read-tree", if base.len == 0: "--empty" else: base], cwd, env)
       for filename in files:
         let blob = gitMust(@["hash-object", "-w", "--no-filters", directory / filename], cwd, env)
         discard gitMust(@["update-index", "--add", "--cacheinfo",
           "100644," & blob & "," & prefix & "/" & filename], cwd, env)
       let tree = gitMust(@["write-tree"], cwd, env)
-      let commit = gitMust(@["-c", "commit.gpgsign=false", "commit-tree", tree, "-p", base,
-        "-m", "Omnitest results " & common.getStr(run, "id")], cwd, env)
+      var args = @["-c", "commit.gpgsign=false", "commit-tree", tree]
+      if base.len > 0: args.add(@["-p", base])
+      let commit = gitMust(args & @["-m", "Omnitest results " & common.getStr(run, "id")], cwd, env)
       let pushed = git(@["push", "--porcelain", repository, commit & ":" & remoteRef], cwd, env)
+      if pushed.code != 0 and githubHttps(repository) and authFailure(pushed.output):
+        result = publication("pending", githubError(repository))
+        result["auth_required"] = %true
+        return
       if pushed.code == 0:
         let verified = git(@["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", repository,
           "+" & remoteRef & ":" & privateRef], cwd, env)
@@ -375,7 +468,7 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
   if common.getStr(run, "status") notin ["passed", "failed", "blocked", "interrupted"]:
     return publication("pending", "Campaign is not terminal", true)
   let directory = writeReports(root, run)
-  publishDirectory(root, run, directory, "runs/" & common.getStr(run, "id"), @ReportFiles)
+  publishDirectory(root, run, directory, "runs/" & common.getStr(run, "id"), reportFiles(run))
 
 proc publishNativeIndex*(root: string, run: JsonNode): JsonNode =
   ## Receipt updates have their own immutable identity; they never rewrite a

@@ -2,7 +2,7 @@
 ## The only deletion performed here is of explicitly declared, untracked outputs.
 import std/[os, json, strutils, strtabs, algorithm, sets, tables, httpclient, uri, sha1]
 import posix
-import ./common, ./storage, ./manifest
+import ./common, ./storage, ./manifest, ./github
 
 proc availability(status, reason, hint: string, runnable = false,
     syncable = false): JsonNode =
@@ -47,11 +47,12 @@ proc gitEnvironment*(): StringTableRef =
     if key notin ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
                   "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"]:
       result[key] = value
+  addGithubHelper(result)
   result["GIT_TERMINAL_PROMPT"] = "0"
   result["GIT_PAGER"] = "cat"
   result["LC_ALL"] = "C"
 
-proc git(args: seq[string], path: string, timeout = 120): tuple[output: string, code: int] =
+proc git*(args: seq[string], path: string, timeout = 120): tuple[output: string, code: int] =
   runCmd(@["git"] & args, path, gitEnvironment(), timeout)
 
 proc gitRaw(args: seq[string], path: string, timeout = 120): string =
@@ -63,7 +64,7 @@ proc gitRaw(args: seq[string], path: string, timeout = 120): string =
       common.getStr(issue, "hint"))
   response.output
 
-proc gitChecked(args: seq[string], path: string, timeout = 120): string =
+proc gitChecked*(args: seq[string], path: string, timeout = 120): string =
   gitRaw(args, path, timeout).strip
 
 proc validName(name: string): bool =
@@ -252,10 +253,28 @@ proc chooseManifest(project: JsonNode): string =
   discard safePath(path, result)
 
 proc currentSha*(project: JsonNode): string =
+  if project.hasKey("local_revision"): return common.getStr(project, "local_revision")
   gitChecked(@["rev-parse", "--verify", "HEAD^{commit}"], common.getStr(project, "path"))
 
+proc suffixes*(config: JsonNode): seq[string] =
+  if config.hasKey("suffixes"): strings(config["suffixes"]) else: @["work"]
+
+proc matchedSuffix(folder: string, endings: seq[string]): string =
+  let lower = folder.toLowerAscii
+  for ending in endings:
+    if ending.len > result.len and lower.endsWith(ending.toLowerAscii):
+      result = ending
+
+proc isWorkFolder(path: string, endings: seq[string]): bool =
+  matchedSuffix(path.lastPathPart, endings).len > 0
+
+proc localAvailability(path: string): JsonNode =
+  if not dirExists(path):
+    return availability("missing", "Dossier absent", "Restaurer le dossier du projet.")
+  availability("local", "Projet local sans Git", "Ajouter les sources et une omnicard ou testcard.", true)
+
 proc registerInspection(root: string, store: Store, inspection: CheckoutInspection,
-    name: string): JsonNode =
+    name: string, allowLocal = false): JsonNode =
   ensureState(root)
   let checkout = inspection.path
   if checkout.len == 0:
@@ -267,7 +286,8 @@ proc registerInspection(root: string, store: Store, inspection: CheckoutInspecti
           common.getStr(known, "checkout_identity") == inspection.identity):
       same = known
       break
-  if same.kind == JNull and not checkoutMarker(checkout) and not bareMarker(checkout):
+  let local = not checkoutMarker(checkout) and not bareMarker(checkout)
+  if local and (not dirExists(checkout) or not (allowLocal or isWorkFolder(checkout, suffixes(loadConfig(root))))):
     raise newException(OmniError, common.getStr(inspection.health, "reason") & ". " &
       common.getStr(inspection.health, "hint"))
   var alias = name
@@ -277,10 +297,9 @@ proc registerInspection(root: string, store: Store, inspection: CheckoutInspecti
     alias = common.getStr(same, "name")
   elif alias.len == 0:
     let parentName = parentDir(checkout).lastPathPart
-    let folderName = (if parentName.len > 4 and parentName.toLowerAscii.endsWith("work"):
-      parentName else: checkout.lastPathPart)
-    alias = (if folderName.toLowerAscii.endsWith("work") and folderName.len > 4:
-      folderName[0 ..< folderName.len - 4] else: folderName).toLowerAscii
+    let ending = matchedSuffix(parentName, suffixes(loadConfig(root)))
+    alias = (if ending.len > 0 and parentName.len > ending.len:
+      parentName[0 ..< parentName.len - ending.len] else: checkout.lastPathPart).toLowerAscii
     for candidate in [".omnitest.json", "omnitest.json"]:
       if fileExists(checkout / candidate):
         try:
@@ -301,7 +320,12 @@ proc registerInspection(root: string, store: Store, inspection: CheckoutInspecti
       ["ready", "unborn", "detached", "invalid_remote"]:
     result["remote"] = %inspection.remote
     result["branch"] = %inspection.branch
-  result["availability"] = registeredAvailability(result, inspection)
+  if local:
+    result["local"] = %true
+    result["availability"] = localAvailability(checkout)
+  else:
+    if result.hasKey("local"): result.delete("local")
+    result["availability"] = registeredAvailability(result, inspection)
   try: result["manifest"] = %chooseManifest(result)
   except OmniError:
     # Keep a reference to the checkout even when its manifest path is unsafe;
@@ -311,6 +335,56 @@ proc registerInspection(root: string, store: Store, inspection: CheckoutInspecti
 
 proc registerPath*(root: string, store: Store, path, name: string): JsonNode =
   registerInspection(root, store, inspectCheckout(path, allowParent = true), name)
+
+proc isEmptyDir*(path: string): bool =
+  for kind, child in walkDir(path, checkDir = true): return false
+  true
+
+proc initProject*(root: string, store: Store, source, name: string,
+                  parent = "", destination = ""): JsonNode =
+  ## Accept a future project as well as a remote. Never take over an occupied path.
+  let clone = source.contains("://") or source.startsWith("git@") or bareMarker(source)
+  if clone: validateRepositoryUrl(source)
+  let alias = if name.len > 0: name elif clone: repositoryName(source).toLowerAscii
+              else: source.lastPathPart
+  if not validName(alias): raise newException(OmniError, "Nom de projet invalide (lettres, chiffres, point, - ou _).")
+  let bases = strings(loadConfig(root)["roots"])
+  if parent.len > 0 and destination.len > 0:
+    raise newException(OmniError, "Choisir --parent ou --dest.")
+  var requested = destination
+  if not clone and requested.len == 0 and '/' in source: requested = source
+  if requested.len == 0 and parent.len == 0 and bases.len == 0:
+    raise newException(OmniError, "Définir une racine avec omnitest set root DOSSIER.")
+  let base = if requested.len > 0: parentDir(absolutePath(expandTilde(requested)).normalizedPath)
+    elif parent.len > 0: absolutePath(expandTilde(parent)).normalizedPath
+    else: absolutePath(expandTilde(bases[0])).normalizedPath
+  let endings = suffixes(loadConfig(root))
+  let folder = if requested.len > 0: base else: safePath(base, alias & endings[0])
+  let target = if requested.len > 0: safePath(folder, requested.lastPathPart)
+    elif clone: safePath(folder, repositoryName(source))
+    else: folder
+  let existing = getProject(store, alias)
+  if existing.kind != JNull:
+    if clone and common.getStr(existing, "remote") == source: return existing
+    if not getBool(existing, "local") or common.getStr(existing, "path") notin [folder, target]:
+      raise newException(OmniError, "Nom déjà enregistré. Choisir un autre nom avec --name.")
+  if fileExists(target) or (clone and dirExists(target) and existing.kind == JNull and not isEmptyDir(target)):
+    raise newException(OmniError, "Destination déjà occupée. Utiliser register pour un dépôt existant.")
+  createDir(folder)
+  if clone:
+    let url = if bareMarker(source): absolutePath(source) else: source
+    let args = @["clone", "--", url, target]
+    var response = git(args, folder, 600)
+    if response.code != 0 and authFailure(response.output) and promptGithub(url):
+      response = git(args, folder, 600)
+    if response.code != 0:
+      raise newException(OmniError, "Clonage impossible. " & githubError(url))
+  else:
+    createDir(target)
+  if clone and existing.kind != JNull and common.getStr(existing, "path") == folder:
+    existing["path"] = %target
+    putProject(store, existing)
+  registerInspection(root, store, inspectCheckout(target), alias, allowLocal = true)
 
 proc discoveryNote(path, message: string, quiet: bool) =
   if not quiet:
@@ -351,7 +425,7 @@ proc discoveryDirectories(path, base: string, quiet: bool): seq[string] =
     discoveryNote(path, "Cannot scan directory; check filesystem access", quiet)
   result.sort()
 
-proc collectCheckouts(path, base, statePath: string, quiet: bool,
+proc collectCheckouts(path, base, statePath: string, quiet: bool, endings: seq[string],
     candidates: var seq[string], visited: var HashSet[string]) =
   if path == statePath: return
   let identity = directoryIdentity(path)
@@ -362,13 +436,19 @@ proc collectCheckouts(path, base, statePath: string, quiet: bool,
     candidates.add path
     # A submodule or vendored checkout belongs to its containing project.
     return
+  let before = candidates.len
   for child in discoveryDirectories(path, base, quiet):
-    collectCheckouts(child, base, statePath, quiet, candidates, visited)
+    collectCheckouts(child, base, statePath, quiet, endings, candidates, visited)
 
-proc discoveryAlias(folder: string, trimWork = false): string =
+  # A Work wrapper normally denotes its checkout. Empty and non-Git
+  # projects must be addressable before the first commit as well.
+  if isWorkFolder(path, endings) and candidates.len == before:
+    candidates.add path
+
+proc discoveryAlias(folder: string, trim = ""): string =
   var source = folder.toLowerAscii
-  if trimWork and source.len > 4 and source.endsWith("work"):
-    source.setLen(source.len - 4)
+  if trim.len > 0 and source.len > trim.len:
+    source.setLen(source.len - trim.len)
   for c in source:
     if c in {'a'..'z', '0'..'9', '_', '.', '-'}:
       result.add c
@@ -385,18 +465,27 @@ proc aliasWithSuffix(alias, suffix: string): string =
 proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode] =
   let config = loadConfig(root)
   if not config.hasKey("roots"): return
+  let endings = suffixes(config)
   let statePath = expandFilename(root).normalizedPath
   var knownPaths = initTable[string, JsonNode]()
   var knownIdentities = initTable[string, JsonNode]()
   var usedNames = initHashSet[string]()
+  var oldWrappers = initHashSet[string]()
   var seen = initHashSet[string]()
   var included = initHashSet[string]()
   var visited = initHashSet[string]()
   var discovered: seq[JsonNode] = @[]
   for known in listProjects(store):
+    if known.hasKey("previous_wrappers"):
+      for path in strings(known["previous_wrappers"]): oldWrappers.incl path
     let inspection = inspectCheckout(common.getStr(known, "path"))
     let refreshed = parseJson($known)
-    refreshed["availability"] = registeredAvailability(known, inspection)
+    if getBool(known, "local") and checkoutMarker(inspection.path):
+      refreshed.delete("local")
+      refreshed["branch"] = %inspection.branch
+      refreshed["remote"] = %inspection.remote
+    refreshed["availability"] = if getBool(refreshed, "local"):
+        localAvailability(inspection.path) else: registeredAvailability(refreshed, inspection)
     if inspection.identity.len > 0:
       refreshed["checkout_identity"] = %inspection.identity
       refreshed["path"] = %inspection.path
@@ -424,12 +513,20 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
       if knownPaths.hasKey(candidate):
         includeProject(knownPaths[candidate])
         continue
+      if candidate == workspace and isWorkFolder(candidate, endings) and not checkoutMarker(candidate) and
+          not bareMarker(candidate):
+        if candidate in oldWrappers and isEmptyDir(candidate): return
+        for path in knownPaths.keys:
+          if path.startsWith(candidate & DirSep): return
       let inspection = inspectCheckout(candidate)
       if inspection.identity.len > 0 and knownIdentities.hasKey(inspection.identity):
         var known = knownIdentities[inspection.identity]
         if common.getStr(known["availability"], "status") == "missing":
           let previousPath = common.getStr(known, "path")
           let moved = parseJson($known)
+          if isWorkFolder(parentDir(previousPath), endings):
+            if not moved.hasKey("previous_wrappers"): moved["previous_wrappers"] = newJArray()
+            moved["previous_wrappers"].add(%parentDir(previousPath))
           moved["path"] = %inspection.path
           moved["availability"] = registeredAvailability(moved, inspection)
           putProject(store, moved)
@@ -444,9 +541,12 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
       # A direct checkout keeps its directory's name. A wrapper, at any
       # depth, gives its alias to the only checkout below it.
       let groupAlias = discoveryAlias(workspace.lastPathPart,
-        trimWork = candidate != workspace)
+        if candidate != workspace: matchedSuffix(workspace.lastPathPart, endings) else: "")
       let repoAlias = discoveryAlias(candidate.lastPathPart)
-      var preferred = (if candidates.len == 1: groupAlias else:
+      var preferred = (if isWorkFolder(candidate, endings) and not checkoutMarker(candidate):
+          discoveryAlias(candidate.lastPathPart, matchedSuffix(candidate.lastPathPart, endings))
+        elif workspace.lastPathPart.toLowerAscii in endings: repoAlias
+        elif candidates.len == 1: groupAlias else:
         aliasWithSuffix(groupAlias, repoAlias))
       # Keep the existing manifest-name convention, including its profile
       # association, when a valid manifest is already present. An absent or
@@ -480,7 +580,7 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
         if alias != preferred:
           discoveryNote(candidate, "Alias " & $(%preferred) &
             " is already in use; registered as " & $(%alias), quiet)
-        if common.getStr(inspection.health, "status") notin ["ready", "detached", "unborn", "bare"]:
+        if not getBool(project, "local") and common.getStr(inspection.health, "status") notin ["ready", "detached", "unborn", "bare"]:
           discoveryNote(candidate, common.getStr(inspection.health, "reason") & ". " &
             common.getStr(inspection.health, "hint"), quiet)
       except CatchableError as error:
@@ -502,13 +602,17 @@ proc discoverProjects*(root: string, store: Store, quiet = false): seq[JsonNode]
   bases.sort()
   for base in bases:
     if base == statePath or alreadyDiscovered(base): continue
-    if checkoutMarker(base) or bareMarker(base):
+    let installation = common.getStr(config, "installation", installationRoot())
+    let parentOfInstallation = parentDir(installation) == base
+    if not parentOfInstallation and (checkoutMarker(base) or bareMarker(base)):
       registerGroup(base, @[base])
     else:
       for workspace in discoveryDirectories(base, base, quiet):
+        if workspace == installation / "projects" or (workspace == installation and not checkoutMarker(workspace)):
+          continue
         if workspace == statePath or alreadyDiscovered(workspace): continue
         var candidates: seq[string] = @[]
-        collectCheckouts(workspace, base, statePath, quiet, candidates, visited)
+        collectCheckouts(workspace, base, statePath, quiet, endings, candidates, visited)
         registerGroup(workspace, candidates)
   result = discovered
 
@@ -526,7 +630,7 @@ proc addProject*(root: string, store: Store, url, name: string): JsonNode =
   let roots = (if config.hasKey("roots"): strings(config["roots"]) else: @[])
   let base = absolutePath(expandTilde(if roots.len > 0: roots[0] else: getHomeDir() / "work"))
   createDir(base)
-  let workspace = safePath(base, alias & "work")
+  let workspace = safePath(base, alias & suffixes(config)[0])
   createDir(workspace)
   let checkout = safePath(workspace, repoName)
   if dirExists(checkout) or fileExists(checkout):
@@ -615,7 +719,8 @@ proc syncProject*(root: string, project: JsonNode, lockHeld = false): tuple[sha:
     discard gitChecked(@["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", remote, expected], path, 600)
     if git(@["merge-base", "--is-ancestor", "HEAD", expected], path).code != 0:
       raise newException(OmniError, "Local branch is ahead or diverged; automatic synchronization is ff-only")
-    discard gitChecked(@["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-edit", expected], path)
+    discard gitChecked(@["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-edit",
+      "--no-autostash", "--no-overwrite-ignore", expected], path)
   if currentSha(project) != expected:
     raise newException(OmniError, "Checkout no longer matches the selected source revision")
   filename = chooseManifest(project)
@@ -688,8 +793,18 @@ proc nestedCheckoutSnapshot(path: string, visited: var HashSet[string]): string 
 
 proc projectSnapshot*(project: JsonNode): string =
   let path = common.getStr(project, "path")
-  let filename = chooseManifest(project)
-  let spec = loadManifest(safePath(path, filename))
+  # Cards are frozen separately. Generated files in a private copy are
+  # outputs, whereas changes to tracked inputs still invalidate a resume.
+  let card = project.hasKey("card_inputs")
+  if project.hasKey("local_revision"):
+    if not dirExists(path): raise newException(OmniError, "Dossier de test absent.")
+    var snapshot = ""
+    for item in strings(project["local_files"]):
+      let file = safePath(path, item)
+      snapshot.add(item & ":" & ($secureHashFile(file)) & "\n")
+    return digest(snapshot)
+  let filename = if card: "" else: chooseManifest(project)
+  let spec = if card: newJObject() else: loadManifest(safePath(path, filename))
   var exclusions = relativeList(spec, "cleanup", "paths") & relativeList(spec, "workspace", "ignore_paths")
   for excluded in exclusions:
     if excluded.len == 0 or excluded == "." or under(excluded, ".git"):
@@ -702,14 +817,14 @@ proc projectSnapshot*(project: JsonNode): string =
     if item.len > 0 and item notin tracked:
       tracked.incl item
       files.add item
-  let otherRaw = gitRaw(@["ls-files", "--others", "--exclude-standard", "-z"], path)
+  let otherRaw = if card: "" else: gitRaw(@["ls-files", "--others", "--exclude-standard", "-z"], path)
   for item in otherRaw.split('\0'):
     if item.len == 0 or item in tracked: continue
     var excluded = false
     for generated in exclusions:
       if under(item, generated): excluded = true
     if not excluded or item == filename: files.add item
-  if filename notin tracked and filename notin files:
+  if not card and filename notin tracked and filename notin files:
     # Offline first-use can have a local manifest not yet committed, including
     # an ignored one. Its instructions still belong to the frozen input.
     files.add filename
@@ -731,6 +846,7 @@ proc projectSnapshot*(project: JsonNode): string =
   digest(material)
 
 proc cleanProject*(project: JsonNode, manifest: JsonNode) =
+  if manifest["cleanup"]["paths"].len == 0: return
   let path = common.getStr(project, "path")
   let trackedRaw = gitRaw(@["ls-files", "--cached", "-z"], path)
   let tracked = trackedRaw.split('\0')
@@ -752,3 +868,28 @@ proc cleanProject*(project: JsonNode, manifest: JsonNode) =
   for full in paths:
     if dirExists(full): removeDir(full)
     elif fileExists(full): removeFile(full)
+
+proc updateRefs*(project: JsonNode, fastForward: bool) =
+  ## Only GitHub and local filesystem origins participate in card synchronization.
+  let remote = common.getStr(project, "remote")
+  if not (isGithub(remote) or localRemote(remote)): return
+  let health = projectAvailability(project)
+  if not getBool(health, "syncable"):
+    raise newException(OmniError, common.getStr(health, "reason") & " " & common.getStr(health, "hint"))
+  let path = common.getStr(project, "path")
+  let args = @["-c", "core.hooksPath=/dev/null", "fetch", "--no-write-fetch-head",
+    "--no-recurse-submodules", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*"]
+  var response = git(args, path)
+  if response.code != 0 and authFailure(response.output) and promptGithub(remote):
+    response = git(args, path)
+  if response.code != 0:
+    raise newException(OmniError, "Actualisation impossible. " & githubError(remote) &
+      " Utiliser --offline pour les versions locales.")
+  if not fastForward: return
+  let target = "refs/remotes/origin/" & common.getStr(project, "branch")
+  if git(@["rev-parse", "--verify", target], path).code != 0: return
+  if gitChecked(@["status", "--porcelain"], path).len > 0 or
+      git(@["merge-base", "--is-ancestor", "HEAD", target], path).code != 0:
+    raise newException(OmniError, "Références actualisées. Modifications locales ou historique divergent, dossier conservé.")
+  discard gitChecked(@["-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "--no-edit",
+    "--no-autostash", "--no-overwrite-ignore", target], path)

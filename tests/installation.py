@@ -50,9 +50,9 @@ class Installation(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
-    def installer(self, *arguments, ok=True):
+    def installer(self, *arguments, ok=True, source=REPOSITORY):
         return self.run_command([
-            "bash", REPOSITORY / "install.sh", "--prefix", self.prefix,
+            "bash", source / "install.sh", "--prefix", self.prefix,
             "--work-root", self.work, "--bin-dir", self.bin_dir,
             "--state", self.state, "--nim", NIM, *arguments,
         ], ok=ok, cwd=self.base)
@@ -128,6 +128,109 @@ class Installation(unittest.TestCase):
         self.assertFalse(list((self.prefix / "bin").glob(".omnitest-build.*")))
         self.assertFalse(list(self.bin_dir.glob(".omnitest-link.*")))
         self.assertEqual(self.command.resolve(), self.binary.resolve())
+
+    def test_update_tracks_upstream_without_reinstalling_or_losing_local_changes(self):
+        remote = self.base / "upstream"
+        checkout = self.base / "source checkout"
+
+        def git(repo, *args):
+            return self.run_command(["git", "-C", repo, *args]).stdout.strip()
+
+        def update(*args, ok=True, **extra_env):
+            return self.run_command([self.command, "--state", self.state, "update", *args],
+                                    cwd=remote, ok=ok, env={**self.env, **extra_env})
+
+        def snapshot():
+            return {p.relative_to(self.state): p.read_bytes()
+                    for p in self.state.rglob("*") if p.is_file()}
+
+        # A local remote and an unrelated current directory exercise Git and the
+        # installed symlink without contacting GitHub or changing this checkout.
+        shutil.copytree(REPOSITORY / "src", remote / "src")
+        for item in ("install.sh", "config.nims", "omnitest.nimble", ".gitignore"):
+            shutil.copyfile(REPOSITORY / item, remote / item)
+        git(remote, "init", "-b", "stable")
+        git(remote, "config", "user.name", "Omnitest update fixture")
+        git(remote, "config", "user.email", "fixture@localhost")
+        git(remote, "add", ".")
+        git(remote, "commit", "-m", "Original")
+        git(self.base, "clone", "-o", "upstream", remote, checkout)
+        git(checkout, "branch", "-m", "local")
+        self.project("first")
+        self.installer(source=checkout)
+        self.cli("set", "suffixes", "custom,work")
+        self.project("undiscovered")
+        before = snapshot()
+        original = git(checkout, "rev-parse", "HEAD")
+        original_inode = self.binary.stat().st_ino
+        version = self.cli("--version").stdout.strip().split()[1]
+        module = remote / "src/omnitest/common.nim"
+        module.write_text(module.read_text().replace(f'"{version}"', f'"{version}-updated"'))
+        git(remote, "commit", "-am", "New version")
+        target = git(remote, "rev-parse", "HEAD")
+
+        check = json.loads(update("--check", "--json").stdout)
+        self.assertEqual((check["status"], check["target"]), ("available", target))
+        self.assertEqual(git(checkout, "rev-parse", "HEAD"), original)
+        self.assertEqual(self.binary.stat().st_ino, original_inode)
+        dirty = checkout / "config.nims"
+        previous = dirty.read_bytes()
+        dirty.write_bytes(previous + b"# local change\n")
+        refused = update(ok=False)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("Modifications locales", refused.stderr)
+        self.assertEqual(dirty.read_bytes(), previous + b"# local change\n")
+        dirty.write_bytes(previous)
+        self.assertEqual(git(checkout, "rev-parse", "HEAD"), original)
+
+        with self.binary.open("rb") as old:
+            result = json.loads(update("--json").stdout)
+            self.assertEqual(result["status"], "updated")
+            self.assertNotEqual(self.binary.stat().st_ino, os.fstat(old.fileno()).st_ino)
+        self.assertEqual(git(checkout, "rev-parse", "HEAD"), target)
+        self.assertEqual(git(checkout, "branch", "--show-current"), "local")
+        self.assertEqual(self.command.resolve(), self.binary)
+        self.assertTrue(self.command.is_symlink())
+        self.assertEqual(snapshot(), before)
+        new_version = f"omnitest {version}-updated"
+        self.assertEqual(self.cli("--version").stdout.strip(), new_version)
+        updated_inode = self.binary.stat().st_ino
+        noop = json.loads(update("--json", NIM="/does/not/exist").stdout)
+        self.assertEqual(noop["status"], "up_to_date")
+        self.assertEqual(self.binary.stat().st_ino, updated_inode)
+
+        module.write_text('{.error: "simulated build failure".}\n')
+        git(remote, "commit", "-am", "Broken build")
+        failed = update(ok=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Compilation Nim", failed.stderr)
+        self.assertEqual(git(checkout, "rev-parse", "HEAD"), target)
+        self.assertEqual(self.binary.stat().st_ino, updated_inode)
+        self.assertEqual(self.cli("--version").stdout.strip(), new_version)
+        self.assertEqual(snapshot(), before)
+        self.assertFalse(list(self.binary.parent.glob(".omnitest-update-*")))
+
+        # If the user pulled sources independently the executable may still
+        # need a rebuild, even when both branches now point at the same commit.
+        git(checkout, "merge", "--ff-only", "upstream/stable")
+        self.assertEqual(json.loads(update("--check", "--json").stdout)["status"], "available")
+        missing = update(ok=False, NIM="/does/not/exist")
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("Nim introuvable", missing.stderr)
+        git(checkout, "-c", "user.name=Tester", "-c", "user.email=test@localhost",
+            "commit", "--allow-empty", "-m", "Local commit")
+        local = git(checkout, "rev-parse", "HEAD")
+        git(remote, "commit", "--allow-empty", "-m", "Different remote commit")
+        divergent = update(ok=False)
+        self.assertNotEqual(divergent.returncode, 0)
+        self.assertIn("Avance rapide impossible", divergent.stderr)
+        self.assertEqual(git(checkout, "rev-parse", "HEAD"), local)
+        git(checkout, "checkout", "--detach")
+        detached = update(ok=False)
+        self.assertNotEqual(detached.returncode, 0)
+        self.assertIn("HEAD détachée", detached.stderr)
+        self.assertEqual(self.binary.stat().st_ino, updated_inode)
+        self.assertEqual(snapshot(), before)
 
     def test_existing_directory_is_never_replaced_by_a_command(self):
         self.command.mkdir(parents=True)

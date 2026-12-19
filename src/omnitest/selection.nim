@@ -66,6 +66,8 @@ proc selectRun*(root: string, store: Store, selector: string): JsonNode =
   requireSelector(selector)
   result = getRun(store, selector)
   if result.kind != JNull: return
+  for candidate in listRuns(store):
+    if candidate.hasKey("card") and common.getStr(candidate["card"], "session") == selector: return candidate
   var records = listRuns(store, selector)
   if records.len > 0: return records[0]
   let project = projectByName(root, store, selector, refresh = false)

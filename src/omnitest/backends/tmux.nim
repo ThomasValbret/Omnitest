@@ -130,3 +130,29 @@ proc attachTmux*(root, runId: string, expected: JsonNode): int =
   defer: deallocCStringArray(cargs)
   discard posix.execv(argv[0].cstring, cargs)
   raise newException(OmniError, "Cannot attach to the native tmux session")
+
+proc startCardWorker*(root, session, spec: string): int =
+  ## The controller retains Git authentication outside tmux. Only the worker
+  ## reads card secrets, after it has claimed the existing launch permit.
+  let executable = getAppFilename()
+  var args = @["new-session", "-d", "-E", "-P", "-F", "#{pane_pid}",
+    "-s", session, "-c", root, "-e", "OMNITEST_HOME=" & root]
+  for key, value in nativeProtocolEnvironment():
+    args.add(@["-e", key & "=" & value])
+  # Never place proxy credentials in tmux arguments.
+  for key in PackageNetwork:
+    let value = getEnv(key)
+    if value.len > 0 and '@' notin value and '?' notin value and ';' notin value:
+      args.add(@["-e", key & "=" & value])
+  args.add(@[executable, "__worker", spec])
+  for arg in args:
+    if ';' in arg or '\0' in arg: raise newException(OmniError, "Délimiteur tmux interdit.")
+  # A previous worker may have sealed its result just before its pane exits.
+  for attempt in 0..10:
+    let launched = command(root, args)
+    if launched.code == 0:
+      try: return parseInt(launched.output.strip)
+      except ValueError: break
+    if "duplicate session" notin launched.output: break
+    sleep(50)
+  raise newException(OmniError, "Impossible de démarrer la session tmux de la fiche.")

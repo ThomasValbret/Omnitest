@@ -8,8 +8,8 @@ Install Omnitest from this source checkout.
 
 Usage: ./install.sh [options]
 
-  --prefix PATH          Installation directory (default: /home/work/Omnitest)
-  --work-root PATH       Directory to scan for project checkouts (default: /home/work)
+  --prefix PATH          Installation directory (default: this checkout)
+  --work-root PATH       Directory to scan for project checkouts (default: parent of the installation)
   --bin-dir PATH         Command link directory (default: ~/.local/bin)
   --state PATH           State directory (default: OMNITEST_HOME or ~/.local/state/omnitest)
   --nim PATH             Nim compiler (default: NIM or nim from PATH)
@@ -17,11 +17,12 @@ Usage: ./install.sh [options]
   --results-branch NAME  Override the results branch (fresh installation: results)
   --help                 Show this help
 
-Fresh configuration uses https://github.com/ThomasValbret/Omnitest.git, branch results.
+Cards default to the local results branch of this checkout. Manifest campaigns
+default to https://github.com/ThomasValbret/Omnitest.git, branch results.
 An existing results repository/branch is preserved unless explicitly overridden.
 The selected work root replaces the configured scan roots. State, profiles and
 registered projects are preserved. No service is installed and no tests are run.
-Native campaigns require tmux 3.2 or newer. Classic Nim/pytest/argv suites do not.
+Cards and native campaigns require tmux 3.2 or newer. Classic Nim/pytest/argv suites do not.
 USAGE
 }
 
@@ -37,8 +38,9 @@ require_value() {
 }
 
 initial_directory=$PWD
-install_prefix=/home/work/Omnitest
-work_root=/home/work
+source_root=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+install_prefix=$source_root
+work_root=
 command_bin_dir=${HOME:?HOME must be set}/.local/bin
 state_path=${OMNITEST_HOME:-"$HOME/.local/state/omnitest"}
 state_explicit=false
@@ -85,14 +87,13 @@ absolute_path() {
 }
 
 install_prefix=$(absolute_path "$install_prefix")
-work_root=$(absolute_path "$work_root")
+work_root=$(absolute_path "${work_root:-$(dirname -- "$install_prefix")}")
 command_bin_dir=$(absolute_path "$command_bin_dir")
 state_path=$(absolute_path "$state_path")
 [[ -n "$nim_executable" ]] || fail 'The Nim compiler must not be empty.'
 [[ -n "$results_repository" ]] || fail 'The results repository must not be empty.'
 [[ -n "$results_branch" ]] || fail 'The results branch must not be empty.'
 
-source_root=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [[ -f "$source_root/src/omnitest.nim" && -f "$source_root/config.nims" ]] ||
   fail 'Run the install.sh supplied with the Omnitest source checkout.'
 if [[ "$nim_executable" == */* ]]; then
@@ -134,10 +135,22 @@ installed_binary=$installed_bin_dir/omnitest
 command_path=$command_bin_dir/omnitest
 build_temporary=$(mktemp -d -- "$installed_bin_dir/.omnitest-build.XXXXXXXX")
 
+# In-place installations can move with their checkout. A separate prefix
+# needs the original source path, even when update runs from another repo.
+update_flags=("-d:OmnitestCompiler=$nim_executable")
+if [[ "$installed_bin_dir" != "$source_root/bin" ]]; then
+  update_flags+=("-d:OmnitestSource=$source_root")
+fi
+if [[ -e "$source_root/.git" ]] && revision=$(git -C "$source_root" rev-parse --verify HEAD 2>/dev/null); then
+  git -C "$source_root" diff --quiet HEAD -- src config.nims || revision+=-dirty
+  update_flags+=("-d:OmnitestRevision=$revision")
+fi
+
 printf 'Building Omnitest from %s\n' "$source_root"
 (
   cd -- "$source_root"
   "$nim_executable" c -d:release --hints:off --path:src \
+    "${update_flags[@]}" \
     "--nimcache:$build_temporary/nimcache" \
     "--out:$build_temporary/omnitest" src/omnitest.nim
 )
@@ -156,16 +169,19 @@ if [[ "$command_path" != "$installed_binary" ]]; then
   mv -fT -- "$link_temporary/omnitest" "$command_path"
 fi
 
-setup_arguments=(--state "$state_path" setup --root "$work_root")
+setup_arguments=(--state "$state_path" setup --root "$work_root" --installation "$(dirname -- "$installed_bin_dir")")
 if [[ "$results_repository_explicit" == true || ! -f "$state_path/config.json" ]]; then
   setup_arguments+=(--results-repo "$results_repository")
+  if [[ "$results_repository_explicit" == false ]]; then
+    setup_arguments+=(--card-results "$source_root")
+  fi
 fi
 if [[ "$results_branch_explicit" == true || ! -f "$state_path/config.json" ]]; then
   setup_arguments+=(--results-branch "$results_branch")
 fi
 "$installed_binary" "${setup_arguments[@]}"
 printf '\nDiscovering projects in %s\n' "$work_root"
-"$installed_binary" --state "$state_path" discover
+"$installed_binary" --state "$state_path" discover --offline
 
 printf '\nInstalled executable: %s\nCommand: %s\nState: %s\n' \
   "$installed_binary" "$command_path" "$state_path"
@@ -176,7 +192,7 @@ esac
 if [[ "$state_explicit" == true ]]; then
   printf 'To use this selected state in later commands:\n  export OMNITEST_HOME=%q\n' "$state_path"
 fi
-printf 'Installation complete. Start a campaign with: omnitest <project>\n'
+printf 'Installation complete. Run cards with: omnitest run\n'
 if ! command -v tmux >/dev/null 2>&1; then
-  printf 'Native campaign prerequisite: install tmux 3.2 or newer before using a tmux campaign.\n'
+  printf 'Card and native campaign prerequisite: install tmux 3.2 or newer before using a tmux campaign.\n'
 fi

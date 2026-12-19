@@ -2,7 +2,7 @@
 ## Values remain in memory; this module never imports, writes or changes them.
 import std/[json, os, sets, strtabs, strutils]
 import posix
-import ./common
+import ./common, ./providers
 
 type ProjectSecrets* = object
   status*: string
@@ -10,7 +10,7 @@ type ProjectSecrets* = object
   section*: string
   values*: StringTableRef
 
-const DefaultSecretsFile = "/home/work/.sec/.yek"
+const DefaultSecretsFile* = "/home/work/.sec/.yek"
 
 proc canonicalProject*(name: string): string =
   result = name.strip.toLowerAscii
@@ -73,7 +73,7 @@ proc parseYek*(data, projectName: string): ProjectSecrets =
       value = value[1 ..< value.high]
     if current == result.section: result.values[name] = value
 
-proc readSecretsFile(path: string, missing: var bool): string =
+proc readSecretsFile*(path: string, missing: var bool): string =
   # Open once and reject non-regular files before reading. O_NONBLOCK keeps a
   # mistakenly configured FIFO from hanging the CLI; regular files ignore it.
   let descriptor = posix.open(path.cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK)
@@ -117,5 +117,13 @@ proc projectSecrets*(root: string, project: JsonNode): ProjectSecrets =
   if missing:
     result.status = "missing"
     return
-  result = parseYek(contents, projectName)
+  if path.toLowerAscii.endsWith(".md"):
+    result = emptySecrets(projectName, "unmatched")
+    for entry in parseMarkdown(contents, projectName, @[]):
+      if entry.priority != high(int): continue
+      result.section = entry.section
+      result.status = "matched"
+      if not result.values.hasKey(entry.variable): result.values[entry.variable] = entry.value
+  else:
+    result = parseYek(contents, projectName)
   result.source = source

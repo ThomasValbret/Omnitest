@@ -57,6 +57,8 @@ proc openStore*(root: string): Store =
       CREATE TABLE IF NOT EXISTS native_requests(project TEXT NOT NULL,
         request_id TEXT NOT NULL, run_id TEXT NOT NULL UNIQUE,
         PRIMARY KEY(project,request_id), FOREIGN KEY(run_id) REFERENCES runs(id));
+      CREATE TABLE IF NOT EXISTS card_index(project TEXT NOT NULL, number TEXT NOT NULL,
+        run_id TEXT NOT NULL, PRIMARY KEY(project, number), FOREIGN KEY(run_id) REFERENCES runs(id));
       PRAGMA user_version=2;
     """)
     setFilePermissions(root / "state.sqlite3", {fpUserRead, fpUserWrite})
@@ -212,6 +214,19 @@ proc validateRun(run: JsonNode, id: string) =
     validateProject(run["project_record"], project, context & " project snapshot")
     if common.getStr(run["project_record"], "path") != common.getStr(run, "path"):
       invalidRecord(context, "project snapshot path differs from campaign path")
+  if run.hasKey("card"):
+    let card = requireKind(run, "card", JObject, context)
+    if requireKind(card, "number", JInt, context).getBiggestInt < 0:
+      invalidRecord(context, "invalid card number")
+    if not validRecordId(requireString(card, "session", context)):
+      invalidRecord(context, "invalid card session")
+    discard requireString(card, "results_branch", context)
+    discard requireString(card, "results_repository", context)
+    let inputs = requireKind(requireKind(run, "project_record", JObject, context),
+                             "card_inputs", JObject, context)
+    for key in ["selected", "providers"]: discard requireArray(inputs, key, JString, context)
+    if run["project_record"].hasKey("local_revision"):
+      discard requireArray(run["project_record"], "local_files", JString, context)
   if native:
     if requireKind(manifest, "schema_version", JInt, context).getInt != 2:
       invalidRecord(context, "native campaign requires a v2 manifest")
@@ -294,10 +309,28 @@ proc putRun*(store: Store, run: JsonNode) =
   if not run.hasKey("created_at"): run["created_at"] = %nowIso()
   run["updated_at"] = %nowIso()
   validateRun(run, id)
-  discard execute(store, """INSERT INTO runs(id,project,created_at,updated_at,status,document)
-    VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,
-    status=excluded.status,document=excluded.document""",
-    @[id, common.getStr(run, "project"), common.getStr(run, "created_at"), common.getStr(run, "updated_at"), common.getStr(run, "status"), $run])
+  let indexCard = run.hasKey("card") and getBool(run, "execution_complete") and
+    common.getStr(run, "status") in ["passed", "failed"]
+  # A crash cannot make a completed test eligible for a second execution.
+  if indexCard: rawExec(store, "SAVEPOINT card_completion")
+  try:
+    discard execute(store, """INSERT INTO runs(id,project,created_at,updated_at,status,document)
+      VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET updated_at=excluded.updated_at,
+      status=excluded.status,document=excluded.document""",
+      @[id, common.getStr(run, "project"), common.getStr(run, "created_at"), common.getStr(run, "updated_at"), common.getStr(run, "status"), $run])
+
+    if indexCard:
+      discard execute(store, """INSERT INTO card_index(project,number,run_id) VALUES(?,?,?)
+        ON CONFLICT(project,number) DO UPDATE SET run_id=excluded.run_id""",
+        @[common.getStr(run, "project"), $getInt(run["card"], "number"), id])
+    if indexCard: rawExec(store, "RELEASE card_completion")
+  except:
+    if indexCard: rawExec(store, "ROLLBACK TO card_completion; RELEASE card_completion")
+    raise
+
+proc cardCompleted*(store: Store, project: string, number: int): bool =
+  execute(store, "SELECT run_id FROM card_index WHERE project=? AND number=?",
+    @[project, $number]).len > 0
 
 proc getRun*(store: Store, id: string): JsonNode =
   let rows = execute(store, "SELECT document FROM runs WHERE id=?", @[id])

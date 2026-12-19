@@ -72,6 +72,39 @@ class CLIResilience(unittest.TestCase):
         self.cli("register", path, "--name", name)
         return path
 
+    def test_init_by_name_discovers_existing_checkout_before_creating_a_folder(self):
+        project = self.work / "widgetwork" / "repo"
+        project.mkdir(parents=True)
+        self.git(project, "init", "-b", "main")
+        (project / "widget.nimble").touch()
+        (project / "pyproject.toml").touch()
+        (project / "uv.lock").touch()
+        self.cli("init", "widget")
+        generated = json.loads((project / ".omnitest.json").read_text())
+        self.assertEqual(generated["name"], "widget")
+        self.assertEqual(generated["tests"][0]["argv"], ["nimble", "test", "-y"])
+        self.assertEqual(generated["suites"][0]["argv"], ["uv", "run", "--locked", "pytest"])
+        self.assertEqual(len(json.loads(self.cli("projects", "--json").stdout)), 1)
+
+    def test_run_finds_first_manifest_on_remote_branch(self):
+        repo = self.repository("remote", "upstream", manifest=False)
+        checkout = self.work / "client"
+        self.git(self.work, "clone", repo, checkout)
+        self.cli("register", checkout, "--name", "client")
+        self.manifest(repo)
+        self.git(repo, "add", ".omnitest.json")
+        self.git(repo, "commit", "-m", "Add first manifest after registration")
+        result = json.loads(self.cli("run", "client", "--wait", "--json").stdout)
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["source_sha"], self.git(repo, "rev-parse", "HEAD"))
+
+    def test_logs_all_remains_a_project_selector(self):
+        self.repository("other", "other")
+        self.repository("all", "all")
+        for name in ("other", "all"):
+            self.cli("run", name, "--wait", "--offline")
+        self.assertEqual(self.cli("logs", "all").stdout.count("fixture passed"), 1)
+
     def test_alias_environment_check_without_manifest_and_without_scan_noise(self):
         path = self.repository(manifest=False)
         for directory in ("JSON", "prompts", "wordlist", "Omnitestwork"):

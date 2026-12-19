@@ -1,6 +1,6 @@
 ## Local per-project environment profiles. Secrets are never part of a manifest.
 import std/[os, json, strtabs, strutils, sequtils, algorithm, times]
-import ./common, ./yek
+import ./common, ./yek, ./cardkeys
 
 const BaseInherited = ["PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR"]
 
@@ -131,7 +131,7 @@ proc snapshotEnvironment*(root: string, project: JsonNode, manifest: JsonNode,
   ## Values and redaction material come from the same profile/source reads.
   ## This object stays in memory; it must never be serialized into run state.
   let profile = readProfile(root, profileName(project, manifest))
-  let selected = projectSecrets(root, project)
+  let selected = if project.hasKey("card_inputs"): cardSecrets(project) else: projectSecrets(root, project)
   makeSnapshot(environmentNode(manifest), profile, selected, strict)
 
 proc buildEnvironment*(root: string, project: JsonNode,
@@ -267,3 +267,23 @@ proc redact*(text: string, secrets: seq[string]): string =
   result.add(text[cursor..<first])
   result.add("[REDACTED]")
   result.add(text[limit..<text.len])
+
+proc safeLogPrefix*(data: string, secrets: seq[string], final: bool): tuple[text: string, consumed: int] =
+  var longest = 0
+  for secret in secrets: longest = max(longest, secret.len)
+  var boundary = if final: data.len else: max(0, data.len - max(0, longest - 1))
+  # Withhold an incomplete suffix and any complete match crossing the boundary;
+  # a key written over multiple stdout writes must never escape in fragments.
+  var adjusted = true
+  while adjusted:
+    adjusted = false
+    for secret in secrets:
+      if secret.len == 0: continue
+      var found = data.find(secret)
+      while found >= 0 and found < boundary:
+        if found + secret.len > boundary:
+          boundary = found
+          adjusted = true
+        found = data.find(secret, found + 1)
+  result.consumed = boundary
+  if boundary > 0: result.text = redact(data[0..<boundary], secrets)

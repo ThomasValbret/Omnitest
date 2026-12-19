@@ -6,7 +6,9 @@ type
   OmniError* = object of CatchableError
   LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.2.0"
+const OmnitestVersion* = "0.3.0"
+const PackageNetwork* = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
+  "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "PIP_CACHE_DIR"]
 
 proc cFlock(fd, operation: cint): cint {.importc: "flock", header: "<sys/file.h>".}
 const LockExclusive = 2.cint
@@ -100,11 +102,11 @@ proc readJson*(path: string): JsonNode =
   except CatchableError:
     raise newException(OmniError, "Cannot read JSON file: " & path)
 
-proc defaultWorkRoot*(): string =
-  ## Prefer the shared workspace layout when it is present. An explicit setup
-  ## or discovery --root always wins and is saved in the user's configuration.
-  if dirExists("/home/work"): "/home/work"
-  else: getHomeDir() / "work"
+proc installationRoot*(): string =
+  let directory = getAppDir()
+  if directory.lastPathPart == "bin": parentDir(directory) else: directory
+
+proc defaultWorkRoot*(): string = parentDir(installationRoot())
 
 proc defaultConfig(): JsonNode =
   %*{"roots": [defaultWorkRoot()], "results_repository": "",
@@ -122,6 +124,17 @@ proc completeConfig(value: JsonNode): JsonNode =
   result = value.copy()
   for field, fallback in defaultConfig():
     if not result.hasKey(field): result[field] = fallback
+  if result.hasKey("suffixes"):
+    if result["suffixes"].kind != JArray or result["suffixes"].len == 0:
+      invalidConfig("suffixes", "expected a non-empty list")
+    for suffix in result["suffixes"]:
+      if suffix.kind != JString or suffix.getStr.len == 0 or suffix.getStr in [".", ".."] or
+          not suffix.getStr.allCharsInSet(IdentChars + {'.', '-'}):
+        invalidConfig("suffixes", "invalid directory suffix")
+  for key in ["installation", "card_branch", "card_results"]:
+    if result.hasKey(key) and (result[key].kind != JString or result[key].getStr.len == 0 or
+        '\0' in result[key].getStr):
+      invalidConfig(key, "expected a non-empty string")
   if result["roots"].kind != JArray:
     invalidConfig("roots", "expected an array of directory paths (an empty array disables discovery)")
   for entry in result["roots"]:

@@ -377,6 +377,27 @@ class RuntimeRecovery(unittest.TestCase):
         self.assertEqual(marker.read_text().splitlines(), ["start", "start"])
         self.assertTrue(next_marker.exists())
 
+    def test_completed_card_does_not_hide_interrupted_manifest_campaign(self):
+        started = self.base / "started"
+        self.setup_manifest([self.unit("recover",
+            f"import pathlib,time; p=pathlib.Path({str(started)!r}); "
+            "first=not p.exists(); p.touch(); time.sleep(20 if first else 0)", max_attempts=2)])
+        self.start()
+        self.until(started.exists)
+        self.cli("stop", "fixture")
+        previous = self.finished()
+        self.assertEqual(previous["status"], "interrupted")
+        # A local numbered contract outside the checkout leaves the frozen
+        # manifest inputs unchanged. It can complete in between two attempts.
+        (self.repo.parent / "testcard-1.json").write_text(json.dumps(
+            {"command": ["true"], "test_dir": True}))
+        card, = json.loads(self.cli("run", "--wait", "--offline", "--no-publish", "--json").stdout)
+        self.assertEqual(card["status"], "passed")
+        resumed = json.loads(self.cli("fixture", "--wait", "--offline", "--json").stdout)
+        self.assertEqual(resumed["id"], previous["id"])
+        self.assertEqual(resumed["status"], "passed")
+        self.assertEqual(len(self.runs()), 2)
+
     def test_wrong_toolchain_version_blocks_before_tests(self):
         marker = self.base / "must-not-run"
         self.setup_manifest([

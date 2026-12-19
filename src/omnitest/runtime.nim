@@ -1,6 +1,7 @@
 ## Durable, single-checkout campaign execution for Linux.
 ## The controller owns SQLite. Independent workers own atomic attempt files.
 import std/[json, os, strutils, strtabs, times, monotimes, posix]
+import ./backends/tmux
 import ./[common, storage, manifest, environment, projects, publisher, cache]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
@@ -186,6 +187,24 @@ proc workerResult(spec: JsonNode, status: string, started: string,
      "duration_ms": elapsed, "exit_code": code, "signal": signal,
      "reason": reason, "log_path": field(spec, "log_path")}
 
+proc drainOutput(fd: cint, output: File, buffer: var string, secrets: seq[string],
+                 final = false): bool =
+  var data: array[16384, char]
+  while true:
+    let count = posix.read(fd, addr data[0], data.len)
+    if count < 0 and errno == EINTR: continue
+    if count <= 0: break
+    let size = buffer.len
+    buffer.setLen(size + count)
+    copyMem(addr buffer[size], addr data[0], count)
+    result = true
+    if not final and buffer.len >= 262144: break
+  if result or final:
+    let safe = safeLogPrefix(buffer, secrets, final)
+    output.write(safe.text)
+    output.flushFile()
+    buffer = buffer[safe.consumed..^1]
+
 proc workerMain*(root: string, specPath: string): int =
   ## This process intentionally never opens SQLite. A killed controller cannot
   ## stop its test, consume its pipes or lose its final result.
@@ -232,9 +251,18 @@ proc workerMain*(root: string, specPath: string): int =
     if environmentFingerprint(snapshot.env) != field(spec, "environment_fingerprint"):
       raise newException(OmniError, "Effective environment changed; create a new campaign")
     let env = snapshot.env
+    if project.hasKey("card_inputs"):
+      env["TMUX"] = getEnv("TMUX")
+      env["OMNITEST_SESSION"] = field(project["card_inputs"], "session")
     env["OMNITEST_ATTEMPT_ID"] = field(spec, "attempt_id")
     secrets = snapshot.secrets
     let unit = spec["unit"]
+    if project.hasKey("card_inputs") and field(unit, "kind") == "prepare":
+      for key in PackageNetwork:
+        if existsEnv(key): env[key] = getEnv(key)
+      if field(unit, "id") != "card-prepare":
+        for key in keys(env):
+          if env[key] in secrets: env[key] = ""
     let argv = strings(unit["argv"])
     if argv.len == 0:
       raise newException(OmniError, "Test command is empty")
@@ -247,6 +275,20 @@ proc workerMain*(root: string, specPath: string): int =
     let cenv = allocCStringArray(environmentValues)
     defer: deallocCStringArray(cenv)
 
+    # For cards, mask the stream before the first write to disk. A secret
+    # spanning two writes is withheld until its boundary is unambiguous.
+    let capture = project.hasKey("card_inputs")
+    var stream = [-1.cint, -1.cint]
+    var buffer = ""
+    var output: File
+    defer:
+      if output != nil: output.close()
+      for fd in stream:
+        if fd >= 0: discard posix.close(fd)
+    if capture:
+      output = open(field(spec, "log_path"), fmWrite)
+      if posix.pipe(stream) != 0 or fcntl(stream[0], F_SETFL, O_NONBLOCK) < 0:
+        raise newException(OmniError, "Impossible de préparer la sortie de la fiche.")
     var barrier: array[0..1, cint]
     if posix.pipe(barrier) != 0:
       raise newException(OmniError, "Cannot create test launch barrier")
@@ -260,7 +302,7 @@ proc workerMain*(root: string, specPath: string): int =
       if posix.setsid() < 0: immediateExit(125)
       # The lock outlives this worker if it crashes while its child survives.
       discard fcntl(executionFd, F_SETFD, 0)
-      closeDescriptorsExcept(@[barrier[0], executionFd])
+      closeDescriptorsExcept(@[barrier[0], executionFd, stream[1]])
       var token: char
       var readCount: int
       while true:
@@ -268,12 +310,21 @@ proc workerMain*(root: string, specPath: string): int =
         if readCount >= 0 or errno != EINTR: break
       discard posix.close(barrier[0])
       if readCount != 1 or token != 'G': immediateExit(125)
-      redirectToFile(field(spec, "log_path"))
+      if capture:
+        let input = posix.open("/dev/null", O_RDONLY)
+        if input < 0 or dup2(input, 0) < 0 or dup2(stream[1], 1) < 0 or dup2(stream[1], 2) < 0:
+          immediateExit(125)
+        discard posix.close(input)
+        discard posix.close(stream[1])
+      else: redirectToFile(field(spec, "log_path"))
       if posix.chdir(cwd.cstring) != 0: immediateExit(125)
       discard posix.execve(executable.cstring, cargs, cenv)
       immediateExit(127)
 
     discard posix.close(barrier[0])
+    if capture:
+      discard posix.close(stream[1])
+      stream[1] = -1
     metadata["task_pid"] = %int(task)
     metadata["task_identity"] = %processIdentity(int(task))
     metadata["group"] = %int(task)
@@ -309,10 +360,15 @@ proc workerMain*(root: string, specPath: string): int =
           if errno != EINTR: break
         taskFinished = true
         break
-      sleep(50)
+      if capture:
+        if not drainOutput(stream[0], output, buffer, secrets):
+          var descriptor = TPollfd(fd: stream[0], events: POLLIN)
+          discard poll(addr descriptor, 1, 50)
+      else: sleep(50)
     if not finishGroup(int(task)):
       releaseExecutionLock = false
       raise newException(OmniError, "Test descendants would not terminate")
+    if capture: discard drainOutput(stream[0], output, buffer, secrets, true)
     let elapsed = int((getMonoTime() - began).inMilliseconds)
     var finalStatus = "failed"
     var exitCode = -1
@@ -348,7 +404,7 @@ proc workerMain*(root: string, specPath: string): int =
         discard posix.close(executionFd)
 
 proc createRun*(root: string, store: Store, project: JsonNode,
-                manifest: JsonNode, sha: string): JsonNode =
+                manifest: JsonNode, sha: string, card: JsonNode = nil): JsonNode =
   let id = newId("run")
   let directory = runDirectory(root, id)
   createDir(directory)
@@ -374,6 +430,7 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "units": units, "suites_expanded": false, "complete": false,
     "execution_complete": false,
     "publication": {"status": "pending"}}
+  if card != nil: result["card"] = card
   persist(store, result, "campaign_created")
 
 proc consumeResult(attempt: JsonNode): JsonNode =
@@ -514,7 +571,9 @@ proc executeUnit(root: string, store: Store, run, project, unit: JsonNode) =
   unit["attempts"].add(attempt)
   unit["status"] = %"running"
   persist(store, run, "attempt_dispatching", %*{"unit": field(unit, "id"), "attempt": attemptId})
-  let pid = spawnDetached(root, @["__worker", specPath], directory / "worker.log")
+  let pid = if run.hasKey("card"):
+      startCardWorker(root, field(run["card"], "session"), specPath)
+    else: spawnDetached(root, @["__worker", specPath], directory / "worker.log")
   attempt["worker_pid"] = %pid
   attempt["worker_identity"] = %processIdentity(pid)
   attempt["status"] = %"running"
@@ -558,11 +617,20 @@ proc executeStage(root: string, store: Store, run, project: JsonNode, prepareOnl
       raise newException(OmniError, "Campaign stopped by request")
     var pending = 0
     var progressed = false
+    let stop = run.hasKey("card") and flag(run["card"], "stop_on_error")
+    var halted = false
     for unit in run["units"]:
       if fileExists(runDirectory(root, field(run, "id")) / "stop.request"):
         raise newException(OmniError, "Campaign stopped by request")
+      if stop and field(unit, "status") in ["failed", "timeout", "crashed", "blocked", "interrupted"]:
+        halted = true
       if (field(unit, "kind") == "prepare") != prepareOnly: continue
       if field(unit, "status") != "pending": continue
+      if halted:
+        unit["status"] = %"blocked"
+        unit["reason"] = %"stop_on_error"
+        persist(store, run, "stopped_after_error", %*{"unit": field(unit, "id")})
+        continue
       inc pending
       let dependency = dependencyState(run, unit)
       if dependency.blocked:
@@ -580,6 +648,7 @@ proc executeStage(root: string, store: Store, run, project: JsonNode, prepareOnl
           if field(unit, "kind") == "prepare" and field(unit, "status") == "passed":
             rememberPreparation(root, run, project, unit)
         progressed = true
+      if stop and field(unit, "status") notin ["passed", "pending"]: halted = true
     if pending == 0: break
     if not progressed:
       for unit in run["units"]:
@@ -652,6 +721,8 @@ proc outcome(run: JsonNode): string =
     if flag(unit, "optional"): continue
     if field(unit, "kind") == "test": inc requiredTests
     let status = field(unit, "status")
+    if run.hasKey("card") and field(unit, "kind") == "prepare" and status != "passed":
+      return "blocked"
     if status in ["failed", "crashed", "timeout"] or flag(unit, "had_failure"):
       return "failed"
     if status == "interrupted": interrupted = true
