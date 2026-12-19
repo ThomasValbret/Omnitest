@@ -46,6 +46,32 @@ class Cards(unittest.TestCase):
     def init(self, name):
         return Path(self.data("init", name)["path"])
 
+    def test_minimal_cards_and_isolation_between_projects(self):
+        project = self.init("minimal")
+        self.cli("config", "minimal", "command", "true")
+        self.cli("config", "minimal", "stop_on_error", "true")
+        card = project / "omnicard.json"
+        for invalid in [{}, {"project":"minimal"}, {"version":" ", "number":None},
+                        {"api_key":"do-not-print"}, {"providers":[], "environment":{}},
+                        {"redo":True, "stop_on_error":True}]:
+            card.write_text(json.dumps(invalid))
+            report = self.data("config", "minimal")
+            self.assertEqual(report["cards"], [])
+            self.assertIn("numéro du test", report["errors"][0])
+            self.assertNotIn("do-not-print", str(report))
+        for field in [{"command":"true"}, {"version":"v1"}, {"environment":"python"},
+                      {"start":"2030-01-01"}, {"providers":["ollama"]}]:
+            card.write_text(json.dumps(field))
+            self.assertEqual(self.data("config", "minimal")["cards"][0]["number"], 1)
+        card.write_text('{"number":7}')
+        (project / "testcard.md").write_text("Numéro du test = 8")
+        (project / "testcard-9.json").write_text("{}")
+        (self.init("empty") / "testcard").write_text("# modèle vide\nversion = ")
+        runs = self.data("run", "--wait", "--no-publish", code=2)
+        self.assertEqual([(r["project"], r["card_number"], r["status"]) for r in runs],
+                         [("minimal", n, "passed") for n in (7, 8, 9)])
+        self.assertEqual(self.data("run", "minimal", "--wait"), [])
+
     def test_documented_cards_and_french_checkboxes(self):
         path = self.init("exemple")
         for filename in ["omnicard.json", "testcard.md"]:

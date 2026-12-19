@@ -13,7 +13,8 @@ proc fieldName(raw: string): string =
     .replace(" ", "_").replace("-", "_").replace("’", "_").replace("'", "_")
   case key
   of "name", "project_name", "projet", "nom_du_projet", "nom", "project": "project"
-  of "number", "id", "numero", "numero_de_la_fiche", "fiche", "card_number": "number"
+  of "number", "id", "numero", "numero_de_la_fiche", "fiche", "card_number",
+     "numero_du_test", "numero_de_test", "test_number": "number"
   of "version", "version_testee", "version_teste", "ref": "version"
   of "start", "start_date", "date_de_depart", "date_de_debut", "debut": "start"
   of "end", "end_date", "date_de_fin", "fin": "end"
@@ -69,12 +70,12 @@ proc asBool*(value: JsonNode): bool =
     else: discard
   invalid("Booléen attendu (true ou false).")
 
-proc cardNumber*(filename: string): int =
+proc cardNumber*(filename: string, fallback = 1): int =
   let stem = if filename.toLowerAscii.endsWith(".json") or filename.toLowerAscii.endsWith(".md"):
       splitFile(filename).name else: filename
   var i = stem.len
   while i > 0 and stem[i-1] in Digits: dec i
-  if i == stem.len: return 1
+  if i == stem.len: return fallback
   positive(%stem[i..^1])
 
 proc isCard*(filename: string): bool =
@@ -104,7 +105,16 @@ proc window*(card: JsonNode): string =
   if common.getStr(card, "end", "9999") < current: return "expired"
   "ready"
 
-proc parseCard*(contents, filename, project: string): JsonNode =
+proc identifiesTest(fields: JsonNode): bool =
+  # A project name, credentials or control flags alone do not describe a test.
+  for key in ["version", "start", "end", "prepare", "command", "commands"]:
+    if fields.hasKey(key): return true
+  if fields.hasKey("providers") and fields["providers"].len > 0: return true
+  if fields.hasKey("environment") and (fields["environment"].kind == JString or
+      fields["environment"].len > 0): return true
+  getBool(fields, "test_dir") or common.getStr(fields, "test_dir").len > 0
+
+proc parseCard*(contents, filename, project: string, settingOnly = false): JsonNode =
   let data = contents.strip
   if data.len == 0 or data.len > 1024*1024 or '\0' in data:
     invalid("Contenu vide, binaire ou supérieur à 1 Mio.")
@@ -161,7 +171,12 @@ proc parseCard*(contents, filename, project: string): JsonNode =
     invalid("Le projet indiqué ne correspond pas au nom enregistré.")
   if common.getStr(result, "start") > common.getStr(result, "end", "9999"):
     invalid("La fin précède le début.")
-  if not result.hasKey("number"): result["number"] = %cardNumber(filename)
+  if not result.hasKey("number"):
+    let number = cardNumber(filename, -1)
+    if number < 0 and not settingOnly and not identifiesTest(result):
+      invalid("Précisez le numéro du test dans la fiche ou son nom, une version, une commande ou un autre paramètre de test.")
+    # Retain the original index of existing unnumbered cards.
+    result["number"] = %(if number < 0: 1 else: number)
   if not result.hasKey("providers"): result["providers"] = newJArray()
   if result.hasKey("commands") and result.hasKey("command"):
     invalid("Choisir command ou commands.")

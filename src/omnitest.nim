@@ -1,6 +1,6 @@
 import std/termios
 from posix import TPollfd, POLLIN, poll, read
-import omnitest/[cards, github, selfupdate]
+import omnitest/[cards, github, selfupdate, plans]
 import std/[os, strutils, json, tables, sets, monotimes, times, hashes]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publication, native_projection]
@@ -17,6 +17,8 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest config <project> [key value]
   omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval> <value>
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
+  omnitest prepare <project> [--recipe name|file] [--budget-usd amount] [--number N] [--key-file path]
+  omnitest run <project> --approve-plan <sha256> [--wait] [--no-publish]
   omnitest run [project] [--latest] [--wait] [--offline] [--no-publish] [--provider name]
   omnitest ps [--json] | view <session|all> [--follow | -f]
   omnitest add <git-url> [--name alias]
@@ -59,7 +61,8 @@ proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
     "latest", "pending", "once", "enable", "linger", "help", "version", "check"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
-    "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider"]
+    "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
+    "recipe", "budget-usd", "number", "approve-plan"]
   var i = 0
   while i < values.len:
     let item = values[i]
@@ -123,10 +126,17 @@ proc validateArguments(args: Arguments) =
     minimum = 3; maximum = 3
     allowed.add @["bindings", "context-parent", "key-file", "campaign"]
   of "__native-run": minimum = 3; maximum = 3
+  of "prepare":
+    minimum = 2; maximum = 2
+    allowed.add @["recipe", "budget-usd", "number", "key-file"]
   of "run":
     maximum = 2
-    allowed.add @["latest", "provider"]
-    allowed.add @["wait", "new", "offline", "suite", "no-publish", "campaign"]
+    allowed.add @["wait", "no-publish"]
+    if flag(args, "approve-plan"):
+      minimum = 2
+      allowed.add "approve-plan"
+    else:
+      allowed.add @["latest", "provider", "new", "offline", "suite", "campaign"]
   of "resume":
     minimum = 2; maximum = 2
     allowed.add "wait"
@@ -143,7 +153,7 @@ proc validateArguments(args: Arguments) =
   for argument in args.positional:
     if argument.strip.len == 0:
       raise newException(OmniError, "Project or campaign selector must be non-empty")
-  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file"]:
+  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file", "recipe", "budget-usd", "number", "approve-plan"]:
     if flag(args, option) and opt(args, option).strip.len == 0:
       raise newException(OmniError, "Option --" & option & " requires a non-empty value")
   for option in args.options.keys:
@@ -178,6 +188,7 @@ proc runSummary(run: JsonNode): JsonNode =
   if run.hasKey("card"):
     result["session"] = run["card"]["session"]
     result["card_number"] = run["card"]["number"]
+    if run["card"].hasKey("plan_sha256"): result["plan_sha256"] = run["card"]["plan_sha256"]
     result["test_dir"] = run["path"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
     if errorCard(run).kind == JObject:
@@ -230,7 +241,7 @@ proc campaignExit(run: JsonNode): int =
   of "failed": 1
   else: 2
 
-proc dispatchRun(root: string, store: Store, initial: JsonNode)
+proc dispatchRun(root: string, store: Store, initial: JsonNode, explicitResume = false)
 
 proc deliberateNativePause(run: JsonNode): bool =
   if not run.hasKey("native") or getBool(run, "execution_complete"): return false
@@ -311,7 +322,7 @@ proc selectSuite(parsed: JsonNode, selector: string) =
       if common.getStr(item, "id") in selected: kept.add item
     parsed[category] = kept
 
-proc dispatchRun(root: string, store: Store, initial: JsonNode) =
+proc dispatchRun(root: string, store: Store, initial: JsonNode, explicitResume = false) =
   let id = common.getStr(initial, "id")
   if not cardReady(store, initial): raise newException(LockBusyError, "Fiche précédente en cours.")
   if initial.hasKey("native"):
@@ -327,6 +338,16 @@ proc dispatchRun(root: string, store: Store, initial: JsonNode) =
     let current = getRun(store, id)
     if getBool(current, "execution_complete") and getBool(current, "complete"): return
     if identityAlive(common.getStr(current, "controller_identity")): return
+    if current.hasKey("card") and current["card"].hasKey("plan_sha256") and
+        common.getStr(current, "status") == "interrupted":
+      let approval = current["project_record"]["card_inputs"]["approval"]
+      if not explicitResume or not getBool(approval, "resumable"):
+        raise newException(OmniError, "Ce plan interrompu exige une reprise explicite et une recette compatible.")
+      if canonicalPlanHash(safePath(common.getStr(approval, "output"), "plan.json")) != common.getStr(approval, "plan_sha256"):
+        raise newException(OmniError, "Le plan a changé. Reprise refusée.")
+      for unit in current["units"]:
+        if common.getStr(unit, "status") == "interrupted": unit["status"] = %"pending"
+      if current.hasKey("reason"): current.delete("reason")
     let stopFile = root / "runs" / id / "stop.request"
     if fileExists(stopFile): removeFile(stopFile)
     current["complete"] = %false
@@ -568,12 +589,32 @@ proc runCards(root: string, store: Store, args: Arguments): int =
   let asJson = flag(args, "json")
   for project in projects:
     let name = common.getStr(project, "name")
-    # Previously submitted campaigns are recovered before any network access.
-    if allowManifest and pendingManifest(store, name, beforeScan = true).kind != JNull:
-      return startProject(root, store, name, args)
+    if flag(args, "approve-plan"):
+      let run = approvePlan(root, store, project, opt(args, "approve-plan"), not flag(args, "no-publish"))
+      dispatchRun(root, store, run)
+      runs.add run
+      continue
     try:
+      let drafts = listPlans(root, store, name)
+      var awaiting = false
+      for draft in drafts:
+        if common.getStr(draft, "status") == "awaiting_approval": awaiting = true
+      # Recover existing campaigns before any network access.
+      if allowManifest and not awaiting and pendingManifest(store, name, beforeScan = true).kind != JNull:
+        return startProject(root, store, name, args)
+      let approvalHint = "Plan en attente. Consulter omnitest config " & name &
+        " puis utiliser --approve-plan SHA256 pour approuver son lancement."
+      if awaiting and single and flag(args, "latest"): raise newException(OmniError, approvalHint)
       let scan = scanCards(root, project, flag(args, "offline"))
+      for draft in drafts:
+        for card in scan.cards:
+          if getInt(card.fields, "number") == getInt(draft, "number"):
+            raise newException(OmniError, "Numéro de fiche réservé par un plan. Choisissez un autre numéro.")
       if scan.cards.len == 0 and scan.errors.len == 0:
+        if single and awaiting: raise newException(OmniError, approvalHint)
+        if single and drafts.len > 0:
+          raise newException(OmniError, "Aucune fiche ordinaire. Consulter omnitest config " & name &
+            " pour les plans ou utiliser omnitest " & name & " pour le manifeste.")
         # The first manifest may have been committed upstream since registration.
         if allowManifest and not getBool(project, "local") and
             (manifestEntryExists(manifestPath(project)) or
@@ -841,8 +882,20 @@ proc main(): int =
   of "config":
     let project = projectByName(root, store, args.positional[1])
     let update = args.positional.len == 4
-    echo pretty(configureProject(root, store, project, if update: args.positional[2] else: "",
-      if update: args.positional[3] else: ""))
+    let report = configureProject(root, store, project, if update: args.positional[2] else: "",
+      if update: args.positional[3] else: "")
+    report["plans"] = listPlans(root, store, common.getStr(project, "name"))
+    if report["plans"].len > 0 and report.hasKey("hint"): report.delete("hint")
+    echo pretty(report)
+  of "prepare":
+    let project = projectByName(root, store, args.positional[1])
+    let report = preparePlan(root, store, project, opt(args, "recipe"), opt(args, "budget-usd"),
+                             opt(args, "key-file"), opt(args, "number"))
+    echo pretty(report)
+    if not flag(args, "json"):
+      echo "Plan préparé. Vérifiez le fichier plan.json et le plafond avant toute autorisation."
+      echo "Pour approuver et lancer cette exécution : omnitest run " & common.getStr(project, "name") &
+        " --approve-plan " & common.getStr(report, "plan_sha256") & " --wait"
   of "discover", "projects", "list":
     if flag(args, "root"):
       let config = loadConfig(root)
@@ -1003,7 +1056,7 @@ proc main(): int =
     if getBool(run, "execution_complete") and getBool(run, "complete"):
       showRun(run, flag(args, "json"))
       return campaignExit(run)
-    dispatchRun(root, store, run)
+    dispatchRun(root, store, run, explicitResume = true)
     if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
     showRun(run, flag(args, "json"))
   of "logs", "view":

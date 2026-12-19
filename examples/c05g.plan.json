@@ -1,0 +1,13 @@
+{
+  "runner": "scripts/qa/campaign_catalogue.py",
+  "generator": "scripts/qa/catalogue_omnicard.py",
+  "budget_required": true,
+  "resumable": true,
+  "providers": ["ollama"],
+  "key_file": true,
+  "settings_args": ["models"],
+  "parameters": {
+    "repetitions": 1,
+    "catalogue-tokens": 2048
+  }
+}

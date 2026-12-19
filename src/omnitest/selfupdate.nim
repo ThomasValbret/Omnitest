@@ -82,8 +82,11 @@ proc build(source, target, temp, candidate: string): string =
     raise newException(OmniError, "Le nouvel exécutable a échoué au contrôle --version. Version actuelle conservée.")
   probe.output.strip
 
+proc sourceRoot*(): string =
+  if OmnitestSource.len > 0: OmnitestSource else: installationRoot()
+
 proc updateOmnitest*(checkOnly, asJson: bool) =
-  let source = if OmnitestSource.len > 0: OmnitestSource else: installationRoot()
+  let source = sourceRoot()
   if not fileExists(source / "src/omnitest.nim") or
       not (fileExists(source / ".git") or dirExists(source / ".git")):
     raise newException(OmniError, "Dépôt Git source d’Omnitest introuvable dans " & source & ". Restaurez le clone d’origine.")

@@ -26,26 +26,6 @@ proc sameCheckout(first, second: string): bool =
     try: return sameFile(first, second)
     except OSError: preservationFailure("operator repository paths cannot be compared")
 
-proc canonicalPlanHash(path: string): string =
-  # Match NimAgent's Python JSON canonicalization, including Unicode escaping
-  # and floating point representation. This fixed isolated standard-library
-  # program reads one bounded regular plan; no project code or keys are loaded.
-  const script = """import hashlib,json,os,stat,sys
-fd=os.open(sys.argv[1],os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW)
-with os.fdopen(fd,'rb') as stream:
-    info=os.fstat(stream.fileno())
-    if not stat.S_ISREG(info.st_mode) or info.st_size>8388608: raise ValueError()
-    data=stream.read(8388609)
-    if len(data)>8388608: raise ValueError()
-    value=json.loads(data)
-print(hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest())
-"""
-  let checked = runCmd(@["python3", "-I", "-S", "-c", script, path],
-    env = nativeProtocolEnvironment(), timeoutSec = 15)
-  result = checked.output.strip
-  if checked.code != 0 or not validHex(result, 64):
-    preservationFailure("the existing native plan fingerprint cannot be verified")
-
 proc validateOperatorEvidence(directory: string, owner, plan: JsonNode): JsonNode =
   if owner.kind != JObject or plan.kind != JObject or
       common.getStr(owner, "protocol") != "nimagent-live-campaign/1" or

@@ -6,7 +6,7 @@ type
   OmniError* = object of CatchableError
   LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.3.0"
+const OmnitestVersion* = "0.4.0"
 const PackageNetwork* = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
   "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "PIP_CACHE_DIR"]
 

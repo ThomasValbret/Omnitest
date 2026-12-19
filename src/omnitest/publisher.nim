@@ -127,6 +127,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
     copyScalar(run, result, field)
   if run.hasKey("card"):
     result["card_number"] = run["card"]["number"]
+    if run["card"].hasKey("plan_sha256"): result["plan_sha256"] = run["card"]["plan_sha256"]
     result["session"] = run["card"]["session"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
     if errorCard(run).kind == JObject: result["error_card"] = %"errorcard.json"

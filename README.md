@@ -7,7 +7,7 @@ d’un projet Git ou d’un dossier local. **`omnitest run`** récupère les fic
 enregistrés, prépare les tests, les exécute sous tmux et publie leurs résultats.
 Les campagnes existantes avec manifeste `.omnitest.json` restent disponibles.
 
-**[Guide des fiches](docs/FICHES.md)** · [Exemple JSON](examples/omnicard.json) · [Exemple Markdown](examples/testcard.md)
+**[Guide des fiches](docs/FICHES.md)** · [Fiche minimale](examples/omnicard-7.json) · [Exemple JSON](examples/omnicard.json) · [Exemple Markdown](examples/testcard.md)
 
 ## Installation et premier test
 
@@ -92,11 +92,48 @@ propres lorsqu’elle est possible. `projects` ou `discover --offline` se limite
 local. `list` consulte le registre existant. `config NOM` indique les réglages spécifiques,
 les fiches, leur validité et leurs éventuelles erreurs.
 
+Une fiche peut contenir uniquement `{"number": 7}`. Omnitest applique les réglages
+du projet et détecte les tests. Une commande ou une version seule convient aussi.
+Sans numéro dans la fiche ni dans le nom du fichier, l'index conserve le numéro 1.
+Pour conserver l'historique d'une ancienne fiche vide, y inscrire `{"number": 1}`.
+Les [campagnes avec approbation](docs/FICHES.md#campagnes-avec-approbation) sont facultatives.
+
 `run` traite les fiches dans l’ordre numérique par projet. Les numéros terminés sont ignorés
 sauf si `redo` est activé. `stop_on_error` vaut `false` par défaut, afin de poursuivre les
 tests indépendants. Les résultats incluent les échecs. Quand aucun test ne réussit,
 Omnitest joint une fiche `errorcard.json` aux rapports. Consulter le [guide des fiches](docs/FICHES.md)
 pour les dates, les clés API, le choix du dossier et les branches de publication.
+
+## Préparer puis approuver une campagne
+
+Depuis la version 0.4.0, une [recette JSON](examples/c05g.plan.json) peut décrire une
+campagne qui exige une décision humaine. Pour C05g, enregistrer une copie propre de
+NimAgentLibrary qui contient les deux scripts de campagne. Garder toute copie utilisée
+par une campagne historique dans son état initial. Puis lancer depuis n’importe quel dossier
+
+```bash
+omnitest prepare nimagent --recipe c05g --budget-usd 3
+```
+
+Le programme de NimAgentLibrary compile le banc et exécute ses contrôles locaux sans
+appel à un modèle. Les 3 USD représentent un plafond d’exemple. Vérifier les modèles,
+les limites et la révision dans le fichier `plan.json` du répertoire `output` affiché.
+`omnitest config nimagent` retrouve le plan et son empreinte.
+
+**La commande suivante autorise les appels payants.** Remplacer `EMPREINTE_SHA256`
+par les 64 caractères du plan vérifié et lancer uniquement après accord.
+
+```bash
+omnitest run nimagent --approve-plan EMPREINTE_SHA256 --wait
+```
+
+Pour suivre la campagne dans un autre terminal, utiliser `omnitest view nimagent --follow`.
+Omnitest génère et vérifie la fiche en mémoire. Aucun fichier à copier dans le dépôt.
+Le service et `run --latest` ne peuvent pas approuver un plan. La commande courte
+`omnitest nimagent` continue d’utiliser le manifeste historique.
+
+Voir le [protocole des recettes](docs/FICHES.md#campagnes-avec-approbation) pour adapter
+ce fonctionnement à un autre projet, choisir le fichier de clés ou reprendre une campagne.
 
 ## Découverte et manifestes de campagne
 
@@ -122,6 +159,8 @@ omnitest setup --root /home/work \
 | Besoin | Commande |
 |---|---|
 | Exécuter les fiches numérotées des projets enregistrés | `omnitest run` |
+| Préparer la recette du projet, puis examiner le plan | `omnitest prepare NOM` puis `omnitest config NOM` |
+| Approuver et démarrer un plan précis | `omnitest run NOM --approve-plan EMPREINTE_SHA256` |
 | Reprendre la campagne en attente d’un projet, sinon lancer ses fiches ou, à défaut, son manifeste | `omnitest run NOM` |
 | Utiliser le manifeste même si le projet contient des fiches | `omnitest NOM` |
 | Sélectionner une suite classique ou une campagne native | `omnitest run NOM --suite ID` ou `omnitest run NOM --campaign ID` |

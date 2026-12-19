@@ -10,6 +10,7 @@ libraries and libsqlite3 via a small local binding; no Nimble dependency downloa
 
 ## Module responsibilities
 
+- `plans.nim` prepares recipes in private state, validates the selected plan, revision and generated arguments, and submits a single explicitly approved card. The project runner owns live credentials, accounting and replay protection.
 - `cardspec.nim` and `cards.nim` parse and schedule contracts and resolve test workspaces.
 - `providers.nim` and `cardkeys.nim` select credentials by project and provider.
 - `github.nim` supplies the GitHub HTTPS authentication fallback.

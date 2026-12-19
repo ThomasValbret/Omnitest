@@ -74,7 +74,23 @@ Une modification locale de la fiche a priorité sur une version publiée de mêm
 Entre fiches Git de même numéro, la date du dernier commit qui les a modifiées départage
 les versions. Un conflit non résolu est signalé.
 
-Tous les champs sont facultatifs. Un objet JSON vide `{}` demande la détection automatique.
+**Une seule information qui distingue le test suffit.** Un fichier `omnicard.json`
+peut contenir uniquement `{"number": 7}`. Omnitest complète les réglages à partir de
+la configuration du projet et de la détection automatique. Le numéro peut aussi
+figurer dans le nom du fichier, par exemple `testcard-7.json` contenant `{}`.
+En Markdown, une ligne `Numéro du test = 7` suffit.
+
+Sans numéro, préciser une version, une date, un environnement, une commande, un
+dossier de test ou un fournisseur. Le numéro implicite reste **1** pour conserver
+l'index des fiches existantes. Pour distinguer plusieurs tests du même projet et
+les lancer dans l'ordre, leur donner des numéros différents. Deux projets distincts
+peuvent employer les mêmes numéros.
+
+Une fiche sans numéro qui ne contient que le nom du projet, une clé ou des options
+de contrôle est signalée dans `omnitest config NOM`. Les autres fiches valides
+restent exécutables. Pour migrer une ancienne fiche `omnicard.json` contenant
+uniquement `{}`, écrire `{"number": 1}` pour conserver son historique.
+
 Le [modèle Markdown](../examples/testcard.md) utilise les libellés français et des cases à cocher.
 Les lignes acceptent `=` ou `:` comme séparateur.
 
@@ -192,3 +208,115 @@ uniquement dans l’état local.
 Avec `--wait`, le code 0 indique la réussite, 1 un échec de test et 2 un blocage, une
 fiche invalide ou une publication en attente. Sans cette option, le retour confirme
 la soumission. Une publication peut être reprise sans rejouer les tests.
+
+## Campagnes avec approbation
+
+Pour des essais payants ou une opération qui exige une validation humaine, une recette
+sépare la préparation locale du lancement. `omnitest plan NOM` conserve sa fonction de
+consultation des manifestes. `omnitest prepare NOM` exécute du code du projet et peut
+compiler le banc d'essai. Utiliser uniquement des scripts et des recettes de confiance.
+Omnitest réduit l'environnement transmis aux scripts. Ils conservent les droits de
+l'utilisateur sur la machine et le réseau.
+
+### Exemple C05g avec NimAgentLibrary
+
+Utiliser un dépôt enregistré, propre, à la révision examinée, contenant les scripts
+du [guide C05g](https://github.com/ThomasValbret/NimAgentLibrary/blob/main/docs/qa/catalogue_comparison.md).
+Conserver intact le dépôt d'une campagne historique en cours. Si besoin, enregistrer une
+copie distincte sous un autre alias et remplacer `nimagent` par cet alias. C05g demande
+notamment Nim 2.4 ou plus récent, Python 3, Git, un compilateur C et OpenSSL.
+
+```bash
+omnitest prepare nimagent --recipe c05g --budget-usd 3
+omnitest config nimagent
+```
+
+La [recette fournie](../examples/c05g.plan.json) fixe une répétition et 2 048 jetons
+de catalogue. Le plafond de 3 USD sert d'exemple et reste obligatoire pour cette recette.
+La préparation C05g utilise un fournisseur simulé. Omnitest choisit un numéro supérieur
+aux fiches locales connues, aux plans et à l'historique du projet. Pour choisir soi-même
+un numéro libre, ajouter par exemple `--number 501`. Pour spécifier le chemin du fichier
+de clés, ajouter `--key-file /chemin/prive/.yek` lors de la préparation. Sinon, le réglage
+`key_file` du projet puis le réglage général `secrets_file` s'appliquent dans cet ordre.
+
+Vérifier le plafond, les modèles, les limites et la révision dans `output/plan.json`.
+Le chemin exact de `output` et l'empreinte `plan_sha256` figurent dans la réponse.
+Une préparation identique retrouve le même plan. Une modification des paramètres
+demande une nouvelle préparation et une nouvelle approbation.
+
+**Seulement après cette vérification**, remplacer `EMPREINTE_SHA256` par l'empreinte
+complète pour autoriser les appels réels. Utiliser `--no-publish` si les rapports
+doivent rester locaux.
+
+```bash
+omnitest run nimagent --approve-plan EMPREINTE_SHA256 --wait
+```
+
+Depuis un autre terminal, suivre la session avec `omnitest view nimagent --follow`.
+Le programme C05g lit sa rubrique NimAgent dans le fichier de clés privé et applique
+son propre plafond. Omnitest ne lui substitue aucun fournisseur. Un plafond faible peut
+interrompre les essais avant la fin. Le résultat de la campagne et la qualité des réponses
+des modèles sont deux mesures distinctes.
+
+La fiche est produite en mémoire et transmise au moteur tmux habituel. Le service,
+`run` et `--latest` ne donnent jamais leur accord. Lorsqu'un plan attend une décision,
+`run NOM --latest` indique comment l'approuver. Les fiches ordinaires de numéros distincts
+restent accessibles avec `run`. La commande courte `omnitest NOM` reste réservée au manifeste.
+
+Conserver le dossier privé `$OMNITEST_HOME/plans/NOM/NUMERO/` et le dépôt au même endroit.
+La réponse de `config NOM` associe l'empreinte à l'état et à l'identifiant d'exécution.
+Après une interruption, utiliser `omnitest resume ID --wait` si le programme prend en charge
+la reprise. C05g vérifie ses reçus et son registre avant de continuer. Une seconde approbation
+du même plan est refusée. Les rapports Omnitest contiennent l'empreinte et la révision.
+Les données détaillées de C05g restent dans `output`, notamment `catalogue-comparison.json`
+et `summary.json` après exécution.
+
+### Adapter la recette à un projet
+
+Placer un fichier `.omnitest-plan.json` à la racine du dépôt et le versionner, ou sélectionner
+un fichier local avec `--recipe ./essai.json`. Le moteur ne recherche pas de recette dans
+les branches de fiches. Exemple minimal pour un programme qui prend en charge les deux phases
+sans générateur externe
+
+```json
+{
+  "runner": "qa/bench.py",
+  "parameters": {"repetitions": 2}
+}
+```
+
+Le programme doit être suivi par Git. Omnitest utilise Python 3 pour un fichier `.py`
+et lance directement les autres exécutables. Les arguments sont transmis séparément,
+sans interpréteur de commandes. Seul `runner` est obligatoire.
+
+| Champ | Rôle |
+|---|---|
+| `runner` | Programme du projet, en chemin relatif au dépôt. |
+| `parameters` | Options publiques. Un entier, une chaîne ou une liste de chaînes produit `--nom valeur …`. Réserver ce champ aux valeurs non secrètes. |
+| `budget_required` | Si vrai, impose `--budget-usd` positif avec au plus six décimales. |
+| `key_file` | Si vrai, transmet uniquement le chemin du fichier de clés au générateur et au programme lors du lancement. |
+| `providers` | Noms des fournisseurs que la fiche générée doit déclarer. Le programme charge ses propres identifiants. |
+| `generator` | Programme facultatif du projet qui émet une fiche JSON sur sa sortie standard. |
+| `settings_args` | Avec un générateur, liste des options supplémentaires dont les valeurs sont figées dans `plan.settings`, par exemple `["models"]`. Un tiret dans le nom correspond à un souligné dans le champ JSON. |
+| `resumable` | Activer uniquement si le programme sait vérifier les opérations déjà engagées et éviter les doubles dépenses. Valeur initiale `false`. |
+
+1. `prepare` appelle le programme avec `--prepare --output DIR`, le plafond éventuel
+   et les paramètres. Cette phase doit rester locale. Le programme écrit dans `DIR/plan.json`
+   un objet JSON de 8 Mio maximum avec `source_sha` ou `sdk_sha` égal à la révision Git.
+   Si un plafond est fourni, `budget_usd_micros` indique le même montant en millionièmes
+   de dollar. La liste `jobs` et l'entier `max_posts` permettent de résumer le volume prévu.
+2. L'empreinte est le SHA-256 du JSON canonique calculé en Python avec
+   `json.dumps(plan, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()`.
+   Elle est vérifiée avant et après génération, puis à l'exécution. Le programme doit
+   contrôler à son tour le plan et ses artefacts avant toute opération payante.
+3. Après approbation, la commande attendue est le même programme avec
+   `--live --output DIR --authorize-plan SHA`, les paramètres et, si demandés,
+   `--key-file CHEMIN` et `--budget-usd MONTANT`. Sans générateur, Omnitest construit
+   cette fiche directement. Sinon il appelle le générateur avec
+   `--output DIR --authorize-plan SHA --number N` et le chemin de clés éventuel.
+   La fiche doit cibler le même numéro et la même révision, avec `test_dir: true`,
+   `environment: "system"`, une seule entrée dans `commands` et aucune répétition automatique.
+   Les options doivent correspondre à la recette et aux champs déclarés du plan.
+4. Le programme gère le plafond réel, les reçus et la confidentialité de ses sorties.
+   Il renvoie 0 si l'exécution est qualifiée, 1 si elle échoue, 2 s'il refuse de démarrer.
+   Ne jamais écrire de secret dans une recette, un plan ou les sorties du programme.

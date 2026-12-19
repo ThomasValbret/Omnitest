@@ -2,7 +2,7 @@
 ## The controller owns SQLite. Independent workers own atomic attempt files.
 import std/[json, os, strutils, strtabs, times, monotimes, posix]
 import ./backends/tmux
-import ./[common, storage, manifest, environment, projects, publisher, cache]
+import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
 
@@ -243,6 +243,12 @@ proc workerMain*(root: string, specPath: string): int =
       if executionFd < 0: sleep(25)
     if executionFd < 0:
       raise newException(OmniError, "Project already has an active test process")
+    if project.hasKey("card_inputs") and project["card_inputs"].hasKey("approval"):
+      let approval = project["card_inputs"]["approval"]
+      if currentSha(project) != field(approval, "source_sha") or
+          gitChecked(@["status", "--porcelain"], field(project, "path")).len > 0 or
+          canonicalPlanHash(safePath(field(approval, "output"), "plan.json")) != field(approval, "plan_sha256"):
+        raise newException(OmniError, "Plan ou sources modifiés. Lancement refusé.")
     let manifest = spec["manifest"]
     let profile = field(spec, "profile")
     if profileVersion(root, profile) != field(spec, "profile_version"):
@@ -721,6 +727,9 @@ proc outcome(run: JsonNode): string =
     if flag(unit, "optional"): continue
     if field(unit, "kind") == "test": inc requiredTests
     let status = field(unit, "status")
+    if run.hasKey("card") and run["card"].hasKey("plan_sha256") and status == "failed" and
+        unit["attempts"].len > 0 and number(unit["attempts"][unit["attempts"].len-1], "exit_code") == 2:
+      return "blocked"
     if run.hasKey("card") and field(unit, "kind") == "prepare" and status != "passed":
       return "blocked"
     if status in ["failed", "crashed", "timeout"] or flag(unit, "had_failure"):
@@ -814,7 +823,9 @@ proc runCampaign*(root: string, runId: string): int =
     executeStage(root, store, run, project, false)
     validateFrozenEnvironment(root, run, project)
     run["status"] = %outcome(run)
-    run["execution_complete"] = %true
+    let interruptedPlan = run.hasKey("card") and run["card"].hasKey("plan_sha256") and
+      field(run, "status") == "interrupted"
+    run["execution_complete"] = %(not interruptedPlan)
     run["finished_at"] = %nowIso()
     persist(store, run, "campaign_finished", %*{"status": field(run, "status")})
   except CatchableError as error:

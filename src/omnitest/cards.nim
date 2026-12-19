@@ -286,11 +286,13 @@ proc destination(config, project, fields: JsonNode, offline: bool): JsonNode =
   %*{"results_repository": repo, "results_branch": branch}
 
 proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
-                  previous, alternative: string, offline, publish: bool): JsonNode =
+                  previous, alternative: string, offline, publish: bool,
+                  approval: JsonNode = nil): JsonNode =
   let config = loadConfig(root)
   let name = common.getStr(project, "name")
   let fields = card.fields.copy
   for key, value in projectOptions(project):
+    if approval != nil: break
     if key == "card_branch" or (key == "command" and fields.hasKey("commands")): continue
     if not fields.hasKey(key) or (key == "providers" and fields[key].len == 0): fields[key] = value
   let fromBranch = common.getStr(card.source, "branch").len > 0
@@ -302,11 +304,20 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
   metadata["masked_logs"] = %true
   metadata["session"] = %session
   metadata["after"] = %previous
-  let inputs = %*{"providers": fields["providers"], "session": session,
-    "key_file": keySource(root, common.getStr(card.source, "directory"), fields, not fromBranch or not card.fields.hasKey("key_file")), "explicit": fields.hasKey("key_file")}
-  if fields.hasKey("api_key"): inputs["inline"] = card.source
-  chooseKeys(inputs, name, alternative)
-  let sha = resolveVersion(project, common.getStr(fields, "version"), offline)
+  let inputs = %*{"providers": fields["providers"], "session": session}
+  if approval != nil:
+    # A planned runner owns credential loading, including project scope. Do
+    # not inject credentials or parse the user's key file on its behalf.
+    inputs["selected"] = newJArray()
+    inputs["approval"] = approval
+    metadata["plan_sha256"] = approval["plan_sha256"]
+  else:
+    inputs["key_file"] = %keySource(root, common.getStr(card.source, "directory"), fields,
+      not fromBranch or not card.fields.hasKey("key_file"))
+    inputs["explicit"] = %fields.hasKey("key_file")
+    if fields.hasKey("api_key"): inputs["inline"] = card.source
+    chooseKeys(inputs, name, alternative)
+  let sha = resolveVersion(project, common.getStr(fields, "version"), offline or approval != nil)
   let copy = workspace(project, fields, sha, common.getStr(config, "installation", installationRoot()),
                        session, fromBranch and card.fields.hasKey("test_dir"))
   copy["card_inputs"] = inputs
@@ -366,7 +377,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     else:
       let item = newJObject()
       item[key] = %value
-      settings[key] = parseCard($item, "omnicard", common.getStr(project, "name"))[key]
+      settings[key] = parseCard($item, "omnicard", common.getStr(project, "name"), settingOnly = true)[key]
     project["settings"] = settings
     putProject(store, project)
   result = %*{"project": common.getStr(project, "name"), "path": common.getStr(project, "path"),
