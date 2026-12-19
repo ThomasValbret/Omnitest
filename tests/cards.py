@@ -47,6 +47,90 @@ class Cards(unittest.TestCase):
     def init(self, name):
         return Path(self.data("init", name)["path"])
 
+    def test_pull_main_install_and_test_then_use_remote_default_without_changing_checkout(self):
+        upstream = self.base / "Fresh"
+        self.git(self.base, "init", "-b", "trunk", upstream)
+        (upstream/"marker").write_text("trunk")
+        (upstream/"tests").mkdir()
+        (upstream/"tests/test_env.py").write_text(
+            "import sys, unittest, pathlib\n"
+            "class Check(unittest.TestCase):\n"
+            "    def test_env(self):\n"
+            "        self.assertEqual(pathlib.Path(sys.prefix), pathlib.Path.cwd()/'.venv')\n")
+        self.git(upstream, "add", ".")
+        self.git(upstream, "commit", "-m", "Default branch")
+        checkout = Path(self.data("init", upstream.as_uri())["path"])
+        self.git(checkout, "switch", "-c", "experiment")
+        (checkout/"marker").write_text("local edits")
+        self.git(upstream, "switch", "-c", "main")
+        (upstream/"marker").write_text("main")
+        self.git(upstream, "commit", "-am", "New main")
+        self.git(upstream, "switch", "trunk")
+        card = checkout / "omnicard.json"
+        card.write_text(json.dumps({"number":31, "environment":"unittest"}))
+        run, = self.data("run", "fresh", "--wait", "--no-publish")
+        workspace = Path(run["test_dir"])
+        self.assertTrue(workspace.is_relative_to(self.install/"projects/fresh"))
+        self.assertEqual((run["test_branch"], run["status"]), ("main", "passed"))
+        self.assertEqual((workspace/"marker").read_text(), "main")
+        self.assertTrue((workspace/".venv/bin/python").is_file())
+        self.assertFalse((checkout/".venv").exists())
+        self.git(upstream,"branch","-D","main")
+        card.write_text(json.dumps({"number":32, "command":["cat", "marker"]}))
+        other, = self.data("run", "fresh", "--latest", "--wait", "--no-publish")
+        self.assertEqual(other["test_branch"], "trunk")
+        self.assertEqual(self.cli("view", other["session"]).stdout.strip(), "trunk")
+        self.assertEqual(self.git(checkout, "branch","--show-current"), "experiment")
+        self.assertEqual((checkout/"marker").read_text(), "local edits")
+        self.assertEqual((workspace/"marker").read_text(), "main")
+        card.write_text(json.dumps({"number":33, "command":["cat", "marker"], "test_dir":True}))
+        current, = self.data("run", "fresh", "--wait", "--no-publish")
+        self.assertEqual(Path(current["test_dir"]), checkout)
+        self.assertEqual(self.cli("view", current["session"]).stdout.strip(), "local edits")
+
+    def test_tag_published_after_clone_without_a_branch_is_fetched_in_isolation(self):
+        origin = self.base / "Versioned"
+        self.git(self.base, "init", "-b", "main", origin)
+        (origin/"marker").write_text("stable")
+        self.git(origin, "add", ".")
+        self.git(origin, "commit", "-m", "Initial")
+        checkout = Path(self.data("init", origin.as_uri())["path"])
+        self.git(origin, "switch", "--detach")
+        (origin/"marker").write_text("release")
+        self.git(origin, "commit", "-am", "Release only")
+        self.git(origin, "tag", "v2")
+        release = self.git(origin, "rev-parse", "HEAD")
+        self.git(origin, "switch", "main")
+        (checkout/"omnicard.json").write_text(json.dumps({"version":"v2", "command":["cat", "marker"]}))
+        run, = self.data("run", "versioned", "--wait", "--no-publish")
+        self.assertEqual(run["source_sha"], release)
+        self.assertEqual(self.cli("view", run["session"]).stdout.strip(), "release")
+        self.assertEqual((checkout/"marker").read_text(), "stable")
+        self.assertEqual(self.git(checkout, "tag"), "")
+
+    def test_missing_full_commit_is_fetched_and_a_bad_version_never_tests_main(self):
+        origin = self.base / "Pinned"
+        self.git(self.base, "init", "-b", "main", origin)
+        (origin/"marker").write_text("stable")
+        self.git(origin, "add", ".")
+        self.git(origin, "commit", "-m", "Initial")
+        checkout = Path(self.data("init", origin.as_uri())["path"])
+        self.git(origin, "switch", "--detach")
+        (origin/"marker").write_text("specific")
+        self.git(origin, "commit", "-am", "Specific commit")
+        sha = self.git(origin, "rev-parse", "HEAD")
+        self.git(origin, "switch", "main")
+        card = checkout/"omnicard.json"
+        card.write_text(json.dumps({"number":1,"version":sha,"command":"cat marker"}))
+        self.cli("run", "pinned", "--offline", "--no-publish", code=2)
+        run, = self.data("run", "pinned", "--wait", "--no-publish")
+        self.assertEqual(run["source_sha"], sha)
+        self.assertEqual((Path(run["test_dir"])/"marker").read_text(), "specific")
+        card.write_text(json.dumps({"number":2,"version":"not-a-release","command":"true"}))
+        self.cli("run", "pinned", "--no-publish", code=2)
+        self.assertEqual(len(self.data("status")), 1)
+        self.assertEqual((checkout/"marker").read_text(), "stable")
+
     def test_branch_card_uses_exact_branch_in_detached_workspace_only_once(self):
         source = self.base / "Atlas"
         self.git(self.base, "init", "-b", "main", source)

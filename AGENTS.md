@@ -52,6 +52,14 @@ Depuis la version 0.6.0, conserver une inscription par dépôt. Utiliser
 worktrees. Vérifier le dossier actif avec `omnitest config atlas`. Un nom court peut
 désigner un ancien alias doublé, visible dans `registered_as` avec `list --json`.
 
+Depuis 0.7.0, sans `branch` ni `version`, Omnitest teste `main`, puis la branche
+par défaut du dépôt si `main` est absente. La décision de cibler une autre
+révision appartient au projet. Suivre ses consignes pour rédiger la fiche.
+Sans emplacement explicite, Omnitest récupère les sources et prépare les tests
+dans `Omnitest/projects/<projet>/`, y compris pour les recettes. Une branche de
+développement modifiée ou divergente peut rester en place. Ne pas nettoyer ce
+dossier pour permettre un test distant.
+
 Pour tester une branche, ajouter par exemple `"branch": "feature/essai"` à une
 fiche et choisir un numéro libre dans tout le projet. Ne pas cumuler `branch` et
 `version`. Laisser `test_dir` vide pour tester dans une copie détachée. Vérifier
@@ -125,8 +133,8 @@ illustre le format. La recette C05g exige les scripts de NimAgentLibrary.
 {"number": 501, "recipe": "c05g", "budget_usd": 3}
 ```
 
-Sur une copie propre enregistrée, `omnitest run nimagent` récupère la fiche,
-actualise les sources si nécessaire et prépare le plan. Présenter à l'opérateur
+`omnitest run nimagent` récupère la fiche sur `omnicards` et prépare le plan
+sur une copie isolée de `origin/main` par défaut. Présenter à l'opérateur
 la révision Git, l'empreinte SHA-256, les modèles, le nombre d'essais, le maximum
 de requêtes et le plafond. **Laisser l'opérateur décider dans son terminal.**
 Entrée ou `non` conserve le plan sans lancement. Un budget inscrit dans une fiche

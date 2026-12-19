@@ -119,7 +119,7 @@ Les lignes acceptent `=` ou `:` comme séparateur.
 | `recipe` | Nom de recette intégrée ou objet JSON. Déclenche le parcours avec confirmation. |
 | `budget_usd` | Plafond positif en USD, avec six décimales au maximum. Nécessite une recette. |
 | `branch` ou `branche` | Nom exact de la branche à tester, par exemple `feature/essai`. Incompatible avec `version` dans une même fiche. |
-| `version` | Branche, tag ou SHA Git. Par défaut, révision de la branche du projet. |
+| `version` | Branche, tag ou SHA Git précis, y compris pour une recette. Sans `branch` ni `version`, priorité à `main`. |
 | `start`, `end` | Fenêtre de lancement inclusive en UTC. Utiliser `2027-03-15` ou `2027-03-15T10:00:00Z`. Une date de fin seule inclut toute la journée. |
 | `environment` | `auto`, `system`, `python`, `pytest`, `unittest`, `nimble`, ou un objet de variables texte publiques. |
 | `prepare` | Commande préparatoire supplémentaire, exécutée avant les tests. |
@@ -135,6 +135,34 @@ Les lignes acceptent `=` ou `:` comme séparateur.
 | `api_key` | Une clé directe, associée à un seul fournisseur. Éviter de versionner ce champ. Préférer un fichier privé externe. |
 
 ### Tester une branche
+
+À partir de la version 0.7.0, les projets nouveaux et déjà enregistrés suivent
+les mêmes règles pour les fiches ordinaires et les recettes.
+
+| Choix dans la fiche | Révision et emplacement |
+|---|---|
+| Aucune branche, version ou destination de test | Omnitest actualise les références et extrait `origin/main` dans une copie détachée sous `Omnitest/projects/<projet>/`. À défaut de `main`, il demande à `origin` sa branche par défaut. |
+| `branch` ou `version` sans `test_dir` | Omnitest récupère la révision indiquée et l’extrait dans le même espace de test isolé. Si la révision est introuvable, la fiche échoue avant le lancement. |
+| Fiche ordinaire avec `test_dir: true` | Le test utilise directement le dossier enregistré et son état local. Une version ou une branche explicite doit correspondre au commit déjà extrait. |
+| Fiche ordinaire avec un chemin `test_dir` | Omnitest installe la révision dans ce dossier s’il est vide. Un contenu existant incompatible est conservé et signalé. |
+
+Une installation de test utilise les fichiers de la révision choisie, y compris
+les déclarations de dépendances. Une nouvelle session ordinaire obtient son propre
+sous-dossier. Une recette utilise `plan-<numéro>-<commit>` et peut réutiliser cette
+copie propre pour le même plan. Les anciennes copies restent disponibles pour
+les reprises. Les changements non publiés ne sont pas inclus dans le test distant.
+
+Pour GitHub et les origines Git locales, `run` effectue un `fetch` et laisse le
+checkout enregistré sur sa branche et son commit. Les tags distants sont récupérés
+séparément des tags locaux. Un SHA complet absent peut être demandé au serveur
+si celui-ci l’autorise. En cas d’échec de la synchronisation, Omnitest signale
+l’erreur. Les commandes `update NOM` et `discover` conservent leurs propres règles
+d’avance rapide.
+
+Un dépôt Git uniquement local utilise sa branche `main` si elle existe, puis la
+branche désignée par `HEAD`. Hors ligne, une fiche ordinaire peut aussi utiliser
+les références distantes en cache. Un dossier sans Git est copié localement.
+Une recette avec confirmation exige une révision Git.
 
 Une seule inscription suffit pour toutes les branches du projet. Par exemple,
 dans la branche `omnicards`, créer `omnicard-42.json` avec le contenu suivant.
@@ -163,16 +191,11 @@ de test choisis par une fiche sont exclus de la découverte automatique. Un
 enregistrement explicite indépendant reste prioritaire. Pour tester une autre
 branche, réserver un autre numéro dans le même projet.
 
-Une recette avec `branch` prépare le plan dans une copie dédiée au numéro et
-au commit. Omnitest vérifie de nouveau le commit de la référence connue et
-le plan avant l’exécution. La confirmation reste obligatoire pour les essais
-payants. Sans `branch`, la recette utilise le dépôt enregistré comme auparavant.
-
-Une version Git explicite exige un commit disponible. Une copie isolée utilise les fichiers
-du commit. Pour les modifications non commitées, utiliser `test_dir: true`. Un dossier de test
-existant reste en place si sa révision diffère de la version demandée. Omnitest signale
-alors le conflit. Les chemins relatifs restent dans le projet. Un chemin absolu se définit
-dans une fiche locale ou dans le paramétrage local du projet. Les copies sont conservées.
+Une recette conserve la référence choisie et son commit dans le reçu du plan.
+Omnitest les vérifie de nouveau avant le lancement. Les fiches avec recette
+réservent le choix de l’environnement au programme de campagne. Pour les fiches
+ordinaires, les chemins relatifs restent dans le projet. Un chemin absolu se
+définit dans une fiche locale ou dans le paramétrage local du projet.
 
 Omnitest sait installer les dépendances Nimble, lancer `nimble test`, compiler les fichiers
 de tests Nim et créer un environnement Python `.venv` avec les fichiers `requirements.txt`
@@ -275,7 +298,7 @@ l'utilisateur sur la machine et le réseau.
 
 ### Exemple C05g avec NimAgentLibrary
 
-Utiliser un dépôt enregistré, propre, à la révision examinée, contenant les scripts
+Utiliser un dépôt enregistré dont la révision à tester contient les scripts
 du [guide C05g](https://github.com/ThomasValbret/NimAgentLibrary/blob/main/docs/qa/catalogue_comparison.md).
 Conserver intact le dépôt d'une campagne historique en cours. Si besoin, enregistrer une
 copie distincte sous un autre alias et remplacer `nimagent` par cet alias. C05g demande
@@ -291,14 +314,16 @@ La branche `omnicards` de NimAgentLibrary fournit la [fiche 501](../examples/c05
 omnitest run nimagent
 ```
 
-La commande actualise les références et avance la branche enregistrée si elle est en
-retard et que Git permet une avance rapide. Elle conserve la branche courante. Une
-campagne à reprendre ou une copie historique protégée peut empêcher cette opération.
+Omnitest récupère la fiche sur `omnicards` et prépare `origin/main` dans la copie
+de test, même si le dossier de développement est modifié ou a divergé. L’option
+`--latest` sélectionne le numéro éligible le plus élevé, sans modifier la révision
+choisie. Les protections des campagnes à reprendre et des opérateurs historiques
+restent actives.
 La [recette C05g](../examples/c05g.plan.json) fixe une répétition et 2 048 jetons de
 catalogue. La préparation utilise un fournisseur simulé. Le plafond de 3 USD est
 modifiable. La fiche seule ne vaut jamais autorisation.
 
-Omnitest affiche notamment la révision Git, l'empreinte SHA-256, le chemin du plan,
+Omnitest affiche notamment la révision Git, le dossier de test, l'empreinte SHA-256, le chemin du plan,
 les fournisseurs et le plafond. Vérifier le détail dans le fichier `plan.json`.
 À la question `Autoriser les tests payants de ce plan ? [oui/N]`, répondre `oui`
 pour lancer les tests. Entrée ou `non` conserve le plan sans engager l'exécution.
@@ -330,8 +355,10 @@ des modèles sont deux mesures distinctes.
 La fiche d'exécution est produite en mémoire et transmise au moteur tmux habituel.
 La commande courte `omnitest NOM` reste réservée au manifeste.
 
-Conserver le dossier privé `$OMNITEST_HOME/plans/NOM/NUMERO/` et le dépôt au même endroit.
+Conserver le dossier privé `$OMNITEST_HOME/plans/NOM/NUMERO/`, le dépôt et la copie de test au même endroit.
 La réponse de `config NOM` associe l'empreinte à l'état et à l'identifiant d'exécution.
+Dans `plans`, les champs `source_ref`, `source_sha` et `test_dir` permettent de
+vérifier la référence, le commit et le dossier qui serviront au lancement.
 Après une interruption, utiliser `omnitest resume ID --wait` si le programme prend en charge
 la reprise. C05g vérifie ses reçus et son registre avant de continuer. Une seconde approbation
 du même plan est refusée. Les rapports Omnitest contiennent l'empreinte et la révision.
@@ -341,6 +368,8 @@ et `summary.json` après exécution.
 ### Préparation séparée
 
 Pour préparer un plan sans le lancer, les commandes de la version 0.4 restent disponibles.
+La préparation manuelle sans fiche continue à utiliser le checkout enregistré,
+qui doit être propre. Les reçus créés dans ce dossier restent liés à leur chemin.
 Choisir une seule méthode de préparation pour une campagne.
 
 ```bash

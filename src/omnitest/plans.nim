@@ -97,8 +97,9 @@ proc receipts(root, name: string): seq[JsonNode] =
 proc summary(record: JsonNode): JsonNode =
   result = newJObject()
   for key in ["project", "number", "source_sha", "plan_sha256", "output",
-              "budget_usd", "jobs", "max_posts", "key_file"]:
+              "budget_usd", "jobs", "max_posts", "key_file", "source_ref", "test_branch"]:
     if record.hasKey(key): result[key] = record[key]
+  result["test_dir"] = record["path"]
   result["recipe"] = record["recipe"]
 
 proc listPlans*(root: string, store: Store, name: string): JsonNode =
@@ -161,6 +162,13 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
                    binding: JsonNode = nil): JsonNode =
   let name = common.getStr(project, "name")
   let checkout = planCheckout(root, project, binding)
+  let reference = common.getStr(checkout, "plan_ref")
+  if reference.len > 0:
+    let source = if reference.startsWith("refs/remotes/"): reference["refs/remotes/".len .. ^1]
+      elif reference.startsWith("refs/heads/"): branchName(reference)
+      elif reference.startsWith("refs/omnitest/tags/"): "tag " & reference["refs/omnitest/tags/".len .. ^1]
+      else: reference
+    stderr.writeLine("Copie isolée de " & source & ". Le dossier de travail reste intact.")
   let path = common.getStr(checkout, "path")
   let sha = requireClean(root, checkout)
   var recipe: JsonNode
@@ -198,6 +206,7 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     let sameCard = if binding == nil: not old.hasKey("card_fields")
       else: old.hasKey("card_fields") and old["card_fields"] == binding
     if sameCard and old["recipe"] == recipe and common.getStr(old, "path") == path and
+        common.getStr(old, "source_ref") == reference and
         common.getStr(old, "source_sha") == sha and common.getStr(old, "budget_usd") == budget and
         common.getStr(old, "key_file") == key and (n == 0 or n == getInt(old, "number")):
       verify(old)
@@ -242,6 +251,10 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     "output": output, "plan_sha256": fingerprint, "recipe": recipe}
   if subdir != "output": record["output_directory"] = %subdir
   if binding != nil: record["card_fields"] = binding
+  if reference.len > 0:
+    record["source_ref"] = %reference
+    let branch = branchName(reference)
+    if branch.len > 0: record["test_branch"] = %branch
   if budget.len > 0: record["budget_usd"] = %budget
   if key.len > 0: record["key_file"] = %key
   if plan.hasKey("jobs") and plan["jobs"].kind == JArray: record["jobs"] = %plan["jobs"].len
@@ -344,7 +357,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
       selected = record
   if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
   let sha = common.getStr(selected, "source_sha")
-  let checkout = planCheckout(root, project, selected{"card_fields"}, sha)
+  let reference = common.getStr(selected, "source_ref")
+  let checkout = planCheckout(root, project, selected{"card_fields"}, sha, reference)
   if common.getStr(checkout, "path") != common.getStr(selected, "path") or requireClean(root, checkout) != sha:
     refuse("Le dépôt ou la révision diffère du plan préparé.")
   let n = getInt(selected, "number")
@@ -363,7 +377,9 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
   if requireClean(root, checkout) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
   let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
     "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
-  if selected{"card_fields", "branch"} != nil:
+  if reference.len > 0:
+    if branchName(reference).len > 0: approval["test_branch"] = %branchName(reference)
+  elif selected{"card_fields", "branch"} != nil:
     approval["test_branch"] = selected["card_fields"]["branch"]
   return prepareCard(root, store, checkout, card, previous, "", false, publish, approval)
 
@@ -389,8 +405,9 @@ proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bo
     let sha = common.getStr(prepared, "plan_sha256")
     stderr.writeLine("Projet " & projectLabel(project) & " · fiche " & number & " · recette " &
       (if recipe.len > 0: recipe else: "intégrée"))
-    if fields.hasKey("branch"): stderr.writeLine("Branche testée  " & common.getStr(fields, "branch"))
+    if prepared.hasKey("test_branch"): stderr.writeLine("Branche testée  " & common.getStr(prepared, "test_branch"))
     stderr.writeLine("Révision Git  " & common.getStr(prepared, "source_sha"))
+    stderr.writeLine("Dossier de test  " & $(prepared["test_dir"]))
     stderr.writeLine("SHA-256  " & sha)
     if prepared["recipe"].hasKey("providers"):
       stderr.writeLine("Fournisseurs  " & $prepared["recipe"]["providers"])

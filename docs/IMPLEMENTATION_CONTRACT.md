@@ -149,8 +149,12 @@ Discovery refreshes existing entries and retains unavailable ones with their dia
 Keep distinct physical records for diagnosis with `--all`. Project lists and bulk operations use
 one primary checkout per origin. Exclude linked worktrees, registered test directories and stale
 paths from that selection. A short display alias does not change stored IDs or profiles.
-A card's `branch` selects the exact local or origin branch for a detached test copy. Keep the
-card's source branch and the optional publication branch independent. Record the resolved SHA.
+Ordinary and recipe cards use a detached test copy under the installation by default.
+Resolve an explicit `branch` or `version` first. Otherwise use main, falling back to the
+repository's default branch. Fetch references without merging into the registered checkout.
+Keep the card source, tested source and publication branches independent. Record the
+resolved SHA and check the same source reference and commit when approving a recipe.
+Preserve existing in-place plan receipts and explicit test directory choices.
 Only a proven physical identity can reattach a moved checkout to its existing alias/profile.
 Never disable Git ownership checks, remove worktrees, or guess relocation from repository URLs.
 `addProject(root: string, store: Store, url, name: string): JsonNode` single clone if needed.

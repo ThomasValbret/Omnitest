@@ -598,6 +598,7 @@ proc runCards(root: string, store: Store, args: Arguments): int =
   let asJson = flag(args, "json")
   for project in projects:
     let name = common.getStr(project, "name")
+    let label = projectLabel(project)
     if flag(args, "approve-plan"):
       let run = approvePlan(root, store, project, opt(args, "approve-plan"), not flag(args, "no-publish"))
       dispatchRun(root, store, run)
@@ -611,7 +612,7 @@ proc runCards(root: string, store: Store, args: Arguments): int =
       # Recover existing campaigns before any network access.
       if allowManifest and not awaiting and pendingManifest(store, name, beforeScan = true).kind != JNull:
         return startProject(root, store, name, args)
-      let approvalHint = "Plan en attente. Consulter omnitest config " & name &
+      let approvalHint = "Plan en attente. Consulter omnitest config " & label &
         " puis utiliser --approve-plan SHA256 pour approuver son lancement."
       let scan = scanCards(root, project, flag(args, "offline"))
       var hasRecipe = false
@@ -626,8 +627,8 @@ proc runCards(root: string, store: Store, args: Arguments): int =
       if scan.cards.len == 0 and scan.errors.len == 0:
         if single and awaiting: raise newException(OmniError, approvalHint)
         if single and drafts.len > 0:
-          raise newException(OmniError, "Aucune fiche ordinaire. Consulter omnitest config " & name &
-            " pour les plans ou utiliser omnitest " & name & " pour le manifeste.")
+          raise newException(OmniError, "Aucune fiche ordinaire. Consulter omnitest config " & label &
+            " pour les plans ou utiliser omnitest " & label & " pour le manifeste.")
         # The first manifest may have been committed upstream since registration.
         if allowManifest and not getBool(project, "local") and
             (manifestEntryExists(manifestPath(project)) or
@@ -635,7 +636,7 @@ proc runCards(root: string, store: Store, args: Arguments): int =
           return startProject(root, store, name, args)
         if single:
           raise newException(OmniError, "Aucune fiche. Ajouter omnicard.json ou testcard.md à la racine du projet.")
-        if not asJson: echo name & " — aucune fiche."
+        if not asJson: echo label & " — aucune fiche."
         continue
       let publish = not flag(args, "no-publish")
       var launch: PlanLauncher
@@ -646,12 +647,12 @@ proc runCards(root: string, store: Store, args: Arguments): int =
         publish, opt(args, "provider"), launch)
       if batch.failed: result = 2
       if batch.runs.len == 0:
-        if not asJson and not batch.failed: echo name & " — aucune fiche à exécuter."
+        if not asJson and not batch.failed: echo label & " — aucune fiche à exécuter."
         continue
       dispatchRun(root, store, batch.runs[0])
       runs.add batch.runs
     except CatchableError as error:
-      stderr.writeLine(name & " — " & error.msg)
+      stderr.writeLine(label & " — " & error.msg)
       result = 2
   var summaries = newJArray()
   for run in runs:

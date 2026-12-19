@@ -146,6 +146,14 @@ Sans numéro dans la fiche ni dans le nom du fichier, l'index conserve le numér
 Pour conserver l'historique d'une ancienne fiche vide, y inscrire `{"number": 1}`.
 Les [campagnes avec approbation](docs/FICHES.md#campagnes-avec-approbation) sont facultatives.
 
+Depuis la version 0.7.0, les fiches ordinaires et les recettes utilisent **`main`
+dans une copie isolée** par défaut. Si `main` est absente, Omnitest suit la branche
+par défaut du dépôt. `branch` ou `version` dans la fiche sélectionne une autre révision.
+Sans `test_dir`, Omnitest récupère le commit et prépare les dépendances dans
+`Omnitest/projects/<projet>/`. Les fichiers et les commits locaux non publiés du
+checkout enregistré restent à leur place. Pour un projet sans Git, Omnitest copie les
+sources locales. [Détails et exceptions](docs/FICHES.md#tester-une-branche).
+
 `run` traite les fiches dans l’ordre numérique par projet. Les numéros terminés sont ignorés
 sauf si `redo` est activé. `stop_on_error` vaut `false` par défaut, afin de poursuivre les
 tests indépendants. Les résultats incluent les échecs. Quand aucun test ne réussit,
@@ -162,14 +170,16 @@ une recette et un plafond. La fiche C05g de NimAgentLibrary se trouve sur la bra
 {"number": 501, "recipe": "c05g", "budget_usd": 3}
 ```
 
-Dans un terminal, avec une copie propre de NimAgentLibrary enregistrée sous `nimagent`,
-lancer simplement
+Dans un terminal, avec NimAgentLibrary enregistré sous `nimagent`, lancer
 
 ```bash
 omnitest run nimagent
 ```
 
-Omnitest récupère la fiche, actualise le dépôt si possible, puis prépare le plan.
+La fiche 501 ne précise aucune branche. Omnitest la lit sur `omnicards` et prépare
+le plan à partir de `origin/main` dans sa copie de test. Même si la branche locale
+a divergé, `run` ne tente aucune fusion. `--latest` limite le choix à la fiche de
+plus grand numéro éligible. La sélection du code à tester reste identique.
 C05g compile le banc et effectue des contrôles locaux sans appel payant. Vérifier la
 révision, les modèles, les limites, le plafond de **3 USD** et l’empreinte affichés.
 Répondre **oui** pour autoriser le lancement de ce plan sous tmux. Appuyer sur Entrée

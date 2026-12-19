@@ -42,7 +42,7 @@ proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): C
   let main = common.getStr(project, "branch")
   let remote = common.getStr(project, "remote")
   let sync = not local and not offline and (isGithub(remote) or localRemote(remote))
-  if sync and fetch: updateRefs(project, false)
+  if sync and fetch: updateRefs(project, false, cardsOnly = true)
   let useUpstream = sync and main.len > 0 and
     git(@["merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" & main], path).code == 0
   var byNumber = initTable[int, Card]()
@@ -132,38 +132,88 @@ proc scanCards*(root: string, project: JsonNode, offline: bool, fetch = true): C
   result.cards.sort(proc(a, b: Card): int = cmp(getInt(a.fields, "number"), getInt(b.fields, "number")))
   result.errors = errors
 
-proc resolveVersion(project: JsonNode, fields: JsonNode, offline: bool): string =
+const
+  LocalHeads = "refs/heads/"
+  OriginHeads = "refs/remotes/origin/"
+  OriginTags = "refs/omnitest/tags/"
+
+type CardRevision = tuple[sha, reference: string]
+
+proc branchName*(reference: string): string =
+  for prefix in [OriginHeads, LocalHeads]:
+    if reference.startsWith(prefix): return reference[prefix.len .. ^1]
+
+proc defaultReference(project: JsonNode, offline: bool): string =
+  ## A branch named main wins, even if a different branch is checked out.
+  ## Use the remote's advertised HEAD, not an arbitrary local branch, when
+  ## the fetched repository has no main (e.g. a master or trunk repository).
+  let path = common.getStr(project, "path")
+  proc exists(reference: string): bool =
+    let status = git(@["show-ref", "--verify", "--quiet", reference], path).code
+    if status notin [0, 1]:
+      raise newException(OmniError, "Impossible de vérifier les branches Git.")
+    status == 0
+  if not offline and canUpdate(project):
+    if exists(OriginHeads & "main"): return OriginHeads & "main"
+    let head = git(@["ls-remote", "--symref", "origin", "HEAD"], path)
+    if head.code == 0:
+      for line in head.output.splitLines:
+        if line.startsWith("ref: " & LocalHeads) and line.endsWith("\tHEAD"):
+          let name = line[("ref: " & LocalHeads).len ..< line.len - 5]
+          validateBranch(name)
+          if exists(OriginHeads & name): return OriginHeads & name
+    raise newException(OmniError, "Branche par défaut de origin introuvable. Préciser branch sur la fiche.")
+  if exists(LocalHeads & "main"): return LocalHeads & "main"
+  if offline and canUpdate(project):
+    if exists(OriginHeads & "main"): return OriginHeads & "main"
+    let cached = git(@["symbolic-ref", "--quiet", OriginHeads & "HEAD"], path)
+    if cached.code == 0 and cached.output.strip.startsWith(OriginHeads) and exists(cached.output.strip):
+      return cached.output.strip
+  # A local repository without an origin designates its branch with HEAD.
+  let local = git(@["symbolic-ref", "--quiet", "HEAD"], path)
+  if local.code == 0: return local.output.strip
+  raise newException(OmniError, "Branche par défaut introuvable. Préciser branch ou version sur la fiche.")
+
+proc resolveVersion(project: JsonNode, fields: JsonNode, offline: bool): CardRevision =
   let version = common.getStr(fields, "version")
   let target = common.getStr(fields, "branch")
   let path = common.getStr(project, "path")
   if getBool(project, "local") or (project.hasKey("availability") and
       common.getStr(project["availability"], "status") == "unborn"):
     if version.len > 0 or target.len > 0: raise newException(OmniError, "Version demandée sans historique Git. Créer un premier commit.")
-    return ""
-  let branch = common.getStr(project, "branch")
-  let refname = if target.len > 0: target elif version.len > 0: version else: branch
-  if refname.startsWith("-") or refname.contains(':'):
-    raise newException(OmniError, "Référence Git invalide.")
+    return
+  let pinned = version.len in [40, 64] and version.allCharsInSet(HexDigits)
   var refs: seq[string]
-  let remote = common.getStr(project, "remote")
-  if not offline and refname.len > 0 and (isGithub(remote) or localRemote(remote)):
-    refs.add "refs/remotes/origin/" & refname
-  if target.len > 0:
-    # Never resolve a tag, a revision expression or HEAD for a branch request.
-    refs.add "refs/heads/" & target
-    if offline: refs.add "refs/remotes/origin/" & target
+  if pinned:
+    # A branch or tag spelling the same hexadecimal string cannot override
+    # an exact commit, including the version in an approved generated card.
+    refs.add version
+  elif target.len == 0 and version.len == 0:
+    if getBool(fields, "test_dir"): refs.add "HEAD"
+    else: refs.add defaultReference(project, offline)
   else:
-    refs.add(if version.len > 0: version else: "HEAD")
-    if version.len > 0: refs.add "refs/remotes/origin/" & version
+    let refname = if target.len > 0: target else: version
+    if refname.startsWith("-") or refname.contains(':'):
+      raise newException(OmniError, "Référence Git invalide.")
+    let tag = if version.startsWith("refs/tags/"): version["refs/tags/".len .. ^1] else: version
+    if not offline and canUpdate(project):
+      refs.add OriginHeads & refname
+      if tag.len > 0: refs.add OriginTags & tag
+    # A branch request must never select a tag or revision expression.
+    refs.add(if target.len > 0: LocalHeads & target else: version)
+    if offline or version.len > 0: refs.add OriginHeads & refname
+    if offline and tag.len > 0: refs.add OriginTags & tag
   for reference in refs:
     let resolved = git(@["rev-parse", "--verify", "--quiet", "--end-of-options", reference & "^{commit}"], path)
-    if resolved.code == 0:
-      result = resolved.output.strip
-      if version.len == 0 and target.len == 0 and reference != "HEAD" and
-          git(@["merge-base", "--is-ancestor", "HEAD", result], path).code != 0:
-        if git(@["merge-base", "--is-ancestor", result, "HEAD"], path).code == 0: return currentSha(project)
-        raise newException(OmniError, "Historique divergent. Préciser version ou utiliser --offline.")
-      return
+    if resolved.code == 0 and (not pinned or resolved.output.strip == version.toLowerAscii):
+      return (resolved.output.strip, reference)
+  if pinned and not offline and canUpdate(project):
+    # A shallow checkout can lack an older commit even after fetching the
+    # branch heads. Only request a full object ID, never an arbitrary refspec.
+    let fetched = git(@["-c", "core.hooksPath=/dev/null", "fetch", "--no-recurse-submodules",
+      "--no-tags", "--no-write-fetch-head", "origin", version], path, 600)
+    if fetched.code == 0 and gitChecked(@["rev-parse", "--verify", version & "^{commit}"], path) == version.toLowerAscii:
+      return (version.toLowerAscii, version)
   if target.len > 0: raise newException(OmniError, "Branche à tester introuvable. Vérifier le champ branch et les références disponibles.")
   raise newException(OmniError, "Version Git introuvable. Vérifier version, les branches et les tags.")
 
@@ -176,9 +226,9 @@ proc localFiles(base, directory: string, files: var seq[string]) =
     if kind == pcFile: files.add relativePath(path, base)
 
 proc workspace(project: JsonNode, fields: JsonNode, sha, installation, session: string,
-               fromBranch: bool): JsonNode =
+               fromBranch: bool, folder = ""): JsonNode =
   let source = common.getStr(project, "path")
-  let name = common.getStr(project, "name")
+  let name = if folder.len > 0: folder else: projectLabel(project)
   let custom = common.getStr(fields, "test_dir")
   var target = safePath(installation, "projects" / name / session)
   if getBool(fields, "test_dir"): target = source
@@ -218,17 +268,28 @@ proc workspace(project: JsonNode, fields: JsonNode, sha, installation, session: 
   result["local_revision"] = %"local"
   result["local_revision"] = %("local-" & projectSnapshot(result))
 
-proc planCheckout*(root: string, project, binding: JsonNode, expected = ""): JsonNode =
-  ## The card stays in the registered repository. Only the runner and sources
-  ## come from the requested branch. Recheck the exact commit before approval.
-  if binding == nil or not binding.hasKey("branch"): return project
-  let sha = resolveVersion(project, binding, false)
-  let session = "plan-" & $getInt(binding, "number") & "-" & sha
+proc planCheckout*(root: string, project, binding: JsonNode, expected = "",
+                   expectedRef = ""): JsonNode =
+  ## Manual preparation and already-issued in-place receipts keep their path.
+  ## New recipe cards, including unqualified ones, always use a detached copy.
+  if binding == nil or (expected.len > 0 and expectedRef.len == 0 and not binding.hasKey("branch")):
+    return project
+  let revision = resolveVersion(project, binding, false)
+  if revision.sha.len == 0:
+    raise newException(OmniError, "Un plan exige une révision Git validée.")
+  # Older branch receipts used the physical ID. New plans use the short
+  # project folder and distinguish legacy IDs inside it to avoid collisions.
+  let registered = common.getStr(project, "name")
+  let folder = if expected.len > 0 and expectedRef.len == 0: registered else: projectLabel(project)
+  let suffix = if folder == registered: "" else: "-" & digest(registered)[0 .. 9]
+  let session = "plan-" & $getInt(binding, "number") & "-" & revision.sha & suffix
   let installation = common.getStr(loadConfig(root), "installation", installationRoot())
-  if expected.len > 0 and (sha != expected or not dirExists(safePath(installation,
-      "projects" / common.getStr(project, "name") / session / ".git"))):
+  if expected.len > 0 and (revision.sha != expected or
+      (expectedRef.len > 0 and revision.reference != expectedRef) or not dirExists(safePath(installation,
+      "projects" / folder / session / ".git"))):
     raise newException(OmniError, "La branche ou le dossier du plan a changé. Préparer un nouveau plan.")
-  workspace(project, binding, sha, installation, session, true)
+  result = workspace(project, %*{"version": revision.sha}, revision.sha, installation, session, true, folder)
+  result["plan_ref"] = %revision.reference
 
 proc cardManifest*(fields: JsonNode, path, name: string, publish: bool): JsonNode =
   let custom = fields.hasKey("command") or fields.hasKey("commands")
@@ -367,8 +428,10 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
     chooseKeys(inputs, name, alternative)
   if fields.hasKey("branch"): metadata["test_branch"] = fields["branch"]
   if approval != nil and approval.hasKey("test_branch"): metadata["test_branch"] = approval["test_branch"]
-  let sha = resolveVersion(project, fields, offline or approval != nil)
-  let copy = workspace(project, fields, sha, common.getStr(config, "installation", installationRoot()),
+  let revision = resolveVersion(project, fields, offline or approval != nil)
+  let branch = branchName(revision.reference)
+  if branch.len > 0 and not metadata.hasKey("test_branch"): metadata["test_branch"] = %branch
+  let copy = workspace(project, fields, revision.sha, common.getStr(config, "installation", installationRoot()),
                        session, fromBranch and card.fields.hasKey("test_dir"))
   if fields.hasKey("test_dir") and common.getStr(copy, "path") != common.getStr(project, "path"):
     rememberTestDirectory(store, common.getStr(copy, "path"))
@@ -468,8 +531,9 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
                  latest, offline, publish: bool, provider: string,
                  launchPlan: PlanLauncher = nil): tuple[runs: seq[JsonNode], failed: bool] =
   let name = common.getStr(project, "name")
+  let label = projectLabel(project)
   for message in scan.errors:
-    stderr.writeLine(name & " — " & message)
+    stderr.writeLine(label & " — " & message)
     result.failed = true
   if scan.cards.len == 0: return
   let lock = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
@@ -488,16 +552,13 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
   if eligible.len == 0: return
   discard tmuxVersion()
   if latest: eligible = @[eligible[^1]]
-  # Synchronize once, before making any run durable. No automatic checkout
-  # changes for ordinary cards, offline mode, or unattended batches.
+  # The scan already fetched refs. Keep the existing campaign guards, but
+  # leave all branch updates to discover and update.
   if launchPlan != nil and not offline and canUpdate(project):
     for card in eligible:
       if not card.fields.hasKey("recipe") or card.fields.hasKey("branch"): continue
       requireIdle(store, project)
       protectCheckout(root, project)
-      discard advanceBranch(project)
-      project["availability"] = projectAvailability(project)
-      putProject(store, project)
       break
   var previous = ""
   for card in eligible:
@@ -505,7 +566,7 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
       var run: JsonNode
       if card.fields.hasKey("recipe"):
         if launchPlan == nil or offline or provider.len > 0:
-          raise newException(OmniError, "Confirmation interactive requise. Utilisez omnitest run " & name & " dans un terminal.")
+          raise newException(OmniError, "Confirmation interactive requise. Utilisez omnitest run " & label & " dans un terminal.")
         run = launchPlan(card, previous)
       else:
         run = prepareCard(root, store, project, card, previous, provider, offline, publish)
@@ -513,4 +574,4 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
       previous = common.getStr(run, "id")
     except CatchableError as error:
       result.failed = true
-      stderr.writeLine(name & " — fiche " & $getInt(card.fields, "number") & " — " & error.msg)
+      stderr.writeLine(label & " — fiche " & $getInt(card.fields, "number") & " — " & error.msg)

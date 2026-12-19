@@ -1044,16 +1044,25 @@ proc advanceBranch*(project: JsonNode, checkOnly = false): JsonNode =
   if currentSha(project) != sha: raise newException(OmniError, "La révision mise à jour est inattendue.")
   result["status"] = %"updated"
 
-proc updateRefs*(project: JsonNode, fastForward: bool) =
+proc updateRefs*(project: JsonNode, fastForward: bool, cardsOnly = false) =
   ## Only GitHub and local filesystem origins participate in card synchronization.
   let remote = common.getStr(project, "remote")
   if not (isGithub(remote) or localRemote(remote)): return
   let health = projectAvailability(project)
-  if not getBool(health, "syncable"):
+  # Fetching card refs leaves HEAD alone, including after a local branch
+  # switch. Never relax the origin check or the guards for a real update.
+  let fetchOnly = cardsOnly and not fastForward and not getBool(health, "origin_changed") and
+    common.getStr(health, "status") in ["ready", "detached"]
+  if not getBool(health, "syncable") and not fetchOnly:
     raise newException(OmniError, common.getStr(health, "reason") & " " & common.getStr(health, "hint"))
   let path = common.getStr(project, "path")
-  let args = @["-c", "core.hooksPath=/dev/null", "fetch", "--no-write-fetch-head",
-    "--no-recurse-submodules", "--prune", "origin", "+refs/heads/*:refs/remotes/origin/*"]
+  var args = @["-c", "core.hooksPath=/dev/null", "fetch", "--no-write-fetch-head",
+    "--no-recurse-submodules", "--prune"]
+  if cardsOnly: args.add "--no-tags"
+  args.add @["origin", "+refs/heads/*:refs/remotes/origin/*"]
+  # Include releases no longer reachable from any branch, without moving or
+  # pruning tags created by the developer in refs/tags.
+  if cardsOnly: args.add "+refs/tags/*:refs/omnitest/tags/*"
   var response = git(args, path)
   if response.code != 0 and authFailure(response.output) and promptGithub(remote):
     response = git(args, path)

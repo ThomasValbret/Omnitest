@@ -195,7 +195,7 @@ proc parseCard*(contents, filename, project: string, settingOnly = false, alias 
     invalid("Un budget exige une recette avec approbation.")
   if result.hasKey("recipe"):
     for key in result.keys:
-      if key notin ["number", "project", "branch", "recipe", "budget_usd", "start", "end", "redo", "key_file"]:
+      if key notin ["number", "project", "branch", "version", "recipe", "budget_usd", "start", "end", "redo", "key_file"]:
         invalid("Une recette définit ses propres options de test. Vérifiez les champs de la fiche.")
     if getBool(result, "redo") or getInt(result, "number") notin 1..999999999:
       invalid("Une recette demande un numéro positif et interdit la répétition automatique.")

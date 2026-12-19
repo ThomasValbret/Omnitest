@@ -89,7 +89,8 @@ class Plans(unittest.TestCase):
         self.git('commit','-m','Initial')
         self.key = self.root/'not-a-key.yek'
         self.key.write_text('[unrelated]\nPLACEHOLDER=fixture\n')
-        self.cli('setup','--root',self.repo.parent,'--secrets-file',self.key)
+        self.cli('setup','--root',self.repo.parent,'--secrets-file',self.key,
+                 '--installation', self.root/'installation')
         self.cli('register',self.repo,'--name','demo')
 
     def git(self,*args):
@@ -112,11 +113,13 @@ class Plans(unittest.TestCase):
     def approve(self,code=0):
         return self.cli('run','demo','--approve-plan',self.sha,'--wait','--no-publish','--json',code=code)
 
-    def terminal_run(self, reply, code=0, change=None, wait=True, budget='3'):
+    def terminal_run(self, reply, code=0, change=None, wait=True, budget='3', latest=False):
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         self.addCleanup(os.close, slave)
         args = [BINARY, 'run', 'demo', '--no-publish']
+        if latest:
+            args.append('--latest')
         if wait:
             args.append('--wait')
         with subprocess.Popen(args, cwd=self.root, env=self.env, stdin=slave, stderr=slave,
@@ -151,6 +154,91 @@ class Plans(unittest.TestCase):
         self.git('commit','-m','Recipe with budget')
         return card
 
+    def remote_recipe(self, *, advance=True):
+        # The registered branch deliberately differs from main and omnicards.
+        self.git('branch', '-m', 'release/pilot')
+        remote = self.root / 'upstream'
+        subprocess.run(['git', 'clone', '-q', self.repo, remote], check=True)
+
+        def upstream(*args):
+            return subprocess.check_output(['git', '-C', remote, *args], text=True,
+                                           stderr=subprocess.PIPE).strip()
+
+        upstream('config', 'user.name', 'Local test')
+        upstream('config', 'user.email', 'test@localhost')
+        if advance:
+            (remote/'revision').write_text('upstream')
+            upstream('add', '.')
+            upstream('commit', '-m', 'Upstream changes')
+        target = upstream('rev-parse', 'HEAD')
+        upstream('switch', '-c', 'omnicards')
+        (remote/'omnicard-501.json').write_text(json.dumps(
+            {'number':501, 'recipe':self.options, 'budget_usd':3}))
+        upstream('add', '.')
+        upstream('commit', '-m', 'Recipe without a branch')
+        upstream('switch', 'release/pilot')
+        self.git('remote', 'add', 'origin', str(remote))
+        self.cli('register', self.repo, '--name', 'demo')
+        return target
+
+    def test_dirty_recipe_with_and_without_latest_keeps_local_work(self):
+        target = self.remote_recipe()
+        original = self.git('rev-parse', 'HEAD')
+        (self.repo/'runner.py').write_text('raise RuntimeError("local only")')
+        self.git('add','runner.py')
+        (self.repo/'note').write_text('private')
+        before = self.git('status','--porcelain')
+        self.cli('update', 'demo', code=2)
+        prompt = self.terminal_run('non', code=2, latest=True)
+        self.assertIn('origin/release/pilot', prompt)
+        self.assertIn(target, prompt)
+        draft, = json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertEqual(draft['source_sha'], target)
+        self.assertEqual(draft['test_branch'], 'release/pilot')
+        self.assertIn(draft['test_dir'], prompt)
+        self.assertTrue(Path(draft['test_dir']).is_relative_to(self.root/'installation/projects/demo'))
+        self.assertFalse((Path(draft['output'])/'launched').exists())
+        self.assertIn(draft['plan_sha256'], self.terminal_run('oui'))
+        run, = json.loads(self.cli('status','--json').stdout)
+        self.assertEqual((run['card_number'],run['test_branch'],run['source_sha'],run['status']),
+                         (501, 'release/pilot', target, 'passed'))
+        self.assertFalse((Path(run['test_dir'])/'note').exists())
+        self.assertEqual((Path(run['test_dir'])/'revision').read_text(), 'upstream')
+        self.assertEqual(self.git('branch','--show-current'), 'release/pilot')
+        self.assertEqual(self.git('rev-parse','HEAD'), original)
+        self.assertEqual(self.git('status','--porcelain'), before)
+        self.assertEqual((self.repo/'note').read_text(), 'private')
+        self.assertEqual(json.loads(self.cli('run','demo','--latest','--json').stdout), [])
+
+    def test_divergence_isolates_the_registered_remote_and_checks_approval(self):
+        target = self.remote_recipe()
+        (self.repo/'note').write_text('local commit')
+        self.git('add','.')
+        self.git('commit','-m','Local changes')
+        local = self.git('rev-parse','HEAD')
+        ref = 'refs/remotes/origin/release/pilot'
+        self.terminal_run('oui', code=2, change=lambda: self.git('update-ref',ref,local))
+        draft, = json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertFalse((Path(draft['output'])/'launched').exists())
+        self.cli('run','demo','--approve-plan',draft['plan_sha256'],code=2)
+        self.assertEqual(json.loads(self.cli('status','--json').stdout), [])
+        self.assertIn(target, self.terminal_run('oui', latest=True))
+        self.assertEqual(self.git('rev-parse','HEAD'),local)
+        self.assertEqual(self.git('status','--porcelain'),'')
+        self.cli('update','demo',code=2)
+
+    def test_dirty_equal_commit_stays_isolated_until_explicit_plan_approval(self):
+        target = self.remote_recipe(advance=False)
+        (self.repo/'note').write_text('private')
+        self.terminal_run('non', code=2)
+        draft, = json.loads(self.cli('config','demo').stdout)['plans']
+        self.sha = draft['plan_sha256']
+        (self.repo/'note').unlink()
+        run, = json.loads(self.approve().stdout)
+        self.assertEqual(run['source_sha'],target)
+        self.assertNotEqual(run['test_dir'],str(self.repo))
+        self.assertEqual(run['status'],'passed')
+
     def test_recipe_targets_isolated_branch_and_rechecks_it_on_confirmation(self):
         original = self.git('rev-parse', 'HEAD')
         self.git('branch', 'qa/pilot')
@@ -169,6 +257,30 @@ class Plans(unittest.TestCase):
         self.assertNotEqual(run['test_dir'], str(self.repo))
         self.assertEqual(self.git('rev-parse', 'HEAD'), main)
         self.assertEqual(self.git('status', '--porcelain'), '')
+
+    def test_versioned_recipe_uses_the_tag_in_an_isolated_copy(self):
+        target = self.git('rev-parse', 'HEAD')
+        self.git('tag', 'v1')
+        card = self.install_card()
+        card.write_text(json.dumps({'recipe':self.options, 'version':'v1', 'budget_usd':3}))
+        self.git('commit', '-am', 'Test a tag')
+        self.terminal_run('oui')
+        run, = json.loads(self.cli('status','--json').stdout)
+        self.assertEqual(run['source_sha'], target)
+        self.assertTrue(Path(run['test_dir']).is_relative_to(self.root/'installation/projects/demo'))
+
+    def test_implicit_local_recipe_uses_main_despite_dirty_feature_branch(self):
+        target = self.git('rev-parse', 'main')
+        self.git('switch', '-c', 'feature')
+        self.install_card()
+        (self.repo/'runner.py').write_text('raise RuntimeError("local only")')
+        prompt = self.terminal_run('oui')
+        self.assertIn('Branche testée  main', prompt)
+        run, = json.loads(self.cli('status','--json').stdout)
+        self.assertEqual((run['test_branch'], run['source_sha']), ('main', target))
+        self.assertNotEqual(run['test_dir'], str(self.repo))
+        self.assertEqual(self.git('branch', '--show-current'), 'feature')
+        self.assertTrue(self.git('status', '--porcelain'))
 
     def test_select_card_without_changing_checkout(self):
         report = json.loads(self.cli('config','demo','card','c05g').stdout)
@@ -230,7 +342,7 @@ class Plans(unittest.TestCase):
         self.terminal_run('oui',budget='1.25')
         self.assertEqual((Path(second['output'])/'launched').read_text().splitlines(),['started'])
 
-    def test_branch_card_updates_checkout_and_preserves_ordinary_order(self):
+    def test_remote_cards_update_isolated_sources_and_preserve_ordinary_order(self):
         original = self.git('rev-parse','HEAD')
         remote=self.root/'remote'
         subprocess.run(['git','clone','-q',self.repo,remote],check=True)
@@ -241,6 +353,7 @@ class Plans(unittest.TestCase):
         (remote/'change').write_text('v2')
         upstream('add','.')
         upstream('commit','-m','Next revision')
+        target = subprocess.check_output(['git', '-C', remote, 'rev-parse', 'main'], text=True).strip()
         upstream('switch','-c','omnicards')
         (remote/'testcard-4.md').write_text('Numéro du test = 4\nRecette = '+json.dumps(self.options)+'\nBudget USD = 3')
         (remote/'omnicard-2.json').write_text('{"command":"true"}')
@@ -250,13 +363,18 @@ class Plans(unittest.TestCase):
         self.cli('register',self.repo,'--name','demo')
         self.assertEqual(self.git('rev-parse','HEAD'),original)
         self.terminal_run('oui')
-        self.assertEqual((self.repo/'change').read_text(),'v2')
+        self.assertFalse((self.repo/'change').exists())
+        self.assertEqual(self.git('rev-parse','HEAD'), original)
         self.assertEqual(self.git('branch','--show-current'),'main')
         self.assertFalse((self.repo/'testcard-4.md').exists())
         results=json.loads(self.cli('status','--json').stdout)
         self.assertEqual(sorted((r['card_number'],r['status']) for r in results),[(2,'passed'),(4,'passed')])
-        self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['source_sha'],
-                         self.git('rev-parse','HEAD'))
+        for result in results:
+            workspace = Path(result['test_dir'])
+            self.assertTrue(workspace.is_relative_to(self.root/'installation/projects/demo'))
+            self.assertEqual((workspace/'change').read_text(), 'v2')
+            self.assertEqual((result['test_branch'], result['source_sha']), ('main', target))
+        self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['source_sha'], target)
 
     def test_card_cannot_mix_budget_and_ordinary_commands(self):
         path=self.repo/'omnicard.json'
