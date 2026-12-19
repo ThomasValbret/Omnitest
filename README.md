@@ -583,6 +583,14 @@ Après une rotation des secrets, `omnitest logs` refuse d'afficher les journaux 
 campagne dont les valeurs ne peuvent plus être masquées. Les empreintes restent locales et
 ne sont pas incluses dans les rapports publiés.
 
+## Profondeur de preuve
+
+Le rapport de synthèse reste le comportement par défaut. Si le projet
+produit explicitement des preuves publiables, sélectionner localement
+`omnitest config projet proof_depth 2` (diagnostic détaillé)
+ou `omnitest config projet proof_depth 3` (maximum publiable).
+Voir le [contrat des producteurs et les limites](docs/PROOF_DEPTH.md).
+
 ## Git, nettoyage et résultats des campagnes avec manifeste
 
 Avant une nouvelle campagne en ligne, Omnitest résout la branche distante en un SHA, tente de

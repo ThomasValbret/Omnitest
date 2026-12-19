@@ -4,7 +4,7 @@
 import std/[json, os, strutils, algorithm, tables]
 import ./[common, projects, storage, cardspec, cardkeys, manifest, runtime, github]
 import ./backends/tmux
-import ./updates, ./selfupdate, ./yek
+import ./updates, ./selfupdate, ./yek, ./proof_depth
 
 type
   Card* = object
@@ -488,7 +488,7 @@ proc completedForProject*(store: Store, project: JsonNode, number: int): bool =
 
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
-  if key in ["path", "secrets_section"]:
+  if key in ["path", "secrets_section", "proof_depth"]:
     let name = common.getStr(project, "name")
     let owner = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
     defer: releaseLock(owner)
@@ -497,6 +497,14 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     requireIdle(store, project)
     if key == "path":
       relocateProject(store, project, value)
+    elif key == "proof_depth":
+      case value
+      of "unset":
+        if project.hasKey(key): project.delete(key)
+      of "1", "2", "3": project[key] = %parseInt(value)
+      of "max": project[key] = %3
+      else: raise newException(OmniError, "Proof depth must be 1, 2, 3, max or unset")
+      putProject(store, project)
     else:
       if value == "unset":
         if project.hasKey(key): project.delete(key)
@@ -526,7 +534,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     putProject(store, project)
   result = %*{"project": projectLabel(project), "project_id": common.getStr(project, "name"),
     "path": common.getStr(project, "path"), "profile": common.getStr(project, "profile"),
-    "secrets_section": credentialSection(project), "settings": settings,
+    "secrets_section": credentialSection(project), "proof_depth": proofDepth(project), "settings": settings,
     "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:
