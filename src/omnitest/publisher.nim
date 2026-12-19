@@ -3,7 +3,7 @@
 import std/[os, json, strutils, strtabs]
 import posix
 import ./common, ./storage, ./environment, ./projects
-import ./native_projection, ./github
+import ./native_projection, ./github, ./proof_depth
 
 const ReportFiles = ["report.json", "report.md", "junit.xml"]
 
@@ -133,13 +133,18 @@ proc errorCard*(run: JsonNode): JsonNode =
       if getInt(run, "runner_diagnostics_version") == 2 or kind == "plan_runner_refused":
         copyRunnerDiagnostics(run, last, entry)
     failures.add entry
-  %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
+  result = %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
      "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
      "failures": failures}
+  if runProofDepth(run) > 1:
+    result["proof_depth"] = %runProofDepth(run)
+    result["proof_manifest"] = %"evidence/manifest.json"
 
-proc reportFiles(run: JsonNode): seq[string] =
+proc reportFiles(run: JsonNode, directory: string): seq[string] =
   result = @ReportFiles
   if errorCard(run).kind == JObject: result.add "errorcard.json"
+  if getBool(run, "execution_complete"):
+    result.add evidenceFiles(directory, runProofDepth(run))
 
 proc reportMetadata(run: JsonNode): JsonNode =
   ## An allowlist, not the persisted campaign with a few fields removed. Neither
@@ -155,6 +160,9 @@ proc reportMetadata(run: JsonNode): JsonNode =
     result["session"] = run["card"]["session"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
     if errorCard(run).kind == JObject: result["error_card"] = %"errorcard.json"
+  if runProofDepth(run) > 1:
+    result["proof_depth"] = %runProofDepth(run)
+    if getBool(run, "execution_complete"): result["proof_manifest"] = %"evidence/manifest.json"
   let repository = common.getStr(run, "source_repository")
   if repository.len > 0:
     validateRepositoryUrl(repository)
@@ -195,6 +203,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
           for field in ["number", "index", "status", "exit_code", "code", "signal",
                         "duration_ms", "started_at", "finished_at"]:
             copyScalar(attempt, entry, field)
+          if runProofDepth(run) > 1: copyScalar(attempt, entry, "id")
           copyRunnerDiagnostics(run, attempt, entry)
           item["attempts"].add entry
       result["units"].add item
@@ -231,6 +240,10 @@ proc makeMarkdown(report: JsonNode): string =
     result.add "- Tested branch: `" & md(common.getStr(report, "test_branch")) & "`\n"
   if report.hasKey("error_card"):
     result.add "- No successful test. See [errorcard.json](errorcard.json) for failure details.\n"
+  if report.hasKey("proof_depth"):
+    result.add "- Proof depth: " & $getInt(report, "proof_depth") & "\n"
+    if report.hasKey("proof_manifest"):
+      result.add "- See [evidence/manifest.json](evidence/manifest.json) for the public evidence inventory and collection status.\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:
     if report.hasKey(field): result.add "- " & field & ": `" & md(common.getStr(report, field)) & "`\n"
   let host = nodeField(report, "host")
@@ -350,7 +363,14 @@ proc writeReports*(root: string, run: JsonNode): string =
     let seal = readJson(sealPath)
     if common.getStr(seal, "input_fingerprint") != inputFingerprint:
       raise newException(OmniError, "Sealed campaign results changed; use a new campaign identifier")
-    for filename in reportFiles(run):
+    if runProofDepth(run) > 1 and getBool(run, "execution_complete"):
+      let path = safePath(result, "evidence/manifest.json")
+      if not fileExists(path) or common.getStr(seal["files"], "evidence/manifest.json") != digest(readFile(path)):
+        raise newException(OmniError, "Sealed campaign proof manifest is missing or corrupted")
+    let files = reportFiles(run, result)
+    if seal["files"].len != files.len:
+      raise newException(OmniError, "Sealed campaign report inventory changed")
+    for filename in files:
       if not fileExists(result / filename) or
           common.getStr(seal["files"], filename) != digest(readFile(result / filename)):
         raise newException(OmniError, "Sealed campaign report is missing or corrupted")
@@ -358,6 +378,8 @@ proc writeReports*(root: string, run: JsonNode): string =
   # Apply known-value masking even to narrow metadata. Persist the final report
   # once so later credential rotation cannot change an immutable published run.
   let secrets = reportSecrets(root, run)
+  if getBool(run, "execution_complete") and runProofDepth(run) > 1:
+    snapshotProof(parentDir(result), result, run, secrets)
   let report = maskStrings(metadata, secrets)
   let failure = errorCard(run)
   if failure.kind == JObject:
@@ -367,7 +389,7 @@ proc writeReports*(root: string, run: JsonNode): string =
   durableText(result / "junit.xml", makeJunit(report))
   if getBool(run, "execution_complete"):
     var seal = %*{"input_fingerprint": inputFingerprint, "files": {}}
-    for filename in reportFiles(run):
+    for filename in reportFiles(run, result):
       seal["files"][filename] = %digest(readFile(result / filename))
     writeJson(sealPath, seal)
 
@@ -396,7 +418,7 @@ proc existingMatches(base, prefix, directory, cwd: string, env: StringTableRef,
     let localId = git(@["hash-object", "--no-filters", directory / filename], cwd, env)
     if objectId.code != 0 or localId.code != 0 or objectId.output.strip != localId.output.strip:
       return -1
-  let entries = gitMust(@["ls-tree", "--name-only", base & ":" & prefix], cwd, env).splitLines
+  let entries = gitMust(@["ls-tree", "-r", "--name-only", base & ":" & prefix], cwd, env).splitLines
   if entries.len != files.len: return -1
   1
 
@@ -512,7 +534,7 @@ proc publishRun*(root: string, run: JsonNode): JsonNode =
   if common.getStr(run, "status") notin ["passed", "failed", "blocked", "interrupted"]:
     return publication("pending", "Campaign is not terminal", true)
   let directory = writeReports(root, run)
-  publishDirectory(root, run, directory, "runs/" & common.getStr(run, "id"), reportFiles(run))
+  publishDirectory(root, run, directory, "runs/" & common.getStr(run, "id"), reportFiles(run, directory))
 
 proc publishNativeIndex*(root: string, run: JsonNode): JsonNode =
   ## Receipt updates have their own immutable identity; they never rewrite a

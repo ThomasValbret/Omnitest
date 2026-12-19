@@ -159,6 +159,15 @@ ne vaut jamais autorisation. Ne pas simuler une réponse ni utiliser
 `--approve-plan` pour contourner le consentement. La commande `omnitest nimagent`
 désigne le manifeste historique et peut reprendre une campagne distincte.
 
+## Profondeur de preuve
+
+Le niveau 1, par défaut, conserve les rapports existants. L'opérateur peut
+choisir localement `omnitest config atlas proof_depth 2` ou `3` (maximum),
+ou revenir à 1 avec `unset`. Vérifier `evidence/manifest.json` lorsqu'une
+campagne détaillée se termine, notamment en échec : l'état de collecte est
+distinct du résultat du test. Le projet dépose uniquement des preuves
+publiables dans les répertoires dédiés ; voir [le contrat](docs/PROOF_DEPTH.md).
+
 ## Exécuter et rendre compte
 
 - Pour une fiche ordinaire vérifiée, `omnitest run atlas --wait --no-publish`

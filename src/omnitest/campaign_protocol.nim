@@ -3,7 +3,7 @@
 ## zero as a test result, repeats a business operation, or reads provider keys.
 import std/[os, json, strutils, strtabs]
 import posix
-import ./common
+import ./common, ./proof_depth
 
 const NativeProtocol* = "omnitest-native-campaign/1"
 const NativeOperations* = ["describe", "plan", "prepare", "start", "status",
@@ -232,8 +232,12 @@ proc callNativeAdapter*(root: string, run: JsonNode, operation: string,
   writeJson(requestPath, request)
   # Output is private transport noise, never a result, diagnostic or public log.
   # A nonzero process exit may still carry a valid terminal business response.
+  let env = nativeProtocolEnvironment()
+  if operation in ["prepare", "start", "resume", "stop"] and
+      not getBool(run, "execution_complete") and run.hasKey("project_record"):
+    setProofEnvironment(env, run["project_record"], parentDir(parentDir(directory)), "native")
   let process = runCmd(argv & @["--request", requestPath, "--response", responsePath],
-    cwd, nativeProtocolEnvironment(), timeoutSeconds)
+    cwd, env, timeoutSeconds)
   if not fileExists(responsePath):
     let code = if process.code == 124: "adapter_timeout" else: "missing_response"
     protocolFailure(code, "Native adapter stopped without a durable response; reconcile before continuing", true)

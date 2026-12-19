@@ -40,6 +40,7 @@ def main() -> None:
         [sys.executable, "tests/native_bridge_contract.py", str(binary)],
         [sys.executable, "tests/git_projects.py", str(binary)],
         [sys.executable, "tests/git_publication.py", str(binary)],
+        [sys.executable, "tests/proof_depth.py", str(binary)],
     ]
     for command in commands:
         print("\nRunning", Path(command[-2] if len(command) == 3 else command[-1]).name, flush=True)
