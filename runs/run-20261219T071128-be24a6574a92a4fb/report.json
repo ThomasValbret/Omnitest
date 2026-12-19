@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "id": "run-20261219T071128-be24a6574a92a4fb",
+  "project": "nimagentlibrary-nimagentlibrary",
+  "source_sha": "4f7c4ac424337aed165c674b358b319d7f10fd03",
+  "status": "blocked",
+  "created_at": "2026-12-19T07:11:28.241Z",
+  "omnitest_version": "0.7.0",
+  "manifest_digest": "79ed4becd5e049c529869405e3f2355456692d07",
+  "profile": "nimagentlibrary-nimagentlibrary",
+  "profile_version": "absent",
+  "card_number": 501,
+  "test_branch": "main",
+  "plan_sha256": "7e30809b6bb94810bf6b0f61373e0b84e5bc4e9fc5bbdff976412b9f43159c61",
+  "session": "nimagentlibrary-501-69b08b1268",
+  "stop_on_error": true,
+  "error_card": "errorcard.json",
+  "source_repository": "https://github.com/ThomasValbret/NimAgentLibrary.git",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "failed",
+      "optional": false,
+      "had_failure": true,
+      "cause": "test_failed",
+      "attempts": [
+        {
+          "status": "failed",
+          "exit_code": 2,
+          "signal": 0,
+          "duration_ms": 322,
+          "started_at": "2026-12-19T07:11:28.439Z",
+          "finished_at": "2026-12-19T07:11:28.762Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 501,
+  "run_id": "run-20261219T071128-be24a6574a92a4fb",
+  "source_sha": "4f7c4ac424337aed165c674b358b319d7f10fd03",
+  "status": "blocked",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 2,
+      "signal": 0,
+      "duration_ms": 322
+    }
+  ]
+}
