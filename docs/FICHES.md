@@ -205,6 +205,34 @@ directement, sans interprétation des redirections, variables ou opérateurs du 
 Pour piloter les étapes d’un script opaque, les déclarer séparément dans `commands`.
 Omnitest ne peut constater que le code de sortie renvoyé par chaque programme.
 
+### Diagnostic de fin de processus (tous projets)
+
+Toute commande de test peut joindre une indication publique contrôlée à son
+échec. Pour les recettes approuvées, le code 2 reste classé
+`plan_runner_refused`; un code 2 ordinaire conserve sa classification.
+Les autres sorties non nulles peuvent également fournir ce diagnostic.
+
+Le protocole accepte deux dernières lignes, la première facultative (JSON V2),
+la seconde compatible V1 :
+
+```text
+OMNITEST_DIAGNOSTIC_V2={"code":"credential_file_unreadable","phase":"credentials","authorization":"verified","ledger":"verified","reserved_posts":0,"credentials":"rejected","availability":"not_checked"}
+OMNITEST_DIAGNOSTIC_V1=credential_file_unreadable
+```
+
+Le code est issu de `RunnerDiagnosticCodes` ; la phase de
+`RunnerDiagnosticPhases`. Les autres champs sont facultatifs : états contrôlés
+(`verified`, `configured`, `rejected`, `unverified`, `not_checked`), nombre
+de réservations (entier non négatif, uniquement avec ledger vérifié), HTTP
+(100–599). Les valeurs inconnues, les chaînes libres, les clés, les chemins
+et les logs bruts sont exclus. Un compteur absent signifie inconnu, non zéro.
+Omnitest ne certifie pas ces déclarations du programme : ils s'ajoutent à son
+propre code de sortie, signal et durée. Le reçu durable fige le diagnostic,
+que la projection valide de nouveau dans `report.json`, `report.md`,
+`junit.xml` et dans `errorcard.json` lorsque cette fiche est produite.
+Les anciens rapports restent inchangés. Un programme qui n'émet aucune ligne
+conserve les diagnostics d'exécution ordinaires.
+
 ## Clés de fournisseurs et accès à GitHub
 
 Par défaut, les fiches recherchent `.sec/keys.md`, `keys.md` puis `.sec/.yek` sous la racine.

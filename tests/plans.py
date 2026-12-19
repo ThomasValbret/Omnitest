@@ -42,7 +42,18 @@ else:
         time.sleep(30)
     print("local runner completed")
     if '--refuse' in args:
-        sys.exit(2)
+        mode = get('--refuse')
+        diagnostic = {"code":"credentials","phase":"credentials","authorization":"verified",
+                      "ledger":"verified","reserved_posts":0,"credentials":"rejected",
+                      "availability":"not_checked","private":"NEVER-PUBLISH"}
+        if mode == '2':
+            diagnostic = {"code":"private-test-value","phase":"secret-path"}
+        if mode == '3':
+            diagnostic.update(ledger="unverified", reserved_posts=40, http_status="PRIVATE-HTTP",
+                              phase="PRIVATE-PHASE", credentials="PRIVATE-CREDENTIAL")
+        print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(diagnostic))
+        print("OMNITEST_DIAGNOSTIC_V1=" + diagnostic["code"])
+        sys.exit(1 if mode == '3' else 2)
 """
 GENERATOR = """
 import json, pathlib, sys
@@ -485,6 +496,53 @@ class Plans(unittest.TestCase):
         run, = json.loads(self.approve(code=2).stdout)
         self.assertEqual(run['card_number'],47)
         self.assertEqual(run['status'],'blocked')
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        report = json.loads((folder/'report.json').read_text())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['cause'], 'plan_runner_refused')
+        self.assertEqual(failure['runner_reported_diagnostic'], 'credentials')
+        self.assertEqual(report['units'][0]['attempts'][0]['runner_reported_diagnostic'], 'credentials')
+        expected = {"code":"credentials","phase":"credentials","authorization":"verified",
+                    "ledger":"verified","reserved_posts":0,"credentials":"rejected","availability":"not_checked"}
+        self.assertEqual(failure['runner_diagnostics'], expected)
+        self.assertEqual(report['units'][0]['attempts'][0]['runner_diagnostics'], expected)
+        for name in ('report.json', 'errorcard.json', 'report.md', 'junit.xml'):
+            contents = (folder/name).read_text()
+            self.assertIn('reserved_posts', contents)
+            self.assertNotIn('NEVER-PUBLISH', contents)
+
+    def test_refusal_diagnostic_rejects_non_allowlisted_output(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['parameters']['refuse'] = 2
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        run, = json.loads(self.approve(code=2).stdout)
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        for name in ('report.json', 'errorcard.json', 'report.md', 'junit.xml'):
+            self.assertNotIn('private-test-value', (folder/name).read_text())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['cause'], 'plan_runner_refused')
+        self.assertNotIn('runner_reported_diagnostic', failure)
+        self.assertNotIn('runner_diagnostics', failure)
+
+    def test_error_exit_one_filters_unverified_counts_and_invalid_types(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['parameters']['refuse'] = 3
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        run, = json.loads(self.approve(code=1).stdout)
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['exit_code'], 1)
+        self.assertEqual(failure['cause'], 'test_failed')
+        self.assertEqual(failure['runner_diagnostics'],
+                         {'code':'credentials','authorization':'verified','ledger':'unverified',
+                          'availability':'not_checked'})
+        for name in ('report.json', 'errorcard.json', 'report.md', 'junit.xml'):
+            self.assertNotIn('PRIVATE-', (folder/name).read_text())
+            self.assertNotIn('reserved_posts', (folder/name).read_text())
 
     def test_bundled_recipe_with_local_standins(self):
         scripts = self.repo/'scripts'/'qa'

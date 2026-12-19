@@ -5,6 +5,8 @@ import ./backends/tmux
 import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
+# Nim's POSIX binding does not expose this Linux fcntl flag.
+var OpenNoFollow {.importc: "O_NOFOLLOW", header: "<fcntl.h>".}: cint
 
 proc field(node: JsonNode, key: string, default = ""): string =
   common.getStr(node, key, default)
@@ -187,7 +189,7 @@ proc workerResult(spec: JsonNode, status: string, started: string,
      "duration_ms": elapsed, "exit_code": code, "signal": signal,
      "reason": reason, "log_path": field(spec, "log_path")}
 
-proc drainOutput(fd: cint, output: File, buffer: var string, secrets: seq[string],
+proc drainOutput(fd: cint, output: File, buffer, diagnosticTail: var string, secrets: seq[string],
                  final = false): bool =
   var data: array[16384, char]
   while true:
@@ -203,6 +205,11 @@ proc drainOutput(fd: cint, output: File, buffer: var string, secrets: seq[string
     let safe = safeLogPrefix(buffer, secrets, final)
     output.write(safe.text)
     output.flushFile()
+    # Keep only a bounded tail of the already masked stream. Never publish
+    # raw output (including output from a recipe holding its own credentials).
+    diagnosticTail.add(safe.text)
+    if diagnosticTail.len > 4096:
+      diagnosticTail = diagnosticTail[^4096..^1]
     buffer = buffer[safe.consumed..^1]
 
 proc workerMain*(root: string, specPath: string): int =
@@ -286,6 +293,7 @@ proc workerMain*(root: string, specPath: string): int =
     let capture = project.hasKey("card_inputs")
     var stream = [-1.cint, -1.cint]
     var buffer = ""
+    var diagnosticTail = ""
     var output: File
     defer:
       if output != nil: output.close()
@@ -367,14 +375,14 @@ proc workerMain*(root: string, specPath: string): int =
         taskFinished = true
         break
       if capture:
-        if not drainOutput(stream[0], output, buffer, secrets):
+        if not drainOutput(stream[0], output, buffer, diagnosticTail, secrets):
           var descriptor = TPollfd(fd: stream[0], events: POLLIN)
           discard poll(addr descriptor, 1, 50)
       else: sleep(50)
     if not finishGroup(int(task)):
       releaseExecutionLock = false
       raise newException(OmniError, "Test descendants would not terminate")
-    if capture: discard drainOutput(stream[0], output, buffer, secrets, true)
+    if capture: discard drainOutput(stream[0], output, buffer, diagnosticTail, secrets, true)
     let elapsed = int((getMonoTime() - began).inMilliseconds)
     var finalStatus = "failed"
     var exitCode = -1
@@ -385,9 +393,31 @@ proc workerMain*(root: string, specPath: string): int =
     elif timedOut: finalStatus = "timeout"
     elif signal != 0: finalStatus = "crashed"
     elif exitCode == 0: finalStatus = "passed"
-    writeJson(resultPath, workerResult(spec, finalStatus, started,
+    let receipt = workerResult(spec, finalStatus, started,
       elapsed, exitCode, signal,
-      if stopped: "Campaign stopped by request" else: ""))
+      if stopped: "Campaign stopped by request" else: "")
+    if finalStatus != "passed":
+      if not capture:
+        # Ordinary campaigns have their own private direct-to-file log. Read
+        # only a bounded tail once the process and descendants have stopped.
+        # Never pass free-form output to the receipt or the public report.
+        let fd = posix.open(field(spec, "log_path").cstring, O_RDONLY or O_CLOEXEC or O_NONBLOCK or OpenNoFollow)
+        if fd >= 0:
+          defer: discard posix.close(fd)
+          var info: Stat
+          if fstat(fd, info) == 0 and S_ISREG(info.st_mode):
+            if lseek(fd, max(Off(0), info.st_size - Off(4096)), SEEK_SET) >= 0:
+              var chunk: array[4096, char]
+              let count = posix.read(fd, addr chunk[0], chunk.len)
+              if count > 0:
+                diagnosticTail = newString(count)
+                copyMem(addr diagnosticTail[0], addr chunk[0], count)
+                diagnosticTail = redact(diagnosticTail, secrets)
+      let diagnostic = runnerDiagnosticFromTail(diagnosticTail)
+      if diagnostic.hasKey("code"):
+        receipt["runner_reported_diagnostic"] = diagnostic["code"]
+        receipt["runner_diagnostics"] = diagnostic
+    writeJson(resultPath, receipt)
     result = if finalStatus == "passed": 0 else: 1
   except CatchableError as error:
     if task > 0:
@@ -437,6 +467,8 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "execution_complete": false,
     "publication": {"status": "pending"}}
   if card != nil: result["card"] = card
+  # Freeze report semantics on creation, including ordinary campaigns.
+  result["runner_diagnostics_version"] = %2
   persist(store, result, "campaign_created")
 
 proc consumeResult(attempt: JsonNode): JsonNode =

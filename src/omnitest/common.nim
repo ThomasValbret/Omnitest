@@ -7,6 +7,63 @@ type
   LockBusyError* = object of OmniError
 
 const OmnitestVersion* = "0.7.0"
+# Fixed, project-independent self-reported refusal categories. A process may
+# claim a category, but never publish arbitrary diagnostic text from its log.
+const RunnerDiagnosticPrefix* = "OMNITEST_DIAGNOSTIC_V1="
+const RunnerDiagnosticV2Prefix* = "OMNITEST_DIAGNOSTIC_V2="
+const RunnerDiagnosticCodes* = ["configuration", "source", "plan", "preparation",
+  "authorization", "accounting", "credentials", "availability", "execution",
+  "evidence", "reporting", "internal", "execution_unqualified", "interrupted",
+  "credential_file_permissions", "credential_file_unreadable", "credential_section_missing",
+  "credential_key_missing", "credential_environment_conflict", "credential_configuration",
+  "availability_credentials_rejected", "availability_model_not_found", "availability_http_error",
+  "availability_unverified", "availability_metadata_invalid"]
+const RunnerDiagnosticPhases* = ["configuration", "source", "plan", "preparation",
+  "authorization", "accounting", "credentials", "availability", "execution",
+  "evidence", "reporting", "internal"]
+
+# A typed public projection shared by ingestion and publication. Unknown
+# fields are discarded, not merely redacted. State is self-reported.
+proc runnerDiagnosticProjection*(node: JsonNode): JsonNode =
+  result = newJObject()
+  if node == nil or node.kind != JObject or not node.hasKey("code") or
+      node["code"].kind != JString or node["code"].getStr notin RunnerDiagnosticCodes:
+    return
+  result["code"] = node["code"]
+  if node.hasKey("phase") and node["phase"].kind == JString and
+      node["phase"].getStr in RunnerDiagnosticPhases:
+    result["phase"] = node["phase"]
+  for field in ["authorization", "ledger", "credentials", "availability"]:
+    if node.hasKey(field) and node[field].kind == JString and
+        node[field].getStr in ["verified", "configured", "rejected", "unverified", "not_checked"]:
+      result[field] = node[field]
+  if result.hasKey("ledger") and result["ledger"].getStr == "verified" and
+      node.hasKey("reserved_posts") and node["reserved_posts"].kind == JInt and
+      node["reserved_posts"].getBiggestInt >= 0 and
+      node["reserved_posts"].getBiggestInt <= 1_000_000_000:
+    result["reserved_posts"] = node["reserved_posts"]
+  if node.hasKey("http_status") and node["http_status"].kind == JInt and
+      node["http_status"].getBiggestInt >= 100 and node["http_status"].getBiggestInt <= 599:
+    result["http_status"] = node["http_status"]
+
+proc runnerDiagnosticFromTail*(tail: string): JsonNode =
+  ## The final V1 marker remains backward compatible. V2, when present,
+  ## must be the immediately preceding line and match its code.
+  result = newJObject()
+  let lines = tail.strip(chars = {'\r', '\n'}).splitLines()
+  if lines.len == 0 or not lines[^1].startsWith(RunnerDiagnosticPrefix): return
+  let code = lines[^1][RunnerDiagnosticPrefix.len..^1]
+  if code notin RunnerDiagnosticCodes: return
+  result["code"] = %code
+  if lines.len >= 2 and lines[^2].startsWith(RunnerDiagnosticV2Prefix):
+    let payload = lines[^2][RunnerDiagnosticV2Prefix.len..^1]
+    if payload.len > 2048: return
+    try:
+      let projected = runnerDiagnosticProjection(parseJson(payload))
+      if projected.hasKey("code") and projected["code"].getStr == code:
+        result = projected
+    except CatchableError: discard
+
 const PackageNetwork* = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy",
   "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "PIP_CACHE_DIR"]
 
