@@ -7,7 +7,39 @@ d’un projet Git ou d’un dossier local. **`omnitest run`** récupère les fic
 enregistrés, prépare les tests, les exécute sous tmux et publie leurs résultats.
 Les campagnes existantes avec manifeste `.omnitest.json` restent disponibles.
 
-**[Guide des fiches](docs/FICHES.md)** · [Fiche minimale](examples/omnicard-7.json) · [Exemple JSON](examples/omnicard.json) · [Exemple Markdown](examples/testcard.md)
+**[Guide des agents](AGENTS.md)** · [Guide des fiches](docs/FICHES.md) · [Fiche minimale](examples/omnicard-7.json) · [Exemple JSON](examples/omnicard.json) · [Exemple Markdown](examples/testcard.md)
+
+## Agents cloud
+
+Le [guide commun](AGENTS.md) couvre les projets nouveaux et existants. Depuis
+la version 0.5.1, `omnitest --guide` et `omnitest --guide --json` le rendent
+accessible hors ligne, même depuis un dossier sans dépôt Git. Ces commandes
+n'ouvrent aucun profil et ne modifient aucun projet.
+
+### Consigne à copier
+
+> Pour tout projet nouveau ou existant, avant de créer une fiche ou de préparer,
+> lancer ou reprendre des tests avec Omnitest, lis `omnitest --guide` ou
+> https://github.com/ThomasValbret/Omnitest/blob/main/AGENTS.md.
+> Respecte les consignes du projet et préserve ses fiches, son historique et ses clés.
+> Si le guide est inaccessible, signale-le. Laisse à l'opérateur la confirmation
+> de toute exécution payante.
+
+### Où placer cette consigne
+
+- **Codex** — Pour tous les projets du compte, ajouter la consigne dans
+  **Settings → Personalization → Custom instructions → Codex**. Un agent lancé
+  dans un autre dépôt ne lit pas automatiquement le fichier de ce dépôt.
+- **GitHub Copilot Chat** — Les [instructions personnelles](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-personal-instructions)
+  se règlent depuis l'avatar dans Copilot Chat sur GitHub. Elles s'appliquent aux
+  conversations sur le site.
+- **GitHub Copilot cloud agent** — Les propriétaires d'une organisation équipée
+  de Copilot Business ou Enterprise peuvent ouvrir **Settings → Copilot → Custom
+  instructions** dans l'organisation. Pour les dépôts personnels, consulter les
+  [consignes prises en charge](https://docs.github.com/en/copilot/reference/custom-instructions-support).
+  Sans consigne partagée, fournir le lien du guide dans la tâche de l'agent.
+
+La publication du guide dans Omnitest ne modifie aucun réglage de compte.
 
 ## Installation et premier test
 

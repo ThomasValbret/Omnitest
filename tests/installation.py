@@ -84,6 +84,12 @@ class Installation(unittest.TestCase):
         self.assertTrue(self.command.is_symlink())
         self.assertEqual(self.command.resolve(), self.binary.resolve())
         self.assertTrue(self.cli("--version").stdout.startswith("omnitest "))
+        guide = (REPOSITORY / "AGENTS.md").read_text()
+        unused = self.base / "unused-state"
+        result = self.run_command([self.command, "--state", unused, "--guide"], cwd=self.base)
+        self.assertEqual(result.stdout, guide)
+        self.assertFalse(unused.exists())
+        self.assertEqual(json.loads(self.cli("--guide", "--json").stdout)["guide"], guide)
         self.assertIn("export PATH=", first_install.stdout)
         self.assertIn("export OMNITEST_HOME=", first_install.stdout)
         config = json.loads((self.state / "config.json").read_text())
@@ -147,7 +153,7 @@ class Installation(unittest.TestCase):
         # A local remote and an unrelated current directory exercise Git and the
         # installed symlink without contacting GitHub or changing this checkout.
         shutil.copytree(REPOSITORY / "src", remote / "src")
-        for item in ("install.sh", "config.nims", "omnitest.nimble", ".gitignore"):
+        for item in ("install.sh", "config.nims", "omnitest.nimble", ".gitignore", "AGENTS.md"):
             shutil.copyfile(REPOSITORY / item, remote / item)
         git(remote, "init", "-b", "stable")
         git(remote, "config", "user.name", "Omnitest update fixture")

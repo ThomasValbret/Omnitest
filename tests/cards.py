@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import sqlite3
 import subprocess
 import sys
@@ -45,6 +46,21 @@ class Cards(unittest.TestCase):
 
     def init(self, name):
         return Path(self.data("init", name)["path"])
+
+    def test_agent_guide_examples_are_readable_without_launching(self):
+        project = self.init("atlas")
+        guide = self.cli("--guide").stdout
+        self.assertEqual(guide, (Path(__file__).resolve().parents[1] / "AGENTS.md").read_text())
+        self.assertEqual(self.data("--guide")["guide"], guide)
+        examples = re.findall(r"```json\n(.*?)\n```", guide, re.S)
+        for example in examples:
+            number = json.loads(example)["number"]
+            (project / f"omnicard-{number}.json").write_text(example)
+        config = self.data("config", "atlas")
+        self.assertEqual(config["errors"], [])
+        self.assertEqual([card["number"] for card in config["cards"]], [7, 8, 501])
+        self.assertTrue(config["cards"][-1]["approval_required"])
+        self.assertEqual(self.data("status"), [])
 
     def test_minimal_cards_and_isolation_between_projects(self):
         project = self.init("minimal")

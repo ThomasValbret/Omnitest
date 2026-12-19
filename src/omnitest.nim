@@ -8,9 +8,11 @@ import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publ
 import omnitest/adapters/nimagent
 
 const Version = OmnitestVersion
+const AgentGuide = staticRead("../AGENTS.md")
 const Help = """
 Omnitest — durable test campaigns for Nim and Python
 
+  omnitest --guide [--json]  Offline guide for agents and project maintainers
   omnitest update [project | --all] [--check] [--json]
   omnitest setup --root /home/work --results-repo <git-url> [--results-branch results]
   omnitest setup --secrets-file /home/work/.sec/.yek
@@ -60,7 +62,7 @@ type Arguments = object
 
 proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
-    "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all"]
+    "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all", "guide"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
     "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
     "recipe", "budget-usd", "number", "approve-plan"]
@@ -822,6 +824,12 @@ proc serve(root: string, store: Store, once: bool) =
 
 proc main(): int =
   let args = parseArguments(commandLineParams())
+  if flag(args, "guide"):
+    if args.positional.len > 0:
+      raise newException(OmniError, "Utilisation — omnitest --guide [--json]")
+    if flag(args, "json"): echo $(%*{"version": Version, "guide": AgentGuide})
+    else: stdout.write(AgentGuide)
+    return 0
   if flag(args, "state"):
     if opt(args, "state").strip.len == 0:
       raise newException(OmniError, "Option --state requires a non-empty directory path")

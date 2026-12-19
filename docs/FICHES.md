@@ -1,5 +1,8 @@
 # Lancer des tests avec une fiche
 
+Le [guide des agents](../AGENTS.md) est aussi disponible avec `omnitest --guide`,
+depuis un nouveau projet ou depuis un projet déjà enregistré.
+
 Depuis le dépôt Omnitest, exécuter `bash install.sh`. Le dossier qui contient Omnitest
 devient la racine de recherche. Son nom est libre. Les fiches nécessitent Linux, Git,
 tmux 3.2 ou ultérieur et les outils du projet testé.
@@ -55,7 +58,7 @@ supprime pas l’historique. Relancer `discover` après un changement sur disque
 les périodes de validité, les erreurs de lecture et les exécutions déjà indexées.
 Définir un paramètre avec `omnitest config exemple card_branch qualification`.
 Utiliser `unset` comme valeur pour le retirer. Les paramètres de projet acceptés sont
-`card_branch`, `version`, `test_dir`, `results_branch`, `environment`, `command`,
+`card`, `card_branch`, `version`, `test_dir`, `results_branch`, `environment`, `command`,
 `timeout_seconds`, `stop_on_error`, `providers` et `key_file`. Les champs de la fiche ont
 priorité sur les valeurs par défaut. Réserver ces réglages aux valeurs non secrètes.
 
