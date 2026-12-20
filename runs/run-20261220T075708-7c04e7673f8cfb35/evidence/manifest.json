@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "not_provided",
+  "files": [],
+  "total_bytes": 0,
+  "levels": {
+    "2": {
+      "files": 0,
+      "status": "not_provided"
+    },
+    "3": {
+      "files": 0,
+      "status": "not_provided"
+    }
+  }
+}

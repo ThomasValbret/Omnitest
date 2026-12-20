@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "id": "run-20261220T075708-7c04e7673f8cfb35",
+  "project": "nimagentlibrary-nimagentlibrary",
+  "source_sha": "e66e3a9a80825fcf014638de6aa157a6260fe3ce",
+  "status": "passed",
+  "created_at": "2026-12-20T07:57:08.563Z",
+  "omnitest_version": "0.7.0",
+  "manifest_digest": "949ab65da7845c5aee35634eedea6a46f3ee213e",
+  "profile": "nimagentlibrary-nimagentlibrary",
+  "profile_version": "absent",
+  "card_number": 508,
+  "session": "nimagentlibrary-508-28773419af",
+  "stop_on_error": true,
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/NimAgentLibrary.git",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 15454,
+          "started_at": "2026-12-20T07:57:24.843Z",
+          "finished_at": "2026-12-20T07:57:40.297Z",
+          "id": "attempt-20261220T075724-c2eb0be0019443a2"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 13542,
+          "started_at": "2026-12-20T07:57:40.470Z",
+          "finished_at": "2026-12-20T07:57:54.012Z",
+          "id": "attempt-20261220T075740-099bc22361f73cbd"
+        }
+      ]
+    },
+    {
+      "id": "test-3",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 13058,
+          "started_at": "2026-12-20T07:57:54.189Z",
+          "finished_at": "2026-12-20T07:58:07.247Z",
+          "id": "attempt-20261220T075754-9208c0697be0a761"
+        }
+      ]
+    }
+  ]
+}
