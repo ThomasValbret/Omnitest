@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "run-20261220T044306-5494484f95a6c15f",
+  "project": "nimml",
+  "source_sha": "b0232d00dc8297c5c79088fc73e49bb578a9e19f",
+  "status": "passed",
+  "created_at": "2026-12-20T04:43:06.348Z",
+  "omnitest_version": "0.7.0",
+  "manifest_digest": "725f5474f67d6437ff2173c992d271212d67a6af",
+  "profile": "nimml",
+  "profile_version": "absent",
+  "card_number": 1504,
+  "session": "nimml-1504-5bf4e78f5a",
+  "stop_on_error": false,
+  "source_repository": "https://github.com/ThomasValbret/nimML",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 21232,
+          "started_at": "2026-12-20T04:43:06.487Z",
+          "finished_at": "2026-12-20T04:43:27.720Z"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 16723,
+          "started_at": "2026-12-20T04:43:27.866Z",
+          "finished_at": "2026-12-20T04:43:44.589Z"
+        }
+      ]
+    },
+    {
+      "id": "test-3",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 46915,
+          "started_at": "2026-12-20T04:43:44.734Z",
+          "finished_at": "2026-12-20T04:44:31.650Z"
+        }
+      ]
+    }
+  ]
+}
