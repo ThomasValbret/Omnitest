@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261220T075810-ac1b12786d6bad21/2/harness-summary.json",
+      "bytes": 103,
+      "sha256": "f6e4a688f5aed89e33045e97d087a6626645bfe4a8125981536879374b9f0aee"
+    },
+    {
+      "path": "attempt-20261220T075810-ac1b12786d6bad21/3/harness-observations.json",
+      "bytes": 2170,
+      "sha256": "70cb8a4fc0630f6dae233874bf0f4f2c68c66921e40e91dc3a2416c0c5999325"
+    }
+  ],
+  "total_bytes": 2273,
+  "levels": {
+    "2": {
+      "files": 1,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}

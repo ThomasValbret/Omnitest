@@ -1,0 +1,95 @@
+[
+  {
+    "harness": "basic",
+    "input": "argument",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "help_without_inference": true,
+    "task_delivered": true
+  },
+  {
+    "harness": "code_review",
+    "input": "argument",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "help_without_inference": true,
+    "task_delivered": true
+  },
+  {
+    "harness": "document_meta",
+    "input": "argument",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "help_without_inference": true,
+    "task_delivered": true
+  },
+  {
+    "harness": "terminal",
+    "input": "argument",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "help_without_inference": true,
+    "task_delivered": true
+  },
+  {
+    "harness": "basic",
+    "input": "argument_selection",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "model_and_route_verified": true
+  },
+  {
+    "harness": "basic",
+    "input": "argument_selection",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "model_and_route_verified": true
+  },
+  {
+    "harness": "terminal",
+    "input": "interactive_quit",
+    "status": "passed",
+    "provider_fixture_requests": 0
+  },
+  {
+    "harness": "tui_only",
+    "input": "pty_without_arguments",
+    "status": "passed",
+    "provider_fixture_requests": 1,
+    "task_delivered": true,
+    "source_unchanged": true,
+    "model_and_route_verified": true
+  },
+  {
+    "harness": "structured",
+    "input": "argument",
+    "status": "passed",
+    "case": "External object valid",
+    "provider_fixture_requests": 1,
+    "exit": 0
+  },
+  {
+    "harness": "structured",
+    "input": "argument",
+    "status": "passed",
+    "case": "External object invalid",
+    "provider_fixture_requests": 1,
+    "exit": 65
+  },
+  {
+    "harness": "structured",
+    "input": "argument",
+    "status": "passed",
+    "case": "External object partial",
+    "provider_fixture_requests": 1,
+    "exit": 2
+  },
+  {
+    "harness": "structured_tui_only",
+    "input": "pty_without_arguments",
+    "status": "passed",
+    "provider_fixture_requests": 2,
+    "normalized_and_refused": true,
+    "provisional_marked": true
+  }
+]
