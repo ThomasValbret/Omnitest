@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261220T220010-363995123a673450/2/catalogue-comparison.json",
+      "bytes": 1941706,
+      "sha256": "4b08cc54811f58db4a43cc89a497a80a1e8c46c739b46c8c27adfa0ce4023abd"
+    },
+    {
+      "path": "attempt-20261220T220010-363995123a673450/2/catalogue-summary.json",
+      "bytes": 4960,
+      "sha256": "a13290b4e65cfc183bc67f73a4b3b7a972f4954d361730c3955c67f655a686b3"
+    },
+    {
+      "path": "attempt-20261220T220010-363995123a673450/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 782814,
+      "sha256": "efaf79ce4f2eca186e79e307b752be4af5f6e2d5673ad47996fff318e80889cc"
+    }
+  ],
+  "total_bytes": 2729480,
+  "levels": {
+    "2": {
+      "files": 2,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
