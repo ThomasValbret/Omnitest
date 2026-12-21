@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 513,
+  "run_id": "run-20261220T232844-29203dd518eb1128",
+  "source_sha": "6e09ecd716cb7325fbbf50a6d7152a43d577041e",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 7141519
+    }
+  ],
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}
