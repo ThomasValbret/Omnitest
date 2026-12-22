@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "run-20261222T222457-06536d292134c519",
+  "project": "omnitest",
+  "source_sha": "e365b79d6ee656edc3d129facb1c2edf798da9a5",
+  "status": "passed",
+  "created_at": "2026-12-22T22:24:57.129Z",
+  "omnitest_version": "0.7.0",
+  "manifest_digest": "51b97431e322f2e96fc0a85d63946d46a0d7b03b",
+  "profile": "omnitest",
+  "profile_version": "afd98931c25ecbbeb413e01ec0f04fdd726de5b6",
+  "parallelism": 1,
+  "source_repository": "https://github.com/ThomasValbret/Omnitest",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [
+      {
+        "tool": "nim",
+        "expected": "2.4",
+        "actual": "2.4.2",
+        "ok": true,
+        "status": "ready"
+      }
+    ],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-environment",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 2712,
+          "started_at": "2026-12-22T22:24:57.251Z",
+          "finished_at": "2026-12-22T22:24:59.963Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 1
+        }
+      ]
+    },
+    {
+      "id": "test-dependencies",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 1609,
+          "started_at": "2026-12-22T22:25:00.101Z",
+          "finished_at": "2026-12-22T22:25:01.711Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 0
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "kind": "prepare",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 2712,
+          "started_at": "2026-12-22T22:25:01.835Z",
+          "finished_at": "2026-12-22T22:25:04.548Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 0
+        }
+      ]
+    },
+    {
+      "id": "validation",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 283732,
+          "started_at": "2026-12-22T22:25:04.668Z",
+          "finished_at": "2026-12-22T22:29:48.401Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 0
+        }
+      ]
+    }
+  ]
+}
