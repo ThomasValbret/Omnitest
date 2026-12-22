@@ -238,7 +238,19 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
   let prepared = runCmd(runner & @["--prepare", "--output", output] & args,
     path, nativeProtocolEnvironment(), 900)
   if prepared.code != 0:
-    refuse("Échec de préparation (code " & $prepared.code & "). Examiner les diagnostics privés dans " & output)
+    # No run exists yet. Preserve the bounded capture next to the unique
+    # attempt directory (not in runner-owned output or public reports).
+    # Never echo arbitrary subprocess output, even during preparation.
+    let log = safePath(folder, subdir & "-preparation.log")
+    writePrivateText(log, prepared.output)
+    let diagnostic = runnerDiagnosticFromTail(prepared.output)
+    var receipt = %*{"status": "blocked", "stage": "preparation", "exit_code": prepared.code}
+    if diagnostic.hasKey("code"):
+      receipt["runner_diagnostics"] = diagnostic
+    writeJson(safePath(folder, subdir & "-preparation.json"), receipt)
+    let detail = if diagnostic.hasKey("code"): " Diagnostic déclaré : " & common.getStr(diagnostic, "code") & "." else: ""
+    refuse("Échec de préparation (code " & $prepared.code & ")." & detail &
+      " Journal privé : " & log & ". Diagnostics du projet : " & output)
   if requireClean(root, checkout) != sha: refuse("La révision a changé pendant la préparation.")
   let planFile = safePath(output, "plan.json")
   if not fileExists(planFile): refuse("Le programme n’a pas produit de plan.json dans " & output)

@@ -23,6 +23,12 @@ out = pathlib.Path(get('--output'))
 assert not any(key in os.environ for key in ['OLLAMA_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN'])
 if '--prepare' in args:
     assert '--key-file' not in args and '--authorize-plan' not in args and '--live' not in args
+    if '--prepare-refuse' in args:
+        print("private diagnostic")
+        code = 'preparation' if get('--prepare-refuse') == '1' else 'private-diagnostic-code'
+        print('OMNITEST_DIAGNOSTIC_V2=' + json.dumps({'code':code,'phase':'preparation','private':'NEVER-PUBLISH'}))
+        print('OMNITEST_DIAGNOSTIC_V1=' + code)
+        sys.exit(2)
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     plan = {'sdk_sha':sha,'jobs':[1, 2], 'max_posts':4, 'settings':{'models':['one','two']},'label':'échantillon',
             'budget_usd_micros':int(float(get('--budget-usd'))*1000000), 'size':get('--size')}
@@ -483,6 +489,42 @@ class Plans(unittest.TestCase):
         self.approve(code=2)
         self.assertFalse((self.output/'launched').exists())
         self.assertEqual(json.loads(self.cli('status','--json').stdout),[])
+
+    def test_preparation_refusal_preserves_private_diagnostic_without_run(self):
+        self.options['parameters']['prepare-refuse'] = 1
+        self.recipe.write_text(json.dumps(self.options))
+        result = self.cli('prepare','demo','--recipe',self.recipe,
+                          '--budget-usd','3','--number','47',code=2)
+        self.assertIn('Diagnostic déclaré : preparation',result.stderr)
+        self.assertNotIn('NEVER-PUBLISH',result.stderr)
+        folder = self.state/'plans'/'demo'/'47'
+        log = folder/'output-preparation.log'
+        self.assertIn('private diagnostic',log.read_text())
+        self.assertIn('NEVER-PUBLISH',log.read_text())
+        self.assertEqual(log.stat().st_mode & 0o777,0o600)
+        receipt = folder/'output-preparation.json'
+        self.assertEqual(json.loads(receipt.read_text()),{
+            'status':'blocked','stage':'preparation','exit_code':2,
+            'runner_diagnostics':{'code':'preparation','phase':'preparation'}})
+        self.assertEqual(receipt.stat().st_mode & 0o777,0o600)
+        self.assertFalse((folder/'receipt.json').exists())
+        self.assertEqual(json.loads(self.cli('status','--json').stdout),[])
+
+    def test_preparation_refusal_never_echoes_unknown_diagnostic_code(self):
+        self.options['parameters']['prepare-refuse'] = 2
+        self.recipe.write_text(json.dumps(self.options))
+        result = self.cli('prepare','demo','--recipe',self.recipe,
+                          '--budget-usd','3','--number','48',code=2)
+        self.assertNotIn('private-diagnostic-code',result.stderr)
+        folder = self.state/'plans'/'demo'/'48'
+        log = folder/'output-preparation.log'
+        before = log.read_bytes()
+        self.assertIn(b'private-diagnostic-code',before)
+        self.assertEqual(json.loads((folder/'output-preparation.json').read_text()),{
+            'status':'blocked','stage':'preparation','exit_code':2})
+        self.cli('prepare','demo','--recipe',self.recipe,
+                 '--budget-usd','3','--number','48',code=2)
+        self.assertEqual(log.read_bytes(),before)
 
     def test_direct_runner_default_recipe_and_refusal(self):
         self.options.pop('generator')

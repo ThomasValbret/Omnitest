@@ -130,13 +130,13 @@ proc syncPath(path: string, directory = false) =
   if fsync(fd) != 0:
     raise newException(OmniError, "Cannot sync durable state: " & path)
 
-proc writeJson*(path: string, value: JsonNode) =
+proc writePrivateText*(path, data: string) =
+  ## Preserve private diagnostic bytes as well as structured state. Never publish this file.
   if not dirExists(parentDir(path)): privateDir(parentDir(path))
   let temp = path & "." & newId("tmp")
   try:
     let fd = posix.open(temp.cstring, O_WRONLY or O_CREAT or O_EXCL or O_CLOEXEC, Mode(0o600))
     if fd < 0: raise newException(OmniError, "Cannot create durable state file: " & path)
-    let data = pretty(value) & "\n"
     var offset = 0
     try:
       while offset < data.len:
@@ -153,6 +153,9 @@ proc writeJson*(path: string, value: JsonNode) =
   except:
     if fileExists(temp): removeFile(temp)
     raise
+
+proc writeJson*(path: string, value: JsonNode) =
+  writePrivateText(path, pretty(value) & "\n")
 
 proc readJson*(path: string): JsonNode =
   try: result = parseFile(path)
