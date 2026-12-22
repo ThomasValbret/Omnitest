@@ -455,6 +455,13 @@ sans interpréteur de commandes. Seul `runner` est obligatoire.
    un objet JSON de 8 Mio maximum avec `source_sha` ou `sdk_sha` égal à la révision Git.
    Si un plafond est fourni, `budget_usd_micros` indique le même montant en millionièmes
    de dollar. La liste `jobs` et l'entier `max_posts` permettent de résumer le volume prévu.
+   Si le préparateur échoue avant de produire un plan validé, Omnitest conserve
+   sa sortie capturée (bornée à 8 Mio) dans un journal privé
+   `output-preparation.log` et une fiche de diagnostic
+   `output-preparation.json`, à côté du dossier de tentative. Une nouvelle
+   tentative utilise un nom unique. Seules les catégories diagnostiques
+   reconnues sont affichées ; le journal brut n'est jamais publié et aucun
+   lancement ni autorisation n'est créé.
 2. L'empreinte est le SHA-256 du JSON canonique calculé en Python avec
    `json.dumps(plan, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()`.
    Elle est vérifiée avant et après génération, puis à l'exécution. Le programme doit
