@@ -28,7 +28,10 @@ proc invalidConfigurations(): seq[tuple[value: JsonNode, field: string]] =
     (%*{"scan_seconds": 1.5}, "scan_seconds"),
     (%*{"scan_seconds": 0}, "scan_seconds"),
     (%*{"scan_seconds": -1}, "scan_seconds"),
-    (%*{"scan_seconds": high(int)}, "scan_seconds")
+    (%*{"scan_seconds": high(int)}, "scan_seconds"),
+    (%*{"max_parallelism": 0}, "max_parallelism"),
+    (%*{"max_parallelism": 65}, "max_parallelism"),
+    (%*{"max_parallelism": "fixture-private-value"}, "max_parallelism")
   ]
 
 suite "configuration resilience":
@@ -40,6 +43,7 @@ suite "configuration resilience":
     check config["results_repository"].getStr == ""
     check config["results_branch"].getStr == "results"
     check config["scan_seconds"].getInt == 15
+    check config["max_parallelism"].getInt == 64
     check config["auto_publish"].getBool
     check config["secrets_file"].getStr == "/home/work/.sec/.yek"
     check not fileExists(root / "config.json")
@@ -63,7 +67,7 @@ suite "configuration resilience":
     let root = createTempDir("omnitest-config-explicit-", "")
     defer: removeDir(root)
     let config = %*{"roots": [], "secrets_file": "", "auto_publish": false,
-      "results_repository": "", "results_branch": "archive", "scan_seconds": 1,
+      "results_repository": "", "results_branch": "archive", "scan_seconds": 1, "max_parallelism": 10,
       "extension": {"choice": "preserve"}}
     saveConfig(root, config)
     let reloaded = loadConfig(root)

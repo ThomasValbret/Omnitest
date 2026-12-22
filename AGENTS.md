@@ -188,3 +188,11 @@ publiables dans les répertoires dédiés ; voir [le contrat](docs/PROOF_DEPTH.m
 
 Consulter le [guide des fiches et recettes](https://github.com/ThomasValbret/Omnitest/blob/main/docs/FICHES.md)
 et le [guide des campagnes natives](https://github.com/ThomasValbret/Omnitest/blob/main/docs/NATIVE_CAMPAIGNS.md).
+
+## Capacité d'exécution locale
+
+Après la fin des campagnes existantes, `omnitest set max_parallelism 10`
+fixe la capacité partagée des commandes ordinaires et
+`omnitest config atlas parallelism 10` fixe la largeur d'un nouveau run.
+La recette doit respecter `OMNITEST_PARALLELISM`. La file par projet et les
+autorisations de plan restent inchangées. Voir [le contrat](docs/PARALLELISM.md).

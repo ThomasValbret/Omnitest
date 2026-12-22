@@ -463,6 +463,10 @@ proc setGlobal*(root, variable, value: string) =
     validateBranch(value)
     config[key] = %value
   of "auto_publish": config[key] = %asBool(%value)
+  of "max_parallelism":
+    try: config[key] = %parseInt(value)
+    except ValueError: raise newException(OmniError, "max_parallelism : entier de 1 à 64 attendu.")
+
   of "interval", "scan_seconds":
     try: config["scan_seconds"] = %parseInt(value)
     except ValueError: raise newException(OmniError, "Intervalle entier positif attendu.")
@@ -488,7 +492,7 @@ proc completedForProject*(store: Store, project: JsonNode, number: int): bool =
 
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
-  if key in ["path", "secrets_section", "proof_depth"]:
+  if key in ["path", "secrets_section", "proof_depth", "parallelism"]:
     let name = common.getStr(project, "name")
     let owner = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
     defer: releaseLock(owner)
@@ -497,6 +501,18 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     requireIdle(store, project)
     if key == "path":
       relocateProject(store, project, value)
+    elif key == "parallelism":
+      if value == "unset":
+        if project.hasKey(key): project.delete(key)
+      else:
+        var width: int
+        try: width = parseInt(value)
+        except ValueError: raise newException(OmniError, "parallelism : entier de 1 à 64 attendu.")
+        if width notin 1..64: raise newException(OmniError, "parallelism : entier de 1 à 64 attendu.")
+        if width > getInt(loadConfig(root), "max_parallelism", 64):
+          raise newException(OmniError, "parallelism exceeds max_parallelism")
+        project[key] = %width
+      putProject(store, project)
     elif key == "proof_depth":
       case value
       of "unset":
@@ -535,6 +551,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
   result = %*{"project": projectLabel(project), "project_id": common.getStr(project, "name"),
     "path": common.getStr(project, "path"), "profile": common.getStr(project, "profile"),
     "secrets_section": credentialSection(project), "proof_depth": proofDepth(project), "settings": settings,
+    "parallelism": getInt(project, "parallelism", 1), "max_parallelism": getInt(loadConfig(root), "max_parallelism", 64),
     "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:

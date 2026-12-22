@@ -151,7 +151,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
   ## publication bookkeeping nor updated_at changes the immutable published run.
   result = %*{"schema_version": 1}
   for field in ["id", "project", "source_sha", "status", "created_at", "omnitest_version",
-                "manifest_digest", "profile", "profile_version"]:
+                "manifest_digest", "profile", "profile_version", "parallelism"]:
     copyScalar(run, result, field)
   if run.hasKey("card"):
     result["card_number"] = run["card"]["number"]
@@ -201,7 +201,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
         for attempt in attempts:
           var entry = newJObject()
           for field in ["number", "index", "status", "exit_code", "code", "signal",
-                        "duration_ms", "started_at", "finished_at"]:
+                        "duration_ms", "started_at", "finished_at", "parallelism", "capacity_wait_ms"]:
             copyScalar(attempt, entry, field)
           if runProofDepth(run) > 1: copyScalar(attempt, entry, "id")
           copyRunnerDiagnostics(run, attempt, entry)
@@ -244,6 +244,8 @@ proc makeMarkdown(report: JsonNode): string =
     result.add "- Proof depth: " & $getInt(report, "proof_depth") & "\n"
     if report.hasKey("proof_manifest"):
       result.add "- See [evidence/manifest.json](evidence/manifest.json) for the public evidence inventory and collection status.\n"
+  if report.hasKey("parallelism"):
+    result.add "- Execution width: " & $getInt(report, "parallelism") & "\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:
     if report.hasKey(field): result.add "- " & field & ": `" & md(common.getStr(report, field)) & "`\n"
   let host = nodeField(report, "host")

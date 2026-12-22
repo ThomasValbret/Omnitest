@@ -171,6 +171,7 @@ proc defaultWorkRoot*(): string = parentDir(installationRoot())
 proc defaultConfig(): JsonNode =
   %*{"roots": [defaultWorkRoot()], "results_repository": "",
     "results_branch": "results", "scan_seconds": 15, "auto_publish": true,
+    "max_parallelism": 64,
     "secrets_file": "/home/work/.sec/.yek"}
 
 proc invalidConfig(field, requirement: string) {.noreturn.} =
@@ -207,6 +208,9 @@ proc completeConfig(value: JsonNode): JsonNode =
     invalidConfig("results_branch", "expected a non-empty branch name")
   if result["auto_publish"].kind != JBool:
     invalidConfig("auto_publish", "expected a boolean")
+  if result["max_parallelism"].kind != JInt or
+      result["max_parallelism"].getBiggestInt notin 1..64:
+    invalidConfig("max_parallelism", "expected an integer between 1 and 64")
   if result["scan_seconds"].kind != JInt:
     invalidConfig("scan_seconds", "expected a positive integer in seconds")
   let interval = result["scan_seconds"].getBiggestInt

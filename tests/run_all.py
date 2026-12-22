@@ -27,6 +27,8 @@ def main() -> None:
         [nim, "c", "-r", "--path:src", "-o:bin/test_campaign_protocol", "tests/test_campaign_protocol.nim"],
         [nim, "c", "-r", "--path:src", "-o:bin/test_native_manifest", "tests/test_native_manifest.nim"],
         [nim, "c", "-r", "--path:src", "-o:bin/test_native_projection", "tests/test_native_projection.nim"],
+        [nim, "c", "--path:src", "-o:bin/capacity-probe", "tests/capacity_probe.nim"],
+        [sys.executable, "tests/capacity.py", "bin/capacity-probe", str(binary)],
         [sys.executable, "tests/cards.py", str(binary)],
         [sys.executable, "tests/plans.py", str(binary)],
         [sys.executable, "tests/integration.py", str(binary)],
