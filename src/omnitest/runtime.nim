@@ -2,6 +2,7 @@
 ## The controller owns SQLite. Independent workers own atomic attempt files.
 import std/[json, os, strutils, strtabs, times, monotimes, posix]
 import ./backends/tmux
+import ./capacity
 import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol, proof_depth]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
@@ -237,6 +238,7 @@ proc workerMain*(root: string, specPath: string): int =
   writeJson(pidPath, metadata)
   let project = spec["project"]
   var executionFd: cint = -1
+  var capacitySlots: seq[cint]
   var task: Pid = 0
   var taskFinished = false
   var releaseExecutionLock = true
@@ -277,6 +279,28 @@ proc workerMain*(root: string, specPath: string): int =
       if field(unit, "id") != "card-prepare":
         for key in keys(env):
           if env[key] in secrets: env[key] = ""
+    # Preparation stays serial; test recipes may voluntarily fan out to
+    # their frozen width. Never let a project override the host grant.
+    let width = if field(unit, "kind") == "prepare": 1 else: number(project, "parallelism", 1)
+    metadata["capacity_waiting"] = %true
+    metadata["parallelism"] = %width
+    writeJson(pidPath, metadata)
+    let waitBegan = getMonoTime()
+    while capacitySlots.len == 0:
+      if fileExists(field(spec, "stop_path")):
+        writeJson(resultPath, workerResult(spec, "interrupted", started,
+          int((getMonoTime() - began).inMilliseconds), reason = "Stopped while waiting for execution capacity"))
+        return 2
+      capacitySlots = trySlots(root, width)
+      if capacitySlots.len == 0: sleep(200)
+    metadata["capacity_waiting"] = %false
+    metadata["capacity_wait_ms"] = %int((getMonoTime() - waitBegan).inMilliseconds)
+    writeJson(pidPath, metadata)
+    env["OMNITEST_PARALLELISM"] = $width
+    var leaseDescriptors: seq[string]
+    for fd in capacitySlots: leaseDescriptors.add $fd
+    env["OMNITEST_CAPACITY_FDS"] = leaseDescriptors.join(",")
+
     let argv = strings(unit["argv"])
     if argv.len == 0:
       raise newException(OmniError, "Test command is empty")
@@ -317,7 +341,9 @@ proc workerMain*(root: string, specPath: string): int =
       if posix.setsid() < 0: immediateExit(125)
       # The lock outlives this worker if it crashes while its child survives.
       discard fcntl(executionFd, F_SETFD, 0)
-      closeDescriptorsExcept(@[barrier[0], executionFd, stream[1]])
+      for fd in capacitySlots:
+        discard fcntl(fd, F_SETFD, 0)
+      closeDescriptorsExcept(@[barrier[0], executionFd, stream[1]] & capacitySlots)
       var token: char
       var readCount: int
       while true:
@@ -397,6 +423,8 @@ proc workerMain*(root: string, specPath: string): int =
     let receipt = workerResult(spec, finalStatus, started,
       elapsed, exitCode, signal,
       if stopped: "Campaign stopped by request" else: "")
+    receipt["parallelism"] = %width
+    receipt["capacity_wait_ms"] = metadata["capacity_wait_ms"]
     if finalStatus != "passed":
       if not capture:
         # Ordinary campaigns have their own private direct-to-file log. Read
@@ -433,6 +461,9 @@ proc workerMain*(root: string, specPath: string): int =
       reason = redact(error.msg, secrets)))
     result = 2
   finally:
+    # Closing rather than unlocking also covers owned nested process groups
+    # that deliberately retained the descriptors.
+    releaseSlots(capacitySlots, false)
     if executionFd >= 0:
       if releaseExecutionLock: releaseLock(executionFd)
       else:
@@ -468,6 +499,7 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "execution_complete": false,
     "publication": {"status": "pending"}}
   if card != nil: result["card"] = card
+  result["parallelism"] = %number(project, "parallelism", 1)
   # Freeze report semantics on creation, including ordinary campaigns.
   result["runner_diagnostics_version"] = %2
   persist(store, result, "campaign_created")
@@ -524,7 +556,7 @@ proc reconcileAttempt(root: string, project: JsonNode,
   ## Result always wins over stale PID/state records. A launch permit and the
   ## per-attempt lock close the crash window between spawn and PID persistence.
   let directory = parentDir(field(attempt, "spec_path"))
-  let began = getMonoTime()
+  var began = getMonoTime()
   while true:
     let durable = consumeResult(attempt)
     if durable.kind != JNull: return durable
@@ -533,6 +565,8 @@ proc reconcileAttempt(root: string, project: JsonNode,
     let fd = tryLock(directory / "attempt.lock")
     if fd < 0:
       # An independent worker owns the attempt; never launch another one.
+      if flag(metadata, "capacity_waiting") and identityAlive(workerIdentity):
+        began = getMonoTime()
       if (getMonoTime() - began).inSeconds >
           int64(number(attempt, "timeout_seconds", 300) + 60):
         if workerIdentity.len > 0 and identityAlive(workerIdentity):

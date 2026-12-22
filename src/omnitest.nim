@@ -21,7 +21,8 @@ Omnitest — durable test campaigns for Nim and Python
     path <checkout>             Rebind an existing registration (no move or clone).
     secrets_section <name|unset>  Select a local credential section.
     proof_depth <1|2|3|max|unset> Select local public evidence depth (default 1).
-  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval> <value>
+    parallelism <1..64|unset>  Frozen command width (default 1).
+  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval|max_parallelism> <value>
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
   omnitest prepare <project> [--recipe name|file] [--budget-usd amount] [--number N] [--key-file path]
   omnitest run <project> --approve-plan <sha256> [--wait] [--no-publish]
@@ -195,6 +196,7 @@ proc runSummary(run: JsonNode): JsonNode =
   result = %*{"id": common.getStr(run, "id"), "project": common.getStr(run, "project"),
     "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
     "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
+  if run.hasKey("parallelism"): result["parallelism"] = run["parallelism"]
   if run.hasKey("card"):
     if run.hasKey("project_record"): result["project"] = %projectLabel(run["project_record"])
     result["session"] = run["card"]["session"]
