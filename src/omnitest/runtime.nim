@@ -851,6 +851,56 @@ proc finalize(root: string, store: Store, run, project: JsonNode) =
   run["complete"] = %(field(run, "cleanup_status") != "blocked_active_worker")
   persist(store, run)
 
+proc abandonCampaign*(root: string, store: Store, runId: string): JsonNode =
+  ## Explicit terminal decision, never a stop signal, retry or cleanup.
+  ## Require the exact existing run and both normal ownership locks.
+  let initial = getRun(store, runId)
+  if initial.kind == JNull:
+    raise newException(OmniError, "Unknown campaign ID; use omnitest status")
+  if initial.hasKey("native"):
+    raise newException(OmniError, "Native campaign abandonment requires its adapter contract")
+  let name = field(initial, "project")
+  let owner = acquireLock(projectLock(root, name))
+  defer: releaseLock(owner)
+  let worker = acquireLock(workerLock(root, name))
+  defer: releaseLock(worker)
+  result = getRun(store, runId)
+  if flag(result, "abandoned"):
+    return
+  if field(result, "status") != "interrupted" or not flag(result, "complete") or
+      flag(result, "execution_complete") or identityAlive(field(result, "controller_identity")):
+    raise newException(OmniError, "Campaign is not a settled, resumable interruption; stop and inspect status first")
+  for unit in result["units"]:
+    if field(unit, "status") in ["running", "dispatching"]:
+      raise newException(OmniError, "Unreconciled test attempt; abandonment refused")
+    for attempt in unit["attempts"]:
+      if field(attempt, "status") in ["running", "dispatching"]:
+        raise newException(OmniError, "Unreconciled test attempt; abandonment refused")
+  for unit in result["units"]:
+    if field(unit, "status") == "pending":
+      unit["status"] = %"blocked"
+      unit["reason"] = %"abandoned_by_operator"
+  result["abandoned"] = %true
+  result["abandoned_at"] = %nowIso()
+  result["reason"] = %"Campaign abandoned by operator; no replay"
+  result["execution_complete"] = %true
+  result["cleanup_status"] = %"preserved_abandoned"
+  result["publication"] = %*{"status": "pending", "reason": "Abandoned campaign report"}
+  # Seal the decision before report generation. Publication failure cannot
+  # reopen the plan or hide its existing receipts; publish can be retried.
+  persist(store, result, "campaign_abandoned")
+  try:
+    discard writeReports(root, result)
+    if flag(loadConfig(root), "auto_publish", true) and
+        flag(result["manifest"]["publication"], "enabled", true):
+      result["publication"] = publishRun(root, result)
+    else:
+      result["publication"] = %*{"status": "disabled"}
+  except CatchableError:
+    result["publication"] = %*{"status": "pending",
+      "reason": "Abandoned campaign evidence retained; retry omnitest publish"}
+  persist(store, result)
+
 proc runCampaign*(root: string, runId: string): int =
   let store = openStore(root)
   defer: storage.close(store)

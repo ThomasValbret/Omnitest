@@ -360,6 +360,28 @@ révision change après un refus, Omnitest prépare un nouveau plan et garde les
 fichiers du précédent. Une modification pendant la confirmation bloque le lancement.
 Une fiche déjà exécutée conserve son numéro dans l'index du projet.
 
+Un arrêt (`omnitest stop ID`) interrompt l'exécution mais conserve le droit de
+reprendre exactement le plan approuvé. Tant que ce plan est reprenable, certains
+réglages du projet et le passage à une nouvelle recette restent bloqués.
+
+Pour **renoncer définitivement à la reprise**, attendre que `omnitest status ID
+--json` indique `interrupted` et `complete: true`, puis exécuter :
+
+```bash
+omnitest abandon ID
+```
+
+Utiliser l'identifiant exact du run, pas le nom du projet. La commande exige la
+libération des verrous contrôleur/travailleur et refuse les tentatives non
+réconciliées. Elle conserve le statut interrompu, enregistre `abandoned: true`
+et `execution_complete: true`, conserve les fichiers, scelle le rapport et
+retire le numéro de fiche de l'éligibilité normale. Aucun test ni appel au
+fournisseur n'est relancé. Une publication interrompue reste réessayable avec
+`omnitest publish ID`. Cette décision ne rembourse pas les réservations déjà
+consommées et n'accorde aucun nouveau budget. Les campagnes natives ne sont pas
+prises en charge par cette commande : leur clôture doit suivre le contrat de
+leur adaptateur.
+
 La confirmation nécessite un terminal et un projet explicite. Le service, une commande
 globale `run`, un flux redirigé, `--offline` ou `--json` ne confirment aucune recette.
 Les fiches ordinaires restent disponibles. `--latest` conserve la confirmation si la

@@ -41,6 +41,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest status [project-or-run-id] [--json]
   omnitest logs <project-or-run-id> [--follow]
   omnitest stop <project-or-run-id>
+  omnitest abandon <run-id>       Seal a stopped ordinary campaign, no replay.
   omnitest attach <project-or-run-id>
   omnitest report <project-or-run-id>
   omnitest publish [project-or-run-id] [--pending]
@@ -129,7 +130,7 @@ proc validateArguments(args: Arguments) =
   of "doctor", "status", "publish":
     maximum = 2
     if command == "publish": allowed.add "pending"
-  of "stop", "report", "clean", "attach", "__run", "__worker": minimum = 2; maximum = 2
+  of "stop", "abandon", "report", "clean", "attach", "__run", "__worker": minimum = 2; maximum = 2
   of "plan":
     minimum = 2; maximum = 2
     allowed.add @["campaign", "offline"]
@@ -196,6 +197,8 @@ proc runSummary(run: JsonNode): JsonNode =
   result = %*{"id": common.getStr(run, "id"), "project": common.getStr(run, "project"),
     "status": common.getStr(run, "status"), "source_sha": common.getStr(run, "source_sha"),
     "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
+  result["execution_complete"] = %getBool(run, "execution_complete")
+  if getBool(run, "abandoned"): result["abandoned"] = %true
   if run.hasKey("parallelism"): result["parallelism"] = run["parallelism"]
   if run.hasKey("card"):
     if run.hasKey("project_record"): result["project"] = %projectLabel(run["project_record"])
@@ -228,6 +231,7 @@ proc showRun(run: JsonNode, asJson = false) =
     echo pretty(summary)
   else:
     var line = common.getStr(summary, "id") & "  " & common.getStr(summary, "project") & "  " & common.getStr(summary, "status")
+    if getBool(summary, "abandoned"): line.add " (abandoned)"
     if summary.hasKey("session"): line.add "  tmux=" & common.getStr(summary, "session")
     if summary.hasKey("publication"): line.add "  publication=" & common.getStr(summary["publication"], "status", "pending")
     echo line
@@ -1143,6 +1147,9 @@ proc main(): int =
       return stopNativeCampaign(root, common.getStr(run, "id"))
     writeJson(root / "runs" / common.getStr(run, "id") / "stop.request", %*{"requested_at": nowIso()})
     echo "Stop requested for " & common.getStr(run, "id")
+  of "abandon":
+    let run = abandonCampaign(root, store, at(args, 1, "Exact campaign ID required"))
+    showRun(run, flag(args, "json"))
   of "attach":
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     if not run.hasKey("native"):

@@ -136,6 +136,7 @@ proc errorCard*(run: JsonNode): JsonNode =
   result = %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
      "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
      "failures": failures}
+  if getBool(run, "abandoned"): result["abandoned"] = %true
   if runProofDepth(run) > 1:
     result["proof_depth"] = %runProofDepth(run)
     result["proof_manifest"] = %"evidence/manifest.json"
@@ -160,6 +161,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
     result["session"] = run["card"]["session"]
     result["stop_on_error"] = %getBool(run["card"], "stop_on_error")
     if errorCard(run).kind == JObject: result["error_card"] = %"errorcard.json"
+  if getBool(run, "abandoned"): result["abandoned"] = %true
   if runProofDepth(run) > 1:
     result["proof_depth"] = %runProofDepth(run)
     if getBool(run, "execution_complete"): result["proof_manifest"] = %"evidence/manifest.json"
@@ -234,6 +236,7 @@ proc makeMarkdown(report: JsonNode): string =
     "- Tested source commit: `" & md(common.getStr(report, "source_sha")) & "`\n" &
     "- Campaign status: **" & md(common.getStr(report, "status")) & "**\n" &
     "- Created: " & md(common.getStr(report, "created_at")) & "\n"
+  if getBool(report, "abandoned"): result.add "- Abandoned by operator; no replay.\n"
   if report.hasKey("card_number"):
     result.add "- Card #" & $getInt(report, "card_number") & " (" & md(common.getStr(report, "session")) & ")\n"
   if report.hasKey("test_branch"):
