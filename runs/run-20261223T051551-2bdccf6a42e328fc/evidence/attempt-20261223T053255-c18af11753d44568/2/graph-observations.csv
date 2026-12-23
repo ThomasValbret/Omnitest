@@ -1,0 +1,16 @@
+case,mode,metric,actual,expected
+siamese,dmManual,loss,29.25,29.25
+siamese,dmManual,shared_gradient,19.5,19.5
+siamese,dmManual,shared_weight,1.8049999475479126,1.805
+siamese,dmManual,bias,-0.10499999672174454,-0.105
+siamese,dmManual,optimizer_steps,1.0,1.0
+siamese,dmAutograd,loss,29.25,29.25
+siamese,dmAutograd,shared_gradient,19.5,19.5
+siamese,dmAutograd,shared_weight,1.8049999475479126,1.805
+siamese,dmAutograd,bias,-0.10499999672174454,-0.105
+siamese,dmAutograd,optimizer_steps,1.0,1.0
+validation,manual,rollback_and_rejections,1.0,1.0
+hybrid,manual,loss,196.0,196.0
+hybrid,autograd,loss,196.0,196.0
+hybrid,checkpoint,prediction_exact,1.0,1.0
+tied_graph,checkpoint,restored_owner_and_freeze,1.0,1.0
