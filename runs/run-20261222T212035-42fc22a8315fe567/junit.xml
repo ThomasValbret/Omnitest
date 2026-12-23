@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimagentlibrary-nimagentlibrary" tests="1" failures="0" errors="1" skipped="0">
+    <properties><property name="source_sha" value="7c9951c041fb697cb8d8584e12e7d96e7dfe45ea"/><property name="run_id" value="run-20261222T212035-42fc22a8315fe567"/></properties>
+    <testcase name="test-1" classname="nimagentlibrary-nimagentlibrary.test">
+      <error message="interrupted"/>
+    </testcase>
+  </testsuite>
+</testsuites>
