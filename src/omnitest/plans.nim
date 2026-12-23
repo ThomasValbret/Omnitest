@@ -47,6 +47,9 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
       discard strings(value)
     of "parameters":
       if value.kind != JObject: refuse("parameters doit être un objet.")
+    of "required_parallelism":
+      if value.kind != JInt or value.getBiggestInt notin 1..64:
+        refuse("required_parallelism : entier de 1 à 64 attendu.")
     else: refuse("Champ de recette inconnu. Consulter docs/FICHES.md.")
   if recipe.hasKey("settings_args") and not recipe.hasKey("generator"):
     refuse("settings_args nécessite un générateur de fiche.")
@@ -72,6 +75,22 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
       if item.len == 0 or item.startsWith("-") or '\0' in item:
         refuse("Valeur de paramètre vide ou assimilable à une option.")
       result.add item
+
+proc requireRecipeCapacity(root: string, project, recipe: JsonNode) =
+  # A recipe may declare the minimum grant independently of its opaque argv.
+  # Never increase operator-owned capacity or guess from a project parameter.
+  if not recipe.hasKey("required_parallelism"): return
+  let value = recipe["required_parallelism"]
+  if value.kind != JInt or value.getBiggestInt notin 1..64:
+    refuse("required_parallelism : entier de 1 à 64 attendu.")
+  let required = value.getInt
+  let width = getInt(project, "parallelism", 1)
+  let cap = getInt(loadConfig(root), "max_parallelism", 64)
+  if required > width or width > cap:
+    refuse("Capacité insuffisante : recette exige " & $required &
+      ", projet configuré à " & $width & ", plafond global " & $cap &
+      ". Ajustez omnitest config " & projectLabel(project) &
+      " parallelism et, si nécessaire, omnitest set max_parallelism. Aucun lancement.")
 
 proc planBase(root, name: string): string =
   safePath(expandFilename(root), "plans" / name)
@@ -185,6 +204,7 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     try: recipe = parseJson(readCardFile(file))
     except CatchableError: refuse("Recette JSON illisible ou invalide.")
   let args = parameters(recipe, budget)
+  requireRecipeCapacity(root, project, recipe)
   let runner = program(path, common.getStr(recipe, "runner"))
   if recipe.hasKey("generator"): discard program(path, common.getStr(recipe, "generator"))
   var key = ""
@@ -368,6 +388,7 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
       if selected != nil: refuse("Plusieurs dossiers correspondent au même plan. Lancement refusé.")
       selected = record
   if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
+  requireRecipeCapacity(root, project, selected["recipe"])
   let sha = common.getStr(selected, "source_sha")
   let reference = common.getStr(selected, "source_ref")
   let checkout = planCheckout(root, project, selected{"card_fields"}, sha, reference)
@@ -421,6 +442,10 @@ proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bo
     stderr.writeLine("Révision Git  " & common.getStr(prepared, "source_sha"))
     stderr.writeLine("Dossier de test  " & $(prepared["test_dir"]))
     stderr.writeLine("SHA-256  " & sha)
+    stderr.writeLine("Capacité projet  " & $getInt(project, "parallelism", 1) &
+      " / plafond global " & $getInt(loadConfig(root), "max_parallelism", 64))
+    if prepared["recipe"].hasKey("required_parallelism"):
+      stderr.writeLine("Capacité minimale recette  " & $getInt(prepared["recipe"], "required_parallelism"))
     if prepared["recipe"].hasKey("providers"):
       stderr.writeLine("Fournisseurs  " & $prepared["recipe"]["providers"])
     if plan{"settings", "models"} != nil: stderr.writeLine("Modèles  " & $plan["settings"]["models"])

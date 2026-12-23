@@ -468,6 +468,38 @@ class Plans(unittest.TestCase):
         self.cli('resume',run['id'],'--wait')
         self.assertEqual(launched.read_text().splitlines(),['started','started'])
 
+    def test_recipe_capacity_preflight_checks_local_grant_and_rechecks_at_approval(self):
+        self.options['required_parallelism'] = 10
+        self.recipe.write_text(json.dumps(self.options))
+        args = ('prepare','demo','--recipe',self.recipe,'--budget-usd','3','--json')
+        refused = self.cli(*args,code=2)
+        self.assertIn('exige 10',refused.stderr)
+        self.assertIn('configuré à 1',refused.stderr)
+        self.assertFalse((self.state/'plans'/'demo').exists())
+        self.cli('set','max_parallelism','10')
+        self.cli('config','demo','parallelism','10')
+        self.prepare()
+        self.cli('config','demo','parallelism','1')
+        refused = self.cli('run','demo','--approve-plan',self.sha,code=2)
+        self.assertIn('exige 10',refused.stderr)
+        self.assertFalse((self.output/'launched').exists())
+        self.assertFalse((self.output/'generated').exists())
+        self.assertEqual(json.loads(self.cli('status','--json').stdout),[])
+        # A global cap lowered after project configuration also refuses.
+        self.cli('config','demo','parallelism','10')
+        self.cli('set','max_parallelism','5')
+        refused = self.cli('run','demo','--approve-plan',self.sha,code=2)
+        self.assertIn('plafond global 5',refused.stderr)
+        self.assertFalse((self.output/'launched').exists())
+
+    def test_recipe_required_parallelism_rejects_bad_declarations(self):
+        for bad in (0, 65, "10", True):
+            with self.subTest(bad=bad):
+                self.options['required_parallelism'] = bad
+                self.recipe.write_text(json.dumps(self.options))
+                refused = self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+                self.assertIn('required_parallelism',refused.stderr)
+
     def test_abandon_interrupted_plan_preserves_receipts_and_releases_project(self):
         self.options.pop('generator')
         self.options.pop('settings_args')
