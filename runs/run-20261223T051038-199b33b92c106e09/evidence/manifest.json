@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/2/catalogue-comparison.json",
+      "bytes": 4642673,
+      "sha256": "f078e7624d4fbf579a68880538ce3b5a41f8f1599e6b2241ce61c3254b582772"
+    },
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/2/catalogue-diagnostic.json",
+      "bytes": 233,
+      "sha256": "8c1f1a31df97225d114a86020a9a473af6bf38a7bb3ce0f3066e0a0fac4ee760"
+    },
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/2/catalogue-navigation-diagnostics.json",
+      "bytes": 307725,
+      "sha256": "6c562be332519324ee8e106c865d170d28078138132682cc4e2963d86a851a01"
+    },
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/2/catalogue-summary.json",
+      "bytes": 162189,
+      "sha256": "36ac885432cfc03ada00ad8c06c9333934129887297b623765068a48ae1e9cc6"
+    },
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/2/catalogue-tradeoffs.json",
+      "bytes": 386415,
+      "sha256": "2a23704ad39ff73a058f595da28347a2f47e073fc96ee1388f677f0b6b1f20c1"
+    },
+    {
+      "path": "attempt-20261223T051038-6a5960f17a23cfb5/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 1976188,
+      "sha256": "8e7fa204c7fea60904b0bfc318e22ad166373e4b33b074e9af5dff0f445fb8c0"
+    }
+  ],
+  "total_bytes": 7475423,
+  "levels": {
+    "2": {
+      "files": 5,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
