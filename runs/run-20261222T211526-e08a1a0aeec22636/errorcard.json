@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 518,
+  "run_id": "run-20261222T211526-e08a1a0aeec22636",
+  "source_sha": "7c9951c041fb697cb8d8584e12e7d96e7dfe45ea",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 9819503,
+      "runner_reported_diagnostic": "execution_unqualified",
+      "runner_diagnostics": {
+        "code": "execution_unqualified"
+      }
+    }
+  ],
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}
