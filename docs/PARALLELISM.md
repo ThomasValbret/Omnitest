@@ -37,3 +37,20 @@ while relying on a global limit because old workers do not hold these leases.
 The report records the attempt width and capacity wait time (included in the
 total duration). Existing approved plans and queued predecessor relationships are
 not rewritten, and setting capacity never authorizes or reruns a plan.
+
+
+## Recipe capacity preflight
+
+A generic recipe may declare an optional integer `required_parallelism`
+(1–64) in the recipe object, independently of `parameters`. This declares the
+minimum acceptable worker grant, not an instruction to raise local capacity.
+
+Omnitest verifies the operator's configured project width and global cap before
+running the preparation command, and rechecks them before approving any
+prepared plan. A mismatch is refused with all three widths and the local
+configuration command, before submission or authorization of a paid run.
+Interactive review always shows project width and global cap. Recipes without
+the declaration remain compatible; their own runner is responsible for
+enforcing any internal requirements, and capacity is not inferred from arbitrary
+recipe parameters. A declaration reserves no slots: admission still occurs at
+execution time.
