@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 521,
+  "run_id": "run-20261223T013602-2529e85a7cce6bba",
+  "source_sha": "c1633366f5ee3c36ae2be3100c4059c79181bc47",
+  "status": "blocked",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "plan_runner_refused",
+      "exit_code": 2,
+      "signal": 0,
+      "duration_ms": 236,
+      "runner_reported_diagnostic": "plan",
+      "runner_diagnostics": {
+        "code": "plan",
+        "phase": "plan",
+        "authorization": "not_checked",
+        "ledger": "not_checked",
+        "credentials": "not_checked",
+        "availability": "not_checked"
+      }
+    }
+  ],
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}

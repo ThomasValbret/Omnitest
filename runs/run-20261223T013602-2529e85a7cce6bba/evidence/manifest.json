@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261223T013602-2ca0f1d11f8b0473/2/catalogue-diagnostic.json",
+      "bytes": 140,
+      "sha256": "cae480e1209215825ba4b369f226a912efa0ea6f4adeee3ee8ee17e647060efe"
+    }
+  ],
+  "total_bytes": 140,
+  "levels": {
+    "2": {
+      "files": 1,
+      "status": "collected"
+    },
+    "3": {
+      "files": 0,
+      "status": "not_provided"
+    }
+  }
+}
