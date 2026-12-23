@@ -69,6 +69,54 @@ class Capacity(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(.05)
 
+    def test_abandon_stopped_manifest_without_replaying(self):
+        def cli(*args, code=0):
+            p = subprocess.run([BINARY, "--state", self.root, *args], text=True,
+                               capture_output=True, timeout=15)
+            self.assertEqual(p.returncode, code, p.stdout + p.stderr)
+            return p
+        path = self.root / "project"
+        path.mkdir()
+        signal = self.root / "started"
+        (path / ".omnitest.json").write_text(json.dumps({
+            "schema_version": 1, "name": "demo",
+            "tests": [
+                {"id": "first", "argv": ["python3", "-c",
+                   f"import pathlib,time; pathlib.Path({str(signal)!r}).touch(); time.sleep(20)"]},
+                {"id": "next", "argv": ["python3", "-c", "raise RuntimeError('must never run')"]}
+            ], "publication": {"enabled": False}}))
+        for command in (["init","-q"],["config","user.email","test@example.invalid"],
+                        ["config","user.name","Test"],["add","."],["commit","-qm","fixture"]):
+            subprocess.run(["git","-C",path,*command],check=True)
+        cli("register",path,"--name","demo")
+        cli("demo","--offline")
+        deadline = time.monotonic() + 8
+        while not signal.exists():
+            self.assertLess(time.monotonic(),deadline)
+            time.sleep(.05)
+        run = json.loads(cli("status","demo","--json").stdout)
+        ident = run["id"]
+        cli("abandon",ident,code=2)
+        cli("stop",ident)
+        deadline = time.monotonic() + 8
+        while True:
+            state = json.loads(cli("status",ident,"--json").stdout)
+            if state["complete"] and state["status"] == "interrupted": break
+            self.assertLess(time.monotonic(),deadline,state)
+            time.sleep(.05)
+        self.assertFalse(state["execution_complete"])
+        cli("abandon",ident)
+        state = json.loads(cli("status",ident,"--json").stdout)
+        self.assertTrue(state["execution_complete"])
+        self.assertTrue(state["abandoned"])
+        cli("config","demo","parallelism","2")
+        cli("resume",ident,"--wait",code=2)
+        cli("abandon",ident)
+        report = json.loads((self.root/"runs"/ident/"reports"/"report.json").read_text())
+        self.assertTrue(report["abandoned"])
+        self.assertEqual(report["status"],"interrupted")
+        self.assertTrue((self.root/"runs"/ident/"reports"/"sealed.json").exists())
+
     def test_real_manifest_worker_receives_grant_and_waits(self):
         def cli(*args):
             result = subprocess.run([BINARY, "--state", self.root, *args], text=True,

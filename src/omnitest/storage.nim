@@ -213,7 +213,7 @@ proc validateRun(run: JsonNode, id: string) =
   if status notin ["queued", "running", "passed", "failed", "blocked", "interrupted"] and
       not (native and status in ["planned", "prepared", "paused"]):
     invalidRecord(context, "unknown campaign status")
-  for key in ["complete", "execution_complete", "suites_expanded"]:
+  for key in ["complete", "execution_complete", "suites_expanded", "abandoned"]:
     if run.hasKey(key): discard requireKind(run, key, JBool, context)
   discard requireKind(run, "publication", JObject, context)
   let manifest = requireKind(run, "manifest", JObject, context)
@@ -329,7 +329,8 @@ proc putRun*(store: Store, run: JsonNode) =
   run["updated_at"] = %nowIso()
   validateRun(run, id)
   let indexCard = run.hasKey("card") and getBool(run, "execution_complete") and
-    common.getStr(run, "status") in ["passed", "failed"]
+    (common.getStr(run, "status") in ["passed", "failed"] or
+     (common.getStr(run, "status") == "interrupted" and getBool(run, "abandoned")))
   # A crash cannot make a completed test eligible for a second execution.
   if indexCard: rawExec(store, "SAVEPOINT card_completion")
   try:

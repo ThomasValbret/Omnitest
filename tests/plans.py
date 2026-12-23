@@ -468,6 +468,48 @@ class Plans(unittest.TestCase):
         self.cli('resume',run['id'],'--wait')
         self.assertEqual(launched.read_text().splitlines(),['started','started'])
 
+    def test_abandon_interrupted_plan_preserves_receipts_and_releases_project(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['resumable'] = True
+        self.options['parameters']['slow'] = 1
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        run, = json.loads(self.cli('run','demo','--approve-plan',self.sha,'--json','--no-publish').stdout)
+        launched = self.output/'launched'
+        deadline = time.monotonic() + 10
+        while not launched.exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertTrue(launched.exists())
+        self.cli('abandon',run['id'],code=2)
+        self.cli('stop',run['id'])
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            state = json.loads(self.cli('status',run['id'],'--json').stdout)
+            if state['status'] == 'interrupted' and state['complete']:
+                break
+            time.sleep(.05)
+        self.assertEqual(state['status'],'interrupted')
+        self.assertFalse(state['execution_complete'])
+        self.cli('config','demo','parallelism','2',code=2)
+        plan = (self.output/'plan.json').read_bytes()
+        self.cli('abandon','demo',code=2)  # explicit ID, never an ambiguous alias
+        closed = json.loads(self.cli('abandon',run['id'],'--json').stdout)
+        self.assertTrue(closed['abandoned'])
+        self.assertTrue(closed['execution_complete'])
+        self.assertTrue(closed['complete'])
+        self.cli('config','demo','parallelism','2')
+        self.cli('abandon',run['id'])
+        self.cli('resume',run['id'],'--wait',code=2)
+        self.cli('run','demo','--approve-plan',self.sha,code=2)
+        self.cli('serve','--once')
+        self.assertEqual(launched.read_text().splitlines(),['started'])
+        self.assertEqual((self.output/'plan.json').read_bytes(),plan)
+        report = json.loads((self.state/'runs'/run['id']/'reports'/'report.json').read_text())
+        self.assertTrue(report['abandoned'])
+        self.assertEqual(report['status'],'interrupted')
+        self.assertTrue((self.state/'runs'/run['id']/'reports'/'sealed.json').exists())
+
     def test_modified_plan_sources_and_generated_limits_block_before_live(self):
         self.prepare()
         plan = self.output/'plan.json'

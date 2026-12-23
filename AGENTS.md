@@ -39,6 +39,7 @@ ou une autorisation. Ne pas demander de clé en clair dans la conversation.
 | Projet déjà présent | `omnitest discover --offline` recherche les projets locaux. Si nécessaire, `omnitest register /chemin/atlas --name atlas` enregistre le dossier existant. |
 | Projet déjà enregistré | Réutiliser son alias, son profil et ses réglages. Vérifier `omnitest config atlas` avant tout changement. |
 | Exécution interrompue | Examiner `omnitest status ID --json` et `omnitest view ID`. Si la reprise est autorisée et compatible, utiliser `omnitest resume ID --wait`. |
+| Abandon définitif d’une interruption ordinaire | `omnitest abandon ID` après arrêt confirmé. Aucun nouvel appel, aucune suppression de preuve ; le plan ne peut plus être repris. Les campagnes natives exigent leur contrat d’adaptateur. |
 | Manifeste existant | `omnitest plan atlas` permet d'examiner le plan. `omnitest atlas` sélectionne le manifeste. Conserver les identifiants et les preuves des campagnes natives. |
 
 Le dossier de référence initial est le parent d'Omnitest. Le suffixe de création
