@@ -57,6 +57,14 @@ else:
         (out/'granted').touch()
     if '--slow' in args and len((out/'launched').read_text().splitlines()) == 1:
         time.sleep(30)
+    if plan['size'] in ['81','22']:
+        width = 8 if plan['size'] == '81' else 2
+        assert int(os.environ['OMNITEST_PARALLELISM']) == width
+        start = time.monotonic()
+        time.sleep(3)
+        (out/'overlap.json').write_text(json.dumps({'width':width,'start':start,'end':time.monotonic(),
+            'tests':int(os.environ['OMNITEST_TEST_PARALLELISM']),
+            'models':int(os.environ['OMNITEST_MODEL_PARALLELISM'])}))
     print("local runner completed")
     if '--refuse' in args:
         mode = get('--refuse')
@@ -154,19 +162,22 @@ class Plans(unittest.TestCase):
                               stdout=subprocess.PIPE, text=True) as proc:
             try:
                 prompt = b''
-                deadline = time.monotonic() + 10
-                while b'[oui/N]' not in prompt and time.monotonic() < deadline:
-                    if select.select([master], [], [], .1)[0]:
-                        prompt += os.read(master, 8192)
-                    elif proc.poll() is not None:
-                        break
-                self.assertIn(b'[oui/N]', prompt, prompt.decode())
-                self.assertIn((budget+' USD').encode(),prompt)
-                self.assertIn(b'SHA-256',prompt)
-                self.assertNotIn(b'fixture-never-forward',prompt)
-                if change:
-                    change()
-                os.write(master, (reply+'\n').encode())
+                replies = reply if isinstance(reply,list) else [reply]
+                for response in replies:
+                    offset = len(prompt)
+                    deadline = time.monotonic() + 15
+                    while b'[oui/N]' not in prompt[offset:] and time.monotonic() < deadline:
+                        if select.select([master], [], [], .1)[0]:
+                            prompt += os.read(master, 8192)
+                        elif proc.poll() is not None:
+                            break
+                    self.assertIn(b'[oui/N]', prompt[offset:], prompt.decode())
+                    self.assertIn((budget+' USD').encode(),prompt[offset:])
+                    self.assertIn(b'SHA-256',prompt[offset:])
+                    self.assertNotIn(b'fixture-never-forward',prompt)
+                    if change:
+                        change()
+                    os.write(master, (response+'\n').encode())
                 stdout, _ = proc.communicate(timeout=20)
                 while select.select([master], [], [], .05)[0]:
                     prompt += os.read(master,8192)
@@ -574,6 +585,62 @@ class Plans(unittest.TestCase):
             while not json.loads(self.cli('status',run['id'],'--json').stdout)['complete']:
                 self.assertLess(time.monotonic(),deadline)
                 time.sleep(.05)
+
+    def test_independent_model_cohort_uses_distinct_checkouts_and_model_grants(self):
+        self.check_independent_cohort(models=True)
+
+    def test_independent_ordinary_cohort_retains_weighted_test_grants(self):
+        self.check_independent_cohort(models=False)
+
+    def check_independent_cohort(self, *, models):
+        self.cli('set','max_parallelism','2' if models else '10')
+        self.cli('config','demo','parallelism','1' if models else '10')
+        self.cli('set','max_model_parallelism','10' if models else '1')
+        if models:
+            self.cli('config','demo','model_parallelism','10')
+        for n,width,size in [(22,8,81),(23,2,22)]:
+            recipe=dict(self.options, independent=True, parameters={'size':size})
+            # Exercise both legacy and explicit model declarations. Ordinary
+            # cohorts continue using exact test widths with no model leases.
+            field = 'required_model_parallelism' if models and n==23 else 'required_parallelism'
+            recipe[field] = width
+            if not models:
+                recipe.update(providers=[])
+                recipe.pop('generator')
+                recipe.pop('settings_args')
+            (self.repo/f'omnicard-{n}.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
+        after=self.root/'after'
+        (self.repo/'omnicard-24.json').write_text(json.dumps({'commands':[
+            ['python3','-c',f'import pathlib,time; pathlib.Path({str(after)!r}).write_text(str(time.monotonic()))']]}))
+        self.git('add','.')
+        self.git('commit','-m','Independent recipe cohort then ordinary card')
+        self.terminal_run(['oui','oui'])
+        plans=json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertEqual(len(plans),2)
+        results=json.loads(self.cli('status','--json').stdout)
+        self.assertEqual(sorted((r['card_number'],r['status']) for r in results),
+                         [(22,'passed'),(23,'passed'),(24,'passed')])
+        intervals=[json.loads((Path(p['output'])/'overlap.json').read_text()) for p in plans]
+        self.assertEqual({i['width'] for i in intervals},{8,2})
+        for i in intervals:
+            self.assertEqual((i['tests'],i['models']),
+                             (1,i['width']) if models else (i['width'],0))
+        self.assertLess(max(i['start'] for i in intervals),min(i['end'] for i in intervals))
+        self.assertGreater(float(after.read_text()),max(i['end'] for i in intervals))
+        self.assertEqual(len({p['test_dir'] for p in plans}),2)
+        self.assertTrue(all(Path(p['test_dir']) != self.repo for p in plans))
+        self.assertEqual(self.git('status','--porcelain'),'')
+
+    def test_independent_plan_requires_private_card_and_explicit_width(self):
+        self.recipe.write_text(json.dumps(dict(self.options,independent=True)))
+        refused=self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+        self.assertIn('required_parallelism',refused.stderr)
+        self.recipe.write_text(json.dumps(dict(self.options,independent=True,required_parallelism=1)))
+        refused=self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+        self.assertIn('copie Git isolée',refused.stderr)
+        self.recipe.write_text(json.dumps(dict(self.options,independent=True,required_model_parallelism=1)))
+        refused=self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+        self.assertIn('copie Git isolée',refused.stderr)
 
     def test_recipe_required_parallelism_rejects_bad_declarations(self):
         for field in ('required_parallelism','required_model_parallelism'):

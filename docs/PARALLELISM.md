@@ -1,7 +1,8 @@
 # Two independent cooperative capacities (Omnitest 0.7.1)
 
-Omnitest retains the per-project mutex, task prerequisites and FIFO card
-queue. Different projects can execute while a model campaign is running.
+By default Omnitest retains the per-project mutex, task prerequisites and FIFO
+card queue. Explicit independent cohorts are the exception described below.
+Different projects can execute while a model campaign is running.
 The operator configures two independent pools in the **same local state
 directory**, not the remote card:
 
@@ -15,10 +16,10 @@ omnitest config nimml parallelism 1
 
 - **Test capacity:** `max_parallelism` (1–64, default 64). Ordinary
   manifest/card and non-model recipes reserve their configured project
-  `parallelism` slots (1–64, default 1). A preparation unit reserves one
+  `parallelism` slots (1–64, default 1), except independent cards which
+  use their exact declared test width. A preparation unit reserves one
   test slot and zero model slots. Width is cooperative internal command
-  capacity; this is not intra-project concurrent execution of dependent
-  units. Different registered projects can run independently.
+  capacity; dependent units remain serial.
 - **Model capacity:** `max_model_parallelism` (1–64, new default 10).
   Each approved model recipe reserves **one test slot** and its declared
   model worker width. Exhaustion of the model pool cannot consume the
@@ -59,7 +60,8 @@ the historical NimAgent catalogue cards) are automatically interpreted
 as model grants. Both declarations together are refused. For model
 recipes without either declaration, use the configured model ceiling.
 For a non-model recipe, `required_parallelism` retains its ordinary
-minimum worker grant semantics. There is no guessing from parameters.
+minimum worker grant semantics (exact width for independent cards).
+There is no guessing from parameters.
 
 Omnitest checks the requested grant against the local project ceiling
 and global cap before preparation and again before approval; approved
@@ -121,3 +123,30 @@ not metered; use an approved model recipe for such work. Native adapter
 controllers still use their own distinct ownership protocol and are
 not enrolled in these ordinary/recipe pools. Different hosts/state
 directories do not share capacity.
+
+
+## Independent approved recipe cohorts
+
+An inline recipe may explicitly declare `"independent": true` together
+with one explicit width declaration: `required_model_parallelism` for
+a model recipe (or legacy `required_parallelism` with providers), or
+`required_parallelism` for an ordinary recipe. The two-phase approval
+requires a detached, card-specific Git checkout distinct from the
+registered directory. Manual in-place plans cannot opt in.
+
+Each card retains its own plan hash, approval, budget, controller, worker,
+output, stop/recovery identity and report. The exact grant is bounded by
+the appropriate project and global ceilings. Model cards reserve one
+test slot each, regardless of model grant; ordinary independent cards
+reserve their declared test width and no model slots.
+
+Consecutive independent cards of the same selected batch run concurrently
+when both physical host pools have capacity. For example, with two test
+slots and ten model slots, two model cards requiring eight and two model
+workers can overlap. An ordinary cohort can likewise split ten test slots
+into widths eight and two, with no model workers. An ordinary card before
+a cohort remains a prerequisite; an ordinary card after waits for each
+member. Each plan requires explicit approval. A second batch is still
+refused while the first is active. Execution locks for independent
+plans are bound to their actual private checkout. Already approved
+campaigns and their frozen grants are not rewritten.

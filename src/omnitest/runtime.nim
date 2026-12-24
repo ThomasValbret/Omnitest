@@ -32,6 +32,15 @@ proc isUnitTerminal(status: string): bool =
 proc runDirectory(root, runId: string): string =
   safePath(root / "runs", runId)
 
+proc campaignLockKey*(project: JsonNode): string =
+  ## Only a reviewed plan on its own validated detached checkout may use a
+  ## checkout-specific lock. Its registration/profile/publication stay intact.
+  let approval = project{"card_inputs","approval"}
+  if flag(approval, "independent") and field(approval, "isolated_checkout").len > 0 and
+      field(approval, "isolated_checkout") == field(project, "path"):
+    return "isolated-plan:" & field(project, "path")
+  field(project, "name")
+
 proc projectLock(root, name: string): string =
   root / "locks" / ("project-" & digest(name) & ".lock")
 
@@ -248,7 +257,7 @@ proc workerMain*(root: string, specPath: string): int =
     # releasing its lock. Wait briefly rather than reporting a false conflict.
     let lockDeadline = getMonoTime() + initDuration(seconds = 5)
     while executionFd < 0 and getMonoTime() < lockDeadline:
-      executionFd = tryLock(workerLock(root, field(project, "name")))
+      executionFd = tryLock(workerLock(root, campaignLockKey(project)))
       if executionFd < 0: sleep(25)
     if executionFd < 0:
       raise newException(OmniError, "Project already has an active test process")
@@ -614,11 +623,11 @@ proc reconcileAttempt(root: string, project: JsonNode,
       # the permit while holding that lock makes its eventual start harmless.
       writeJson(directory / "permit.json", %*{"allowed": false})
       stopOrphan(root, project, metadata)
-      var executionProbe = tryLock(workerLock(root, field(project, "name")))
+      var executionProbe = tryLock(workerLock(root, campaignLockKey(project)))
       let lockDeadline = getMonoTime() + initDuration(seconds = 2)
       while executionProbe < 0 and getMonoTime() < lockDeadline:
         sleep(25)
-        executionProbe = tryLock(workerLock(root, field(project, "name")))
+        executionProbe = tryLock(workerLock(root, campaignLockKey(project)))
       if executionProbe < 0:
         raise newException(OmniError,
           "Test descendants remain active; refusing to replay or modify checkout")
@@ -855,7 +864,7 @@ proc finalize(root: string, store: Store, run, project: JsonNode) =
     # that has since been edited or moved to another revision.
     if currentSha(project) == field(run, "source_sha") and
         projectSnapshot(project) == field(run, "source_snapshot"):
-      let fd = tryLock(workerLock(root, field(project, "name")))
+      let fd = tryLock(workerLock(root, campaignLockKey(project)))
       if fd < 0:
         run["cleanup_status"] = %"blocked_active_worker"
       else:
@@ -891,10 +900,11 @@ proc abandonCampaign*(root: string, store: Store, runId: string): JsonNode =
     raise newException(OmniError, "Unknown campaign ID; use omnitest status")
   if initial.hasKey("native"):
     raise newException(OmniError, "Native campaign abandonment requires its adapter contract")
-  let name = field(initial, "project")
-  let owner = acquireLock(projectLock(root, name))
+  let key = if initial.hasKey("project_record"): campaignLockKey(initial["project_record"])
+    else: field(initial,"project")
+  let owner = acquireLock(projectLock(root, key))
   defer: releaseLock(owner)
-  let worker = acquireLock(workerLock(root, name))
+  let worker = acquireLock(workerLock(root, key))
   defer: releaseLock(worker)
   result = getRun(store, runId)
   if flag(result, "abandoned"):
@@ -939,7 +949,9 @@ proc runCampaign*(root: string, runId: string): int =
   let initial = getRun(store, runId)
   if initial.kind == JNull:
     raise newException(OmniError, "Unknown campaign: " & runId)
-  let fd = acquireLock(projectLock(root, field(initial, "project")))
+  let key = if initial.hasKey("project_record"): campaignLockKey(initial["project_record"])
+    else: field(initial,"project")
+  let fd = acquireLock(projectLock(root, key))
   defer: releaseLock(fd)
   # Another controller may have finished between the first read and flock.
   # Only the state read while holding this lock can authorize an execution.

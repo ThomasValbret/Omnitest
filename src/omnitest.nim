@@ -208,6 +208,8 @@ proc runSummary(run: JsonNode): JsonNode =
     if run.hasKey("project_record"): result["project"] = %projectLabel(run["project_record"])
     result["session"] = run["card"]["session"]
     result["card_number"] = run["card"]["number"]
+    if getBool(run["card"],"independent"): result["independent"] = %true
+    if run["card"].hasKey("after_all"): result["after_all"] = run["card"]["after_all"]
     if run["card"].hasKey("test_branch"): result["test_branch"] = run["card"]["test_branch"]
     if run["card"].hasKey("plan_sha256"): result["plan_sha256"] = run["card"]["plan_sha256"]
     result["test_dir"] = run["path"]
@@ -353,11 +355,19 @@ proc dispatchRun(root: string, store: Store, initial: JsonNode, explicitResume =
       return
     discard startNativeDetached(root, id)
     return
-  let name = common.getStr(initial, "project")
+  let name = common.getStr(initial,"project")
+  let key = if initial.hasKey("project_record"): campaignLockKey(initial["project_record"])
+    else: name
   if identityAlive(common.getStr(initial, "controller_identity")): return
-  let lock = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
+  # The submission mutex still fences the short plan-batch transaction. An
+  # isolated campaign never holds this mutex during its actual execution.
+  let submission = if key != name:
+    acquireLock(root / "locks" / ("project-" & digest(name) & ".lock")) else: -1.cint
+  defer: releaseLock(submission)
+  let lock = acquireLock(root / "locks" / ("project-" & digest(key) & ".lock"))
   try:
     let current = getRun(store, id)
+    if not cardReady(store,current): raise newException(LockBusyError,"Fiche précédente en cours.")
     if getBool(current, "execution_complete") and getBool(current, "complete"): return
     if identityAlive(common.getStr(current, "controller_identity")): return
     if current.hasKey("card") and current["card"].hasKey("plan_sha256") and
@@ -662,7 +672,8 @@ proc runCards(root: string, store: Store, args: Arguments): int =
       if batch.runs.len == 0:
         if not asJson and not batch.failed: echo label & " — aucune fiche à exécuter."
         continue
-      dispatchRun(root, store, batch.runs[0])
+      for run in batch.runs:
+        if cardReady(store,run): dispatchRun(root,store,run)
       runs.add batch.runs
     except CatchableError as error:
       stderr.writeLine(label & " — " & error.msg)
@@ -873,10 +884,10 @@ proc main(): int =
     let done = getRun(queue, id)
     if done.hasKey("card") and getBool(done, "complete"):
       for pending in listRuns(queue, common.getStr(done, "project")):
-        if pending.hasKey("card") and common.getStr(pending["card"], "after") == id and
-            common.getStr(pending, "status") == "queued":
-          dispatchRun(root, queue, pending)
-          break
+        if pending.hasKey("card") and id in cardPredecessors(pending) and
+            common.getStr(pending, "status") == "queued" and cardReady(queue,pending):
+          try: dispatchRun(root, queue, pending)
+          except LockBusyError: discard
     return
   if command == "__worker": return workerMain(root, at(args, 1, "Missing worker specification"))
   if command == "__native-run":

@@ -15,6 +15,9 @@ if paramStr(2) == "fixture-spec":
     "card_inputs":{"selected":[],"providers":[],"session":name,
       "approval":{"output":output,"source_sha":"","plan_sha256":canonicalPlanHash(output/"plan.json"),
                   "resumable":false,"model_parallelism":modelWidth}}}
+  if paramCount() > 7 and paramStr(8) == "independent":
+    project["card_inputs"]["approval"]["independent"] = %true
+    project["card_inputs"]["approval"]["isolated_checkout"] = %path
   project["card_inputs"]["approval"]["source_sha"] = %currentSha(project)
   let manifest = loadManifest(path/".omnitest.json")
   let profile = profileName(project,manifest)

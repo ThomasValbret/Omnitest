@@ -133,7 +133,7 @@ class Capacity(unittest.TestCase):
                             ["config","user.name","Test"],["add","."],["commit","-qm","fixture"]):
                 subprocess.run(["git","-C",path,*command],check=True)
             return path
-        def model(name,width):
+        def model(name,width,registered_name=None):
             directory = self.root/"fixtures"/name
             directory.mkdir(parents=True)
             (directory/"plan.json").write_text("{}")
@@ -161,8 +161,10 @@ class Capacity(unittest.TestCase):
             )
             path = repo(name,["python3","-c",script,str(width),str(started),str(release)])
             spec = directory/"spec.json"
-            subprocess.run([PROBE,self.root,"fixture-spec",path,directory,spec,name,str(width)],
-                           check=True,timeout=5)
+            args = [PROBE,self.root,"fixture-spec",path,directory,spec,registered_name or name,str(width)]
+            if registered_name is not None:
+                args.append("independent")
+            subprocess.run(args,check=True,timeout=5)
             worker = subprocess.Popen([BINARY,"--state",self.root,"__worker",spec],
                 stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             self.addCleanup(self.close,worker)
@@ -199,6 +201,22 @@ class Capacity(unittest.TestCase):
             self.assertEqual(receipt["parallelism"],1)
             self.assertEqual(receipt["model_parallelism"],width)
         self.assertGreater(json.loads((b/"result.json").read_text())["capacity_wait_ms"],0)
+
+        # The checkout-specific locks from the independent-cohort change
+        # must allow two workers with the same registered project identity,
+        # while the common model pool still limits their aggregate width.
+        c,cp = model("isolated-c",8,"same-project")
+        d,dp = model("isolated-d",2,"same-project")
+        wait_for(c/"started")
+        wait_for(d/"started")
+        self.assertIsNone(cp.poll())
+        self.assertIsNone(dp.poll())
+        for directory,worker,width in [(c,cp,8),(d,dp,2)]:
+            (directory/"release").touch()
+            self.assertEqual(worker.wait(timeout=5),0)
+            receipt=json.loads((directory/"result.json").read_text())
+            self.assertEqual((receipt["status"],receipt["parallelism"],receipt["model_parallelism"]),
+                             ("passed",1,width))
 
     def test_abandon_stopped_manifest_without_replaying(self):
         def cli(*args, code=0):
