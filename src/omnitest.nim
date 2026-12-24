@@ -679,7 +679,8 @@ proc runCards(root: string, store: Store, args: Arguments): int =
         if not asJson and not batch.failed: echo label & " — aucune fiche à exécuter."
         continue
       for run in batch.runs:
-        if cardReady(store,run): dispatchRun(root,store,run)
+        if common.getStr(run, "id") notin batch.started and cardReady(store,run):
+          dispatchRun(root,store,run)
       runs.add batch.runs
     except CatchableError as error:
       stderr.writeLine(label & " — " & error.msg)

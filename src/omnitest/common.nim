@@ -17,10 +17,11 @@ const RunnerDiagnosticCodes* = ["configuration", "source", "plan", "preparation"
   "credential_file_permissions", "credential_file_unreadable", "credential_section_missing",
   "credential_key_missing", "credential_environment_conflict", "credential_configuration",
   "availability_credentials_rejected", "availability_model_not_found", "availability_http_error",
-  "availability_unverified", "availability_metadata_invalid"]
+  "availability_unverified", "availability_metadata_invalid",
+  "inference_pool_unavailable"]
 const RunnerDiagnosticPhases* = ["configuration", "source", "plan", "preparation",
   "authorization", "accounting", "credentials", "availability", "execution",
-  "evidence", "reporting", "internal"]
+  "evidence", "reporting", "internal", "inference_resource"]
 
 # A typed public projection shared by ingestion and publication. Unknown
 # fields are discarded, not merely redacted. State is self-reported.

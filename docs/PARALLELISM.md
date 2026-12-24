@@ -146,10 +146,22 @@ slots and ten model slots, two model cards requiring eight and two model
 workers can overlap. An ordinary cohort can likewise split ten test slots
 into widths eight and two, with no model workers. An ordinary card before
 a cohort remains a prerequisite; an ordinary card after waits for each
-member. Each plan requires explicit approval. A second batch is still
-refused while the first is active. Execution locks for independent
+member. Each plan requires explicit approval. A later interactive `run`
+may admit higher-numbered independent cards into an already running,
+isolated cohort. Use `--latest` to select only the latest eligible card.
+Ordinary cards, incomplete predecessor barriers, stopped/resumable plans
+and campaigns without a live controller still prevent this admission.
+The operator must separately approve every new plan. Execution locks for independent
 plans are bound to their actual private checkout. Already approved
 campaigns and their frozen grants are not rewritten.
+
+A ready, independent card starts its detached controller immediately after
+its own approval and durable submission, even while the next plan is being
+prepared or awaiting confirmation. Admission still respects both capacities.
+A refused subsequent plan never cancels the preceding approval. Cards with
+an incomplete FIFO predecessor still wait for that predecessor, and ordinary
+cards retain the original batch dispatch. No additional confirmation is
+inferred from a preceding approval.
 
 
 ## On-demand named resources, independent of test execution
