@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimml" tests="1" failures="0" errors="0" skipped="0">
+    <properties><property name="source_sha" value="2916fc87c94c9858be75d24beb84ef8e2844dea3"/><property name="run_id" value="run-20261224T134352-3c7d1873b6f15d0c"/></properties>
+    <testcase name="test-1" classname="nimml.test">
+    </testcase>
+  </testsuite>
+</testsuites>

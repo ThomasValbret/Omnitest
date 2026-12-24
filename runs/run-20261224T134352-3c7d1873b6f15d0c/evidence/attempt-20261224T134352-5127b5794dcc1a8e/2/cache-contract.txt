@@ -1,0 +1,12 @@
+cold_c_ns=56685157
+warm_c_ns=10252275
+nim_cold_ns=1900085964
+nim_warm_ns=570753148
+nim_cold_hits=0
+nim_warm_hits=6
+cache_miss	11
+cache_size_kibibyte	112
+direct_cache_hit	12
+local_storage_hit	12
+local_storage_miss	11
+preprocessed_cache_hit	0
