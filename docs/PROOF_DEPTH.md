@@ -102,3 +102,30 @@ en réussite. Il est donc essentiel de vérifier l'état du manifeste lorsque
 l'objectif est de produire un jeu de preuves complet. Le rapport normal reste
 disponible et le manifeste est scellé ; une relance de publication vérifie
 l'identité des blobs Git et ne réexécute pas les tests.
+
+## Diagnostic de performance indépendant du projet
+
+Le rapport de profondeur 1 (et la fiche d'erreur, lorsqu'elle existe) contient
+`performance`, une synthèse numérique des tentatives de commandes, sans lire
+les fichiers métier ni ajouter un test ou un appel réseau. Pour consulter les
+mesures déjà persistées, y compris pendant une campagne :
+
+    omnitest performance <projet-ou-run-id>
+
+Une tentative ordinaire mesure sa durée totale, l'attente de capacité et le
+temps d'exécution de la commande. Sous Linux, si `wait4` est disponible, la
+récolte du processus fournit aussi le CPU utilisateur/système, son pic RSS
+rapporté par le noyau (octets) et les compteurs d'entrées/sorties en blocs.
+Les descendants non récoltés par la commande ne sont pas inclus ; le pic RSS
+n'est ni une somme ni la mémoire totale simultanée. Le CPU peut dépasser le
+temps mural (plusieurs threads). Les sommes de durées de tentatives qui se
+chevauchent ne sont pas le temps mural de la campagne.
+
+Les distributions indiquent le nombre d'échantillons, le total quand
+additionnable, le p50 (médiane inférieure), le p90 et le maximum. Les mesures
+historiques ou non disponibles restent nulles, jamais zéro inventé. La
+consultation ne relance rien, n'envoie aucun signal et n'altère pas les
+rapports déjà scellés. Un adaptateur natif ou une recette opaque doit publier
+ses propres métriques internes via les profondeurs de preuve existantes ;
+Omnitest ne déduit pas la latence fournisseur, les coûts ou les décisions
+métier de simples mesures système.

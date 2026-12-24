@@ -380,12 +380,21 @@ proc workerMain*(root: string, specPath: string): int =
       discard posix.close(barrier[1])
 
     let timeout = max(1, number(unit, "timeout_seconds", 300))
+    let taskBegan = getMonoTime()
     let deadline = getMonoTime() + initDuration(seconds = timeout)
     var timedOut = false
     var stopped = false
     var status: cint
+    when defined(linux) and declared(wait4):
+      var usage: Rusage
+      var usageObserved = false
+      proc collectTask(options: cint): Pid =
+        result = posix.wait4(task, addr status, options, addr usage)
+        if result == task: usageObserved = true
+    else:
+      proc collectTask(options: cint): Pid = posix.waitpid(task, status, options)
     while true:
-      let waited = posix.waitpid(task, status, WNOHANG)
+      let waited = collectTask(WNOHANG)
       if waited == task:
         taskFinished = true
         break
@@ -397,7 +406,7 @@ proc workerMain*(root: string, specPath: string): int =
         if not finishGroup(int(task)):
           releaseExecutionLock = false
           raise newException(OmniError, "Test process group would not terminate")
-        while posix.waitpid(task, status, 0) < 0:
+        while collectTask(0) < 0:
           if errno != EINTR: break
         taskFinished = true
         break
@@ -406,6 +415,7 @@ proc workerMain*(root: string, specPath: string): int =
           var descriptor = TPollfd(fd: stream[0], events: POLLIN)
           discard poll(addr descriptor, 1, 50)
       else: sleep(50)
+    let taskElapsed = int((getMonoTime() - taskBegan).inMilliseconds)
     if not finishGroup(int(task)):
       releaseExecutionLock = false
       raise newException(OmniError, "Test descendants would not terminate")
@@ -425,6 +435,14 @@ proc workerMain*(root: string, specPath: string): int =
       if stopped: "Campaign stopped by request" else: "")
     receipt["parallelism"] = %width
     receipt["capacity_wait_ms"] = metadata["capacity_wait_ms"]
+    receipt["execution_wall_ms"] = %taskElapsed
+    when defined(linux) and declared(wait4):
+      if usageObserved:
+        receipt["cpu_user_ms"] = %(int64(usage.ru_utime.tv_sec) * 1000 + int64(usage.ru_utime.tv_usec) div 1000)
+        receipt["cpu_system_ms"] = %(int64(usage.ru_stime.tv_sec) * 1000 + int64(usage.ru_stime.tv_usec) div 1000)
+        receipt["peak_rss_bytes"] = %(int64(usage.ru_maxrss) * 1024)
+        receipt["fs_input_blocks"] = %int64(usage.ru_inblock)
+        receipt["fs_output_blocks"] = %int64(usage.ru_oublock)
     if finalStatus != "passed":
       if not capture:
         # Ordinary campaigns have their own private direct-to-file log. Read
