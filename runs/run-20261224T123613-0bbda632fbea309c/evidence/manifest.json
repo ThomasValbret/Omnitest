@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-comparison.json",
+      "bytes": 4598606,
+      "sha256": "4d66ab7fca6770051637cad48ff1fcfa1cb1d146d36706be6617a0c0eba41dd8"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-decision-diagnostics.json",
+      "bytes": 1623893,
+      "sha256": "d39ed0553ad002c329bcebb379cbf76115609275e46972c9d821f3535650b84a"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-diagnostic.json",
+      "bytes": 233,
+      "sha256": "40c5576afcd0b41d6d36f29018f8ee5b07132523b61c6d7f65c9228324a03f03"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-navigation-diagnostics.json",
+      "bytes": 549642,
+      "sha256": "8db3addbfa3a916c20ac18804b59c0f86994f1f1b9acb0c59e47de819dd764c8"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-summary.json",
+      "bytes": 180036,
+      "sha256": "437c9168a39361c486a2290dba57fd02350283a679767522bbf2875d6baa30c3"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/2/catalogue-tradeoffs.json",
+      "bytes": 730315,
+      "sha256": "87478845859f08c4990677a870301175e503a8265e40bdfa32db3e8f057a17f4"
+    },
+    {
+      "path": "attempt-20261224T123613-cce8664623456398/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 2086804,
+      "sha256": "48acdf6a7659cff5a2abdfe847b80834249bd79ffaa3ebdb313139c7eb2bdb89"
+    }
+  ],
+  "total_bytes": 9769529,
+  "levels": {
+    "2": {
+      "files": 6,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
