@@ -1,77 +1,152 @@
-# Cooperative execution capacity
+# Two independent cooperative capacities (Omnitest 0.7.1)
 
-By default Omnitest retains the project mutex, task prerequisites and FIFO card queue.
-A command can use several concurrent tasks internally without starting two
-controllers on the same checkout. Configure the local operator, not a remote
-card:
+By default Omnitest retains the per-project mutex, task prerequisites and FIFO
+card queue. Explicit independent cohorts are the exception described below.
+Different projects can execute while a model campaign is running.
+The operator configures two independent pools in the **same local state
+directory**, not the remote card:
 
 ```sh
-omnitest set max_parallelism 10
-omnitest config atlas parallelism 10
-omnitest config atlas
+omnitest set max_parallelism 4
+omnitest set max_model_parallelism 10
+omnitest config nimagent parallelism 1
+omnitest config nimagent model_parallelism 10
+omnitest config nimml parallelism 1
 ```
 
-The global maximum (1–64, default 64) is shared by ordinary manifest/card and
-recipe workers in the **same local state directory**. Each project's width
-(1–64, default 1, use `unset` to restore one) is frozen in new run records.
-It cannot be changed while that project has an active campaign. Preparation
-units reserve one slot. Test units atomically acquire all requested slots before
-launch, wait without spending their execution deadline, and expose the granted
-width as `OMNITEST_PARALLELISM`. Existing commands ignoring it remain valid;
-a project using internal workers should explicitly cap them at this width.
-Ordinary commands may use only part of their granted width; allocation is
-conservative. A request exceeding the current cap is refused before execution.
-Lowering global capacity never revokes running leases; admission accounts for
-leases even above the new ceiling.
+- **Test capacity:** `max_parallelism` (1–64, default 64). Ordinary
+  manifest/card and non-model recipes reserve their configured project
+  `parallelism` slots (1–64, default 1), except independent cards which
+  use their exact declared test width. A preparation unit reserves one
+  test slot and zero model slots. Width is cooperative internal command
+  capacity; dependent units remain serial.
+- **Model capacity:** `max_model_parallelism` (1–64, new default 10).
+  Each approved model recipe reserves **one test slot** and its declared
+  model worker width. Exhaustion of the model pool cannot consume the
+  remaining test capacity. `model_parallelism` (1–64) is the local
+  project ceiling; a declaration cannot raise it or the global cap.
+  If unset, the former project `parallelism` value is the compatibility
+  ceiling. Neither pool is a per-provider rate limit or a count of total
+  billable API calls.
 
-The slots are OS file locks, inherited by the launched command. A cooperating
-runner that spawns independent owned process groups can forward the descriptors
-listed in `OMNITEST_CAPACITY_FDS` (e.g. POSIX Python `pass_fds`) when starting
-children; close, do not explicitly unlock them. This is not a security sandbox
-or provider quota meter: an uncooperative command could create more processes
-or API calls. Native adapter controllers have their own distinct ownership
-protocol and are not yet enrolled in this ordinary-worker pool. Different
-state directories/hosts do not share capacity. Do not mix old and new binaries
-while relying on a global limit because old workers do not hold these leases.
+For example, 10 model workers in NimAgent use (test=1, model=10); NimML
+with ordinary width 1 can use (test=1, model=0) simultaneously. A second
+model recipe waits when the model quota is exhausted, without reserving
+a test slot during its wait.
 
-The report records the attempt width and capacity wait time (included in the
-total duration). Existing approved plans and queued predecessor relationships are
-not rewritten, and setting capacity never authorizes or reruns a plan.
+## Recipe declaration and migration
 
+New recipes use the explicit field in the recipe object:
 
-## Recipe capacity preflight
+```json
+{
+  "runner": "scripts/qa/campaign_catalogue.py",
+  "providers": ["ollama"],
+  "budget_required": true,
+  "parameters": {"parallelism": 10},
+  "required_model_parallelism": 10
+}
+```
 
-A generic recipe may declare an optional integer `required_parallelism`
-(1–64) in the recipe object, independently of `parameters`. This declares the
-minimum acceptable worker grant, not an instruction to raise local capacity.
+The example illustrates resource fields; the actual project's recipe
+must also include its necessary arguments and credentials contract.
+The declaration is the exact grant for the model worker pool, not an
+override of runner settings. The runner must enforce its own frozen
+model concurrency within that grant. A model recipe is an explicit
+`required_model_parallelism` declaration (also valid with no named
+provider, e.g. a local model), or a recipe with a nonempty `providers`
+list. Existing provider recipes using `required_parallelism` (including
+the historical NimAgent catalogue cards) are automatically interpreted
+as model grants. Both declarations together are refused. For model
+recipes without either declaration, use the configured model ceiling.
+For a non-model recipe, `required_parallelism` retains its ordinary
+minimum worker grant semantics (exact width for independent cards).
+There is no guessing from parameters.
 
-Omnitest verifies the operator's configured project width and global cap before
-running the preparation command, and rechecks them before approving any
-prepared plan. A mismatch is refused with all three widths and the local
-configuration command, before submission or authorization of a paid run.
-Interactive review always shows project width and global cap. Recipes without
-the declaration remain compatible; their own runner is responsible for
-enforcing any internal requirements, and capacity is not inferred from arbitrary
-recipe parameters. A declaration reserves no slots: admission still occurs at
-execution time.
+Omnitest checks the requested grant against the local project ceiling
+and global cap before preparation and again before approval; approved
+runs freeze their actual model width. Interactive review shows both
+dimensions. No model calls are authorized by setting a capacity.
+Preparation and generator run locally as before, and cannot authorize
+paid work. Other project settings and approval semantics are unchanged.
+
+Migration from 0.7.0: existing configurations lacking `max_model_parallelism`
+obtain `min(10, max_parallelism)` in memory without rewriting files on
+read, then save independently on the next configuration write. Existing
+`parallelism` remains the fallback project model ceiling until
+`model_parallelism` is explicitly set. A frozen historical run without
+the new approved model grant retains its original ordinary capacity on
+resume; do not rewrite its plan, run record or historical results.
+Update once existing campaigns finish and avoid mixing worker binaries:
+old model workers occupy the old test pool and do not hold model leases.
+If an old run currently reserves all ten ordinary slots, temporarily
+raising the ordinary cap by one makes room for a one-slot test; this
+is not a separate model cap for old workers.
+
+## Admission, environment, recovery and reports
+
+Both pools are atomically acquired under a single capacity gate, using
+independent OS flock slot files. Admission is all-or-nothing; failed
+attempts release any temporarily acquired resources. The original test
+slot names are preserved. Waiting does not spend the command execution
+deadline. Lowering a cap does not revoke running leases; admission
+counts all old leases, including those above the new ceiling. A frozen
+request larger than the current cap is refused before execution.
+
+Worker environment:
+
+| Variable | Meaning |
+|---|---|
+| `OMNITEST_TEST_PARALLELISM` | Actual test slot grant |
+| `OMNITEST_MODEL_PARALLELISM` | Actual model-worker grant (0 for ordinary units) |
+| `OMNITEST_PARALLELISM` | Backward-compatible grant: model width for an approved model recipe, otherwise ordinary test width |
+| `OMNITEST_CAPACITY_FDS` | All inherited lease descriptors, both pools |
+| `OMNITEST_TEST_CAPACITY_FDS` | Test lease descriptors |
+| `OMNITEST_MODEL_CAPACITY_FDS` | Model lease descriptors (empty for ordinary units) |
+
+A cooperating runner that spawns independent owned process groups must
+forward **all** the descriptors (e.g. POSIX Python `pass_fds`) when starting
+children; close, never explicitly unlock them. This preserves ownership
+after controller failure. Existing NimAgent catalogue workers read
+`OMNITEST_PARALLELISM` and forward `OMNITEST_CAPACITY_FDS`, so no
+change to their old cards or runtime is needed.
+
+Status JSON and reports distinguish `parallelism` (test width) and
+`model_parallelism` (model width); attempts also expose capacity wait
+time. Historical reports are not rewritten. Existing workers and
+predecessor relationships are not restarted or modified by settings.
+
+The model quota is a cooperative **concurrent model worker contract**,
+not an HTTP interceptor or a sandbox: a runner that violates its grant
+can issue more calls. Ordinary commands with undeclared model use are
+not metered; use an approved model recipe for such work. Native adapter
+controllers still use their own distinct ownership protocol and are
+not enrolled in these ordinary/recipe pools. Different hosts/state
+directories do not share capacity.
+
 
 ## Independent approved recipe cohorts
 
 An inline recipe may explicitly declare `"independent": true` together
-with `"required_parallelism": N`. The two-phase approval then requires a
-detached, card-specific Git checkout distinct from the registered directory.
-Manual in-place plans cannot opt in. Under this contract the declared width
-is the exact grant for that card, no higher than the operator's project
-limit or the shared global limit. The card keeps its own plan hash, approval,
-budget, controller, worker, output, stop/recovery identity and report.
+with one explicit width declaration: `required_model_parallelism` for
+a model recipe (or legacy `required_parallelism` with providers), or
+`required_parallelism` for an ordinary recipe. The two-phase approval
+requires a detached, card-specific Git checkout distinct from the
+registered directory. Manual in-place plans cannot opt in.
+
+Each card retains its own plan hash, approval, budget, controller, worker,
+output, stop/recovery identity and report. The exact grant is bounded by
+the appropriate project and global ceilings. Model cards reserve one
+test slot each, regardless of model grant; ordinary independent cards
+reserve their declared test width and no model slots.
 
 Consecutive independent cards of the same selected batch run concurrently
-when their widths fit the physical host pool. For example, with local
-project and global widths of 10, one card demanding 8 and another demanding
-2 can run together. Both still require explicit individual approval.
-An ordinary card before a cohort remains a prerequisite; an ordinary card
-after a cohort waits for every member to finish. A second batch is still
-refused while the first is active. No change to already submitted cards,
-ordinary FIFO behavior, profile identity, registered checkout, native
-adapter ownership or operator capacity is implied. Execution locks for
-independent plans are bound to their actual private checkout.
+when both physical host pools have capacity. For example, with two test
+slots and ten model slots, two model cards requiring eight and two model
+workers can overlap. An ordinary cohort can likewise split ten test slots
+into widths eight and two, with no model workers. An ordinary card before
+a cohort remains a prerequisite; an ordinary card after waits for each
+member. Each plan requires explicit approval. A second batch is still
+refused while the first is active. Execution locks for independent
+plans are bound to their actual private checkout. Already approved
+campaigns and their frozen grants are not rewritten.

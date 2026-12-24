@@ -31,7 +31,10 @@ proc invalidConfigurations(): seq[tuple[value: JsonNode, field: string]] =
     (%*{"scan_seconds": high(int)}, "scan_seconds"),
     (%*{"max_parallelism": 0}, "max_parallelism"),
     (%*{"max_parallelism": 65}, "max_parallelism"),
-    (%*{"max_parallelism": "fixture-private-value"}, "max_parallelism")
+    (%*{"max_parallelism": "fixture-private-value"}, "max_parallelism"),
+    (%*{"max_model_parallelism": 0}, "max_model_parallelism"),
+    (%*{"max_model_parallelism": 65}, "max_model_parallelism"),
+    (%*{"max_model_parallelism": "fixture-private-value"}, "max_model_parallelism")
   ]
 
 suite "configuration resilience":
@@ -44,6 +47,7 @@ suite "configuration resilience":
     check config["results_branch"].getStr == "results"
     check config["scan_seconds"].getInt == 15
     check config["max_parallelism"].getInt == 64
+    check config["max_model_parallelism"].getInt == 10
     check config["auto_publish"].getBool
     check config["secrets_file"].getStr == "/home/work/.sec/.yek"
     check not fileExists(root / "config.json")
@@ -63,11 +67,23 @@ suite "configuration resilience":
     check config["custom_metadata"] == %*{"nested": [1, true, "keep-me"]}
     check readFile(root / "config.json") == original
 
+  test "legacy cap is not relaxed and model cap persists independently":
+    let root = createTempDir("omnitest-config-model-", "")
+    defer: removeDir(root)
+    let original = "{\"max_parallelism\":3}\n"
+    writeFile(root / "config.json",original)
+    let config = loadConfig(root)
+    check config["max_model_parallelism"].getInt == 3
+    check readFile(root / "config.json") == original
+    config["max_parallelism"] = %12
+    saveConfig(root,config)
+    check loadConfig(root)["max_model_parallelism"].getInt == 3
+
   test "explicit empty choices and false remain unchanged across validated saves":
     let root = createTempDir("omnitest-config-explicit-", "")
     defer: removeDir(root)
     let config = %*{"roots": [], "secrets_file": "", "auto_publish": false,
-      "results_repository": "", "results_branch": "archive", "scan_seconds": 1, "max_parallelism": 10,
+      "results_repository": "", "results_branch": "archive", "scan_seconds": 1, "max_parallelism": 10, "max_model_parallelism": 7,
       "extension": {"choice": "preserve"}}
     saveConfig(root, config)
     let reloaded = loadConfig(root)

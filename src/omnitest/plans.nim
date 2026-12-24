@@ -2,7 +2,7 @@
 ## The project owns the evidence, its live accounting and credential reader.
 import std/[json, os, strutils, algorithm]
 import ./[common, cards, cardspec, campaign_protocol, storage, projects, selfupdate]
-import ./updates
+import ./updates, ./capacity
 import ./backends/tmux
 
 proc refuse(message: string) {.noreturn.} =
@@ -47,12 +47,15 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
       discard strings(value)
     of "parameters":
       if value.kind != JObject: refuse("parameters doit être un objet.")
-    of "required_parallelism":
+    of "required_parallelism", "required_model_parallelism":
       if value.kind != JInt or value.getBiggestInt notin 1..64:
-        refuse("required_parallelism : entier de 1 à 64 attendu.")
+        refuse(key & " : entier de 1 à 64 attendu.")
     else: refuse("Champ de recette inconnu. Consulter docs/FICHES.md.")
-  if getBool(recipe,"independent") and not recipe.hasKey("required_parallelism"):
-    refuse("independent exige required_parallelism pour réserver une largeur exacte.")
+  if recipe.hasKey("required_parallelism") and recipe.hasKey("required_model_parallelism"):
+    refuse("Choisissez required_model_parallelism ou required_parallelism, pas les deux.")
+  if getBool(recipe,"independent") and not (recipe.hasKey("required_parallelism") or
+      recipe.hasKey("required_model_parallelism")):
+    refuse("independent exige required_parallelism ou required_model_parallelism pour réserver une largeur exacte.")
   if recipe.hasKey("settings_args") and not recipe.hasKey("generator"):
     refuse("settings_args nécessite un générateur de fiche.")
   if getBool(recipe, "budget_required") and budget.len == 0:
@@ -79,20 +82,35 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
       result.add item
 
 proc requireRecipeCapacity(root: string, project, recipe: JsonNode) =
-  # A recipe may declare the minimum grant independently of its opaque argv.
-  # Never increase operator-owned capacity or guess from a project parameter.
-  if not recipe.hasKey("required_parallelism"): return
-  let value = recipe["required_parallelism"]
-  if value.kind != JInt or value.getBiggestInt notin 1..64:
-    refuse("required_parallelism : entier de 1 à 64 attendu.")
-  let required = value.getInt
-  let width = getInt(project, "parallelism", 1)
-  let cap = getInt(loadConfig(root), "max_parallelism", 64)
-  if required > width or width > cap:
-    refuse("Capacité insuffisante : recette exige " & $required &
-      ", projet configuré à " & $width & ", plafond global " & $cap &
-      ". Ajustez omnitest config " & projectLabel(project) &
-      " parallelism et, si nécessaire, omnitest set max_parallelism. Aucun lancement.")
+  # Validate again for persisted prepared plans, before approval.
+  for key in ["required_parallelism","required_model_parallelism"]:
+    if recipe.hasKey(key) and (recipe[key].kind != JInt or recipe[key].getBiggestInt notin 1..64):
+      refuse(key & " : entier de 1 à 64 attendu.")
+  if recipe.hasKey("required_parallelism") and recipe.hasKey("required_model_parallelism"):
+    refuse("Choisissez required_model_parallelism ou required_parallelism, pas les deux.")
+  if getBool(recipe,"independent") and not (recipe.hasKey("required_parallelism") or
+      recipe.hasKey("required_model_parallelism")):
+    refuse("independent exige required_parallelism ou required_model_parallelism pour réserver une largeur exacte.")
+  let config = loadConfig(root)
+  if modelRecipe(recipe):
+    let required = recipeModelWidth(project,recipe)
+    let width = configuredModelWidth(project)
+    let cap = getInt(config,"max_model_parallelism",10)
+    if required notin 1..64 or required > width or required > cap:
+      refuse("Capacité modèles insuffisante : recette exige " & $required &
+        ", projet configuré à " & $width & ", plafond global " & $cap &
+        ". Ajustez omnitest config " & projectLabel(project) &
+        " model_parallelism et, si nécessaire, omnitest set max_model_parallelism. Aucun lancement.")
+  else:
+    let width = getInt(project,"parallelism",1)
+    let cap = getInt(config,"max_parallelism",64)
+    let required = getInt(recipe,"required_parallelism",1)
+    let grant = if getBool(recipe,"independent"): required else: width
+    if required > width or grant > cap:
+      refuse("Capacité tests insuffisante : recette exige " & $required &
+        ", projet configuré à " & $width & ", plafond global " & $cap &
+        ". Ajustez omnitest config " & projectLabel(project) &
+        " parallelism et, si nécessaire, omnitest set max_parallelism. Aucun lancement.")
 
 proc planBase(root, name: string): string =
   safePath(expandFilename(root), "plans" / name)
@@ -415,6 +433,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
   if requireClean(root, checkout) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
   let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
     "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
+  if modelRecipe(selected["recipe"]):
+    approval["model_parallelism"] = %recipeModelWidth(project,selected["recipe"])
   if getBool(selected["recipe"],"independent"):
     let checkoutPath = common.getStr(checkout,"path")
     if reference.len == 0 or checkoutPath == common.getStr(project,"path") or
@@ -422,7 +442,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
       refuse("La copie Git isolée du plan indépendant est absente.")
     approval["independent"] = %true
     approval["isolated_checkout"] = %checkoutPath
-    approval["required_parallelism"] = selected["recipe"]["required_parallelism"]
+    if not approval.hasKey("model_parallelism"):
+      approval["required_parallelism"] = selected["recipe"]["required_parallelism"]
   if reference.len > 0:
     if branchName(reference).len > 0: approval["test_branch"] = %branchName(reference)
   elif selected{"card_fields", "branch"} != nil:
@@ -455,10 +476,19 @@ proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bo
     stderr.writeLine("Révision Git  " & common.getStr(prepared, "source_sha"))
     stderr.writeLine("Dossier de test  " & $(prepared["test_dir"]))
     stderr.writeLine("SHA-256  " & sha)
-    stderr.writeLine("Capacité projet  " & $getInt(project, "parallelism", 1) &
-      " / plafond global " & $getInt(loadConfig(root), "max_parallelism", 64))
-    if prepared["recipe"].hasKey("required_parallelism"):
-      stderr.writeLine("Capacité minimale recette  " & $getInt(prepared["recipe"], "required_parallelism"))
+    let config = loadConfig(root)
+    let isModel = modelRecipe(prepared["recipe"])
+    let testWidth = if isModel: 1
+      elif getBool(prepared["recipe"],"independent"): getInt(prepared["recipe"],"required_parallelism")
+      else: getInt(project,"parallelism",1)
+    stderr.writeLine("Capacité tests  " & $testWidth &
+      " / plafond global " & $getInt(config,"max_parallelism",64))
+    if isModel:
+      stderr.writeLine("Capacité modèles  " & $recipeModelWidth(project,prepared["recipe"]) &
+        " / projet " & $configuredModelWidth(project) &
+        " / plafond global " & $getInt(config,"max_model_parallelism",10))
+    elif not getBool(prepared["recipe"],"independent") and prepared["recipe"].hasKey("required_parallelism"):
+      stderr.writeLine("Capacité minimale recette  " & $getInt(prepared["recipe"],"required_parallelism"))
     if prepared["recipe"].hasKey("providers"):
       stderr.writeLine("Fournisseurs  " & $prepared["recipe"]["providers"])
     if plan{"settings", "models"} != nil: stderr.writeLine("Modèles  " & $plan["settings"]["models"])

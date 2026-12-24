@@ -22,8 +22,9 @@ Omnitest — durable test campaigns for Nim and Python
     path <checkout>             Rebind an existing registration (no move or clone).
     secrets_section <name|unset>  Select a local credential section.
     proof_depth <1|2|3|max|unset> Select local public evidence depth (default 1).
-    parallelism <1..64|unset>  Frozen command width (default 1).
-  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval|max_parallelism> <value>
+    parallelism <1..64|unset>  Ordinary test width (default 1).
+    model_parallelism <1..64|unset>  Model worker ceiling for approved recipes.
+  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval|max_parallelism|max_model_parallelism> <value>
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
   omnitest prepare <project> [--recipe name|file] [--budget-usd amount] [--number N] [--key-file path]
   omnitest run <project> --approve-plan <sha256> [--wait] [--no-publish]
@@ -201,7 +202,8 @@ proc runSummary(run: JsonNode): JsonNode =
     "created_at": common.getStr(run, "created_at"), "complete": getBool(run, "complete")}
   result["execution_complete"] = %getBool(run, "execution_complete")
   if getBool(run, "abandoned"): result["abandoned"] = %true
-  if run.hasKey("parallelism"): result["parallelism"] = run["parallelism"]
+  for key in ["parallelism","model_parallelism"]:
+    if run.hasKey(key): result[key] = run[key]
   if run.hasKey("card"):
     if run.hasKey("project_record"): result["project"] = %projectLabel(run["project_record"])
     result["session"] = run["card"]["session"]
