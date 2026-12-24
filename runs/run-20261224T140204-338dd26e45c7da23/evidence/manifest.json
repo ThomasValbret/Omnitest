@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/2/neural-precision-summary.json",
+      "bytes": 39251,
+      "sha256": "64e11e3ec84f789a84e51affc2f3f1c40140f9f944a5b72dda6a110c0b9309fb"
+    },
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/2/neural-reference-cases.csv",
+      "bytes": 3988,
+      "sha256": "46d9edd8673f22d012470ee85f9b84e018889ef28b12d904152b03ab239eb647"
+    },
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/2/neural-reference-fixture.sha256",
+      "bytes": 103,
+      "sha256": "49476d0ac12332e935c2a19a34c3a0e22a88d823d62998359b56a0b27d28a757"
+    },
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/2/status.json",
+      "bytes": 53,
+      "sha256": "b57310f02fe639cf39b08fe5fcd77c658420485307c6abcd15a6b6853f0b1471"
+    },
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/3/neural-reference-comparisons.csv",
+      "bytes": 655063,
+      "sha256": "9da8edc963dbedf2900f05e760d6623c5f5a18d24d8716bb330cd2b75d31cd69"
+    },
+    {
+      "path": "attempt-20261224T140205-8f80b7dfed9a208d/3/provenance.txt",
+      "bytes": 608,
+      "sha256": "1ff0f6c39e091f605f13cdc1166274172bcc675ca74bbb631dbc8966bbf9d642"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/2/neural-precision-summary.json",
+      "bytes": 39251,
+      "sha256": "64e11e3ec84f789a84e51affc2f3f1c40140f9f944a5b72dda6a110c0b9309fb"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/2/neural-reference-cases.csv",
+      "bytes": 3988,
+      "sha256": "46d9edd8673f22d012470ee85f9b84e018889ef28b12d904152b03ab239eb647"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/2/neural-reference-fixture.sha256",
+      "bytes": 103,
+      "sha256": "49476d0ac12332e935c2a19a34c3a0e22a88d823d62998359b56a0b27d28a757"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/2/status.json",
+      "bytes": 53,
+      "sha256": "b57310f02fe639cf39b08fe5fcd77c658420485307c6abcd15a6b6853f0b1471"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/3/neural-reference-comparisons.csv",
+      "bytes": 655063,
+      "sha256": "9da8edc963dbedf2900f05e760d6623c5f5a18d24d8716bb330cd2b75d31cd69"
+    },
+    {
+      "path": "attempt-20261224T140222-038c0186e4dba940/3/provenance.txt",
+      "bytes": 608,
+      "sha256": "53561a7f0b6588c4fdc4b07926b77c0bcae59218f0bbd260e04e40b44fe6b9db"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/2/neural-precision-summary.json",
+      "bytes": 39251,
+      "sha256": "64e11e3ec84f789a84e51affc2f3f1c40140f9f944a5b72dda6a110c0b9309fb"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/2/neural-reference-cases.csv",
+      "bytes": 3988,
+      "sha256": "46d9edd8673f22d012470ee85f9b84e018889ef28b12d904152b03ab239eb647"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/2/neural-reference-fixture.sha256",
+      "bytes": 103,
+      "sha256": "49476d0ac12332e935c2a19a34c3a0e22a88d823d62998359b56a0b27d28a757"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/2/status.json",
+      "bytes": 53,
+      "sha256": "b57310f02fe639cf39b08fe5fcd77c658420485307c6abcd15a6b6853f0b1471"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/3/neural-reference-comparisons.csv",
+      "bytes": 655063,
+      "sha256": "9da8edc963dbedf2900f05e760d6623c5f5a18d24d8716bb330cd2b75d31cd69"
+    },
+    {
+      "path": "attempt-20261224T140240-f43e31e1b1eb1778/3/provenance.txt",
+      "bytes": 609,
+      "sha256": "45512a30c6f4959763dc1f846cf11e713a81f5fc0e38c6bd19c92af6035844ec"
+    }
+  ],
+  "total_bytes": 2097199,
+  "levels": {
+    "2": {
+      "files": 12,
+      "status": "collected"
+    },
+    "3": {
+      "files": 6,
+      "status": "collected"
+    }
+  }
+}
