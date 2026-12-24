@@ -238,7 +238,7 @@ proc workerMain*(root: string, specPath: string): int =
   writeJson(pidPath, metadata)
   let project = spec["project"]
   var executionFd: cint = -1
-  var capacitySlots: seq[cint]
+  var grant: CapacityGrant
   var task: Pid = 0
   var taskFinished = false
   var releaseExecutionLock = true
@@ -281,25 +281,37 @@ proc workerMain*(root: string, specPath: string): int =
           if env[key] in secrets: env[key] = ""
     # Preparation stays serial; test recipes may voluntarily fan out to
     # their frozen width. Never let a project override the host grant.
-    let width = if field(unit, "kind") == "prepare": 1 else: number(project, "parallelism", 1)
+    let isPrepare = field(unit,"kind") == "prepare"
+    let width = if isPrepare: 1 else: frozenTestWidth(project)
+    let modelWidth = if isPrepare: 0 else: frozenModelWidth(project)
     metadata["capacity_waiting"] = %true
     metadata["parallelism"] = %width
+    metadata["model_parallelism"] = %modelWidth
     writeJson(pidPath, metadata)
     let waitBegan = getMonoTime()
-    while capacitySlots.len == 0:
+    while grant.tests.len == 0:
       if fileExists(field(spec, "stop_path")):
         writeJson(resultPath, workerResult(spec, "interrupted", started,
           int((getMonoTime() - began).inMilliseconds), reason = "Stopped while waiting for execution capacity"))
         return 2
-      capacitySlots = trySlots(root, width)
-      if capacitySlots.len == 0: sleep(200)
+      grant = tryCapacity(root,width,modelWidth)
+      if grant.tests.len == 0: sleep(200)
     metadata["capacity_waiting"] = %false
     metadata["capacity_wait_ms"] = %int((getMonoTime() - waitBegan).inMilliseconds)
     writeJson(pidPath, metadata)
-    env["OMNITEST_PARALLELISM"] = $width
-    var leaseDescriptors: seq[string]
+    # Legacy model runners check OMNITEST_PARALLELISM and forward all
+    # descriptors via pass_fds. Preserve that contract, expose both lanes.
+    env["OMNITEST_PARALLELISM"] = $(if modelWidth > 0: modelWidth else: width)
+    env["OMNITEST_TEST_PARALLELISM"] = $width
+    env["OMNITEST_MODEL_PARALLELISM"] = $modelWidth
+    let capacitySlots = descriptors(grant)
+    var leaseDescriptors, testDescriptors, modelDescriptors: seq[string]
     for fd in capacitySlots: leaseDescriptors.add $fd
+    for fd in grant.tests: testDescriptors.add $fd
+    for fd in grant.models: modelDescriptors.add $fd
     env["OMNITEST_CAPACITY_FDS"] = leaseDescriptors.join(",")
+    env["OMNITEST_TEST_CAPACITY_FDS"] = testDescriptors.join(",")
+    env["OMNITEST_MODEL_CAPACITY_FDS"] = modelDescriptors.join(",")
 
     let argv = strings(unit["argv"])
     if argv.len == 0:
@@ -434,6 +446,7 @@ proc workerMain*(root: string, specPath: string): int =
       elapsed, exitCode, signal,
       if stopped: "Campaign stopped by request" else: "")
     receipt["parallelism"] = %width
+    receipt["model_parallelism"] = %modelWidth
     receipt["capacity_wait_ms"] = metadata["capacity_wait_ms"]
     receipt["execution_wall_ms"] = %taskElapsed
     when defined(linux) and declared(wait4):
@@ -481,7 +494,7 @@ proc workerMain*(root: string, specPath: string): int =
   finally:
     # Closing rather than unlocking also covers owned nested process groups
     # that deliberately retained the descriptors.
-    releaseSlots(capacitySlots, false)
+    releaseGrant(grant,false)
     if executionFd >= 0:
       if releaseExecutionLock: releaseLock(executionFd)
       else:
@@ -517,7 +530,8 @@ proc createRun*(root: string, store: Store, project: JsonNode,
     "execution_complete": false,
     "publication": {"status": "pending"}}
   if card != nil: result["card"] = card
-  result["parallelism"] = %number(project, "parallelism", 1)
+  result["parallelism"] = %frozenTestWidth(project)
+  result["model_parallelism"] = %frozenModelWidth(project)
   # Freeze report semantics on creation, including ordinary campaigns.
   result["runner_diagnostics_version"] = %2
   persist(store, result, "campaign_created")

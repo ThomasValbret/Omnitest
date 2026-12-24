@@ -378,6 +378,24 @@ locales, capacités, états, migrations, limites et recettes. Les quatre exemple
 validés sont [argv](examples/argv.omnitest.json), [Nim](examples/nim.omnitest.json),
 [pytest](examples/python.omnitest.json) et [NimAgent](examples/nimagent.omnitest.json).
 
+## Exécuter un projet de calcul pendant une campagne modèles
+
+À partir de 0.7.1, les ressources ordinaires et les travailleurs modèles
+ont des plafonds distincts dans le même état local :
+
+```sh
+omnitest set max_parallelism 4
+omnitest set max_model_parallelism 10
+omnitest config nimagent model_parallelism 10
+omnitest config nimml parallelism 1
+```
+
+Une recette modèles occupe un seul créneau de test et son grant modèles,
+donc les dix travailleurs NimAgent ne monopolisent plus les quatre
+créneaux de test. Respecter les campagnes déjà exécutées avec l'ancien
+binaire et les autorisations de plans. Les anciennes fiches à fournisseurs
+et `required_parallelism` restent compatibles. Voir [le contrat](docs/PARALLELISM.md).
+
 ## Diagnostics et situations incomplètes
 
 ```bash

@@ -44,6 +44,17 @@ else:
     assert pathlib.Path(get('--key-file')).name == 'not-a-key.yek'
     with (out/'launched').open('a') as f:
         f.write('started' + chr(10))
+    if '--grant-check' in args:
+        assert os.environ['OMNITEST_PARALLELISM'] == get('--grant-check')
+        assert os.environ['OMNITEST_MODEL_PARALLELISM'] == get('--grant-check')
+        assert os.environ['OMNITEST_TEST_PARALLELISM'] == '1'
+        models = [int(fd) for fd in os.environ['OMNITEST_MODEL_CAPACITY_FDS'].split(',')]
+        tests = [int(fd) for fd in os.environ['OMNITEST_TEST_CAPACITY_FDS'].split(',')]
+        total = [int(fd) for fd in os.environ['OMNITEST_CAPACITY_FDS'].split(',')]
+        assert len(models) == int(get('--grant-check')) and len(tests) == 1
+        assert set(total) == set(models+tests) and len(total) == len(set(total))
+        for fd in total: os.fstat(fd)
+        (out/'granted').touch()
     if '--slow' in args and len((out/'launched').read_text().splitlines()) == 1:
         time.sleep(30)
     print("local runner completed")
@@ -487,18 +498,95 @@ class Plans(unittest.TestCase):
         self.assertEqual(json.loads(self.cli('status','--json').stdout),[])
         # A global cap lowered after project configuration also refuses.
         self.cli('config','demo','parallelism','10')
-        self.cli('set','max_parallelism','5')
+        self.cli('set','max_model_parallelism','5')
         refused = self.cli('run','demo','--approve-plan',self.sha,code=2)
         self.assertIn('plafond global 5',refused.stderr)
         self.assertFalse((self.output/'launched').exists())
 
+    def test_nonmodel_recipe_retains_ordinary_width_preflight(self):
+        self.options['required_parallelism'] = 3
+        self.options['providers'] = []
+        self.recipe.write_text(json.dumps(self.options))
+        self.cli('set','max_parallelism','3')
+        self.cli('set','max_model_parallelism','1')
+        refused = self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+        self.assertIn('Capacité tests insuffisante',refused.stderr)
+        self.cli('config','demo','parallelism','3')
+        self.prepare()
+        self.cli('set','max_parallelism','2')
+        refused = self.cli('run','demo','--approve-plan',self.sha,code=2)
+        self.assertIn('plafond global 2',refused.stderr)
+
+    def test_explicit_model_declaration_uses_independent_local_ceiling(self):
+        self.options['required_model_parallelism'] = 3
+        self.options['providers'] = [] # local models also qualify
+        self.recipe.write_text(json.dumps(self.options))
+        self.cli('set','max_parallelism','1')
+        self.cli('set','max_model_parallelism','3')
+        self.cli('config','demo','model_parallelism','3')
+        self.prepare()
+        config = json.loads(self.cli('config','demo').stdout)
+        self.assertEqual(config['parallelism'],1)
+        self.assertEqual(config['model_parallelism'],3)
+        self.cli('config','demo','model_parallelism','2')
+        refused = self.cli('run','demo','--approve-plan',self.sha,code=2)
+        self.assertIn('exige 3',refused.stderr)
+        self.assertFalse((self.output/'generated').exists())
+
+    def test_legacy_model_recipe_and_offline_project_run_concurrently(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['required_parallelism'] = 10
+        self.options['parameters']['slow'] = 1
+        self.options['parameters']['grant-check'] = 10
+        self.recipe.write_text(json.dumps(self.options))
+        # Existing operator settings with 10 model workers are reused.
+        self.cli('set','max_parallelism','10')
+        self.cli('config','demo','parallelism','10')
+        self.cli('set','max_model_parallelism','10')
+        self.cli('set','max_parallelism','2')
+        self.prepare()
+        offline = self.repo.parent/'offline'
+        offline.mkdir()
+        (offline/'.omnitest.json').write_text(json.dumps({
+            'schema_version':1,'name':'offline',
+            'tests':[{'id':'local','argv':['python3','-c',
+                "import os; assert os.environ['OMNITEST_MODEL_PARALLELISM']=='0'; assert os.environ['OMNITEST_TEST_PARALLELISM']=='1'"]}],
+            'publication':{'enabled':False}}))
+        for argv in (['init','-q'],['config','user.name','Local test'],
+                     ['config','user.email','test@localhost'],['add','.'],['commit','-qm','fixture']):
+            subprocess.run(['git','-C',offline,*argv],check=True)
+        self.cli('register',offline,'--name','offline')
+        run, = json.loads(self.cli('run','demo','--approve-plan',self.sha,'--json','--no-publish').stdout)
+        try:
+            deadline = time.monotonic()+10
+            while not (self.output/'granted').exists():
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(.05)
+            self.cli('offline','--offline','--wait','--no-publish')
+            status = json.loads(self.cli('status',run['id'],'--json').stdout)
+            self.assertFalse(status['complete'])
+            self.assertEqual(status['parallelism'],1)
+            self.assertEqual(status['model_parallelism'],10)
+        finally:
+            self.cli('stop',run['id'])
+            deadline = time.monotonic()+10
+            while not json.loads(self.cli('status',run['id'],'--json').stdout)['complete']:
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(.05)
+
     def test_recipe_required_parallelism_rejects_bad_declarations(self):
-        for bad in (0, 65, "10", True):
-            with self.subTest(bad=bad):
-                self.options['required_parallelism'] = bad
-                self.recipe.write_text(json.dumps(self.options))
-                refused = self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
-                self.assertIn('required_parallelism',refused.stderr)
+        for field in ('required_parallelism','required_model_parallelism'):
+            for bad in (0, 65, "10", True):
+                with self.subTest(field=field,bad=bad):
+                    self.options[field] = bad
+                    self.recipe.write_text(json.dumps(self.options))
+                    refused = self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
+                    self.assertIn(field,refused.stderr)
+            self.options.pop(field)
+        self.options.update(required_parallelism=2,required_model_parallelism=2)
+        self.recipe.write_text(json.dumps(self.options))
+        self.cli('prepare','demo','--recipe',self.recipe,'--budget-usd','3',code=2)
 
     def test_abandon_interrupted_plan_preserves_receipts_and_releases_project(self):
         self.options.pop('generator')

@@ -468,9 +468,13 @@ sans interpréteur de commandes. Seul `runner` est obligatoire.
 | `budget_required` | Si vrai, impose `--budget-usd` positif avec au plus six décimales. |
 | `key_file` | Si vrai, transmet uniquement le chemin du fichier de clés au générateur et au programme lors du lancement. |
 | `providers` | Noms des fournisseurs que la fiche générée doit déclarer. Le programme charge ses propres identifiants. |
+| `required_model_parallelism` | Grant déclaré de travailleurs modèles (entier 1–64), distinct de la capacité tests. Une recette modèle prend un seul créneau test. Le programme respecte le grant ; plafond local et global vérifiés. |
+| `required_parallelism` | Ancienne déclaration : largeur minimale ordinaire sans fournisseurs ; avec fournisseurs, grant modèles rétrocompatible. Ne pas combiner les deux déclarations. |
 | `generator` | Programme facultatif du projet qui émet une fiche JSON sur sa sortie standard. |
 | `settings_args` | Avec un générateur, liste des options supplémentaires dont les valeurs sont figées dans `plan.settings`, par exemple `["models"]`. Un tiret dans le nom correspond à un souligné dans le champ JSON. |
 | `resumable` | Activer uniquement si le programme sait vérifier les opérations déjà engagées et éviter les doubles dépenses. Valeur initiale `false`. |
+
+Voir [les deux capacités indépendantes et la migration](PARALLELISM.md).
 
 1. `prepare` appelle le programme avec `--prepare --output DIR`, le plafond éventuel
    et les paramètres. Cette phase doit rester locale. Le programme écrit dans `DIR/plan.json`

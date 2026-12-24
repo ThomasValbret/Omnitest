@@ -4,7 +4,7 @@
 import std/[json, os, strutils, algorithm, tables]
 import ./[common, projects, storage, cardspec, cardkeys, manifest, runtime, github]
 import ./backends/tmux
-import ./updates, ./selfupdate, ./yek, ./proof_depth
+import ./updates, ./selfupdate, ./yek, ./proof_depth, ./capacity
 
 type
   Card* = object
@@ -463,9 +463,9 @@ proc setGlobal*(root, variable, value: string) =
     validateBranch(value)
     config[key] = %value
   of "auto_publish": config[key] = %asBool(%value)
-  of "max_parallelism":
+  of "max_parallelism", "max_model_parallelism":
     try: config[key] = %parseInt(value)
-    except ValueError: raise newException(OmniError, "max_parallelism : entier de 1 à 64 attendu.")
+    except ValueError: raise newException(OmniError, key & " : entier de 1 à 64 attendu.")
 
   of "interval", "scan_seconds":
     try: config["scan_seconds"] = %parseInt(value)
@@ -492,7 +492,7 @@ proc completedForProject*(store: Store, project: JsonNode, number: int): bool =
 
 proc configureProject*(root: string, store: Store, project: JsonNode, key, value: string): JsonNode =
   var settings = projectOptions(project)
-  if key in ["path", "secrets_section", "proof_depth", "parallelism"]:
+  if key in ["path", "secrets_section", "proof_depth", "parallelism", "model_parallelism"]:
     let name = common.getStr(project, "name")
     let owner = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
     defer: releaseLock(owner)
@@ -501,16 +501,17 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     requireIdle(store, project)
     if key == "path":
       relocateProject(store, project, value)
-    elif key == "parallelism":
+    elif key in ["parallelism","model_parallelism"]:
       if value == "unset":
         if project.hasKey(key): project.delete(key)
       else:
         var width: int
         try: width = parseInt(value)
-        except ValueError: raise newException(OmniError, "parallelism : entier de 1 à 64 attendu.")
-        if width notin 1..64: raise newException(OmniError, "parallelism : entier de 1 à 64 attendu.")
-        if width > getInt(loadConfig(root), "max_parallelism", 64):
-          raise newException(OmniError, "parallelism exceeds max_parallelism")
+        except ValueError: raise newException(OmniError, key & " : entier de 1 à 64 attendu.")
+        if width notin 1..64: raise newException(OmniError, key & " : entier de 1 à 64 attendu.")
+        let capKey = if key == "model_parallelism": "max_model_parallelism" else: "max_parallelism"
+        if width > getInt(loadConfig(root),capKey,64):
+          raise newException(OmniError,key & " exceeds " & capKey)
         project[key] = %width
       putProject(store, project)
     elif key == "proof_depth":
@@ -552,6 +553,9 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     "path": common.getStr(project, "path"), "profile": common.getStr(project, "profile"),
     "secrets_section": credentialSection(project), "proof_depth": proofDepth(project), "settings": settings,
     "parallelism": getInt(project, "parallelism", 1), "max_parallelism": getInt(loadConfig(root), "max_parallelism", 64),
+    "model_parallelism": configuredModelWidth(project),
+    "model_parallelism_source": (if project.hasKey("model_parallelism"): "explicit" else: "legacy_parallelism"),
+    "max_model_parallelism": getInt(loadConfig(root),"max_model_parallelism",10),
     "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:
