@@ -147,8 +147,9 @@ proc validateProject(project: JsonNode, id: string, ownerContext = "") =
   for key in ["secrets_section", "display_alias"]:
     if project.hasKey(key) and not validRecordId(requireString(project, key, context)):
       invalidRecord(context, "invalid " & key & " field")
-  if project.hasKey("parallelism") and requireKind(project, "parallelism", JInt, context).getInt notin 1..64:
-    invalidRecord(context, "invalid parallelism")
+  for key in ["parallelism","model_parallelism"]:
+    if project.hasKey(key) and requireKind(project,key,JInt,context).getBiggestInt notin 1..64:
+      invalidRecord(context, "invalid " & key)
   if project.hasKey("proof_depth") and requireKind(project, "proof_depth", JInt, context).getInt notin 1..3:
     invalidRecord(context, "invalid proof depth")
   if project.hasKey("profile") and common.getStr(project, "profile").len > 0 and
@@ -233,6 +234,11 @@ proc validateRun(run: JsonNode, id: string) =
     let inputs = requireKind(requireKind(run, "project_record", JObject, context),
                              "card_inputs", JObject, context)
     for key in ["selected", "providers"]: discard requireArray(inputs, key, JString, context)
+    if inputs.hasKey("approval"):
+      let approval = requireKind(inputs,"approval",JObject,context)
+      if approval.hasKey("model_parallelism") and
+          requireKind(approval,"model_parallelism",JInt,context).getBiggestInt notin 1..64:
+        invalidRecord(context,"invalid frozen model parallelism")
     if run["project_record"].hasKey("local_revision"):
       discard requireArray(run["project_record"], "local_files", JString, context)
   if native:

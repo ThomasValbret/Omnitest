@@ -155,7 +155,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
   result = %*{"schema_version": 1}
   result["performance"] = performanceSummary(run)
   for field in ["id", "project", "source_sha", "status", "created_at", "omnitest_version",
-                "manifest_digest", "profile", "profile_version", "parallelism"]:
+                "manifest_digest", "profile", "profile_version", "parallelism", "model_parallelism"]:
     copyScalar(run, result, field)
   if run.hasKey("card"):
     result["card_number"] = run["card"]["number"]
@@ -206,7 +206,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
         for attempt in attempts:
           var entry = newJObject()
           for field in ["number", "index", "status", "exit_code", "code", "signal",
-                        "duration_ms", "started_at", "finished_at", "parallelism", "capacity_wait_ms"]:
+                        "duration_ms", "started_at", "finished_at", "parallelism", "model_parallelism", "capacity_wait_ms"]:
             copyScalar(attempt, entry, field)
           for field in PerformanceFields:
             if attempt.hasKey(field) and attempt[field].kind == JInt and attempt[field].getBiggestInt >= 0:
@@ -255,6 +255,8 @@ proc makeMarkdown(report: JsonNode): string =
       result.add "- See [evidence/manifest.json](evidence/manifest.json) for the public evidence inventory and collection status.\n"
   if report.hasKey("parallelism"):
     result.add "- Execution width: " & $getInt(report, "parallelism") & "\n"
+  if report.hasKey("model_parallelism"):
+    result.add "- Model worker width: " & $getInt(report,"model_parallelism") & "\n"
   if report.hasKey("performance"):
     result.add "- Performance: numeric attempt wall time, queue time and available CPU/resource measurements in report.json; missing samples are null.\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:

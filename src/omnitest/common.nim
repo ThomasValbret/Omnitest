@@ -6,7 +6,7 @@ type
   OmniError* = object of CatchableError
   LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.7.0"
+const OmnitestVersion* = "0.7.1"
 # Fixed, project-independent self-reported refusal categories. A process may
 # claim a category, but never publish arbitrary diagnostic text from its log.
 const RunnerDiagnosticPrefix* = "OMNITEST_DIAGNOSTIC_V1="
@@ -214,6 +214,13 @@ proc completeConfig(value: JsonNode): JsonNode =
   if result["max_parallelism"].kind != JInt or
       result["max_parallelism"].getBiggestInt notin 1..64:
     invalidConfig("max_parallelism", "expected an integer between 1 and 64")
+  # Legacy max_parallelism limited both workloads. Do not silently relax
+  # that model limit on migration; new states default to ten model workers.
+  if not result.hasKey("max_model_parallelism"):
+    result["max_model_parallelism"] = %min(10,result["max_parallelism"].getInt)
+  if result["max_model_parallelism"].kind != JInt or
+      result["max_model_parallelism"].getBiggestInt notin 1..64:
+    invalidConfig("max_model_parallelism", "expected an integer between 1 and 64")
   if result["resource_limits"].kind != JObject or result["resource_limits"].len > 128:
     invalidConfig("resource_limits", "expected an object with at most 128 resource limits")
   for name, limit in result["resource_limits"]:

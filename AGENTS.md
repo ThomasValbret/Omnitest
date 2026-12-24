@@ -192,8 +192,15 @@ et le [guide des campagnes natives](https://github.com/ThomasValbret/Omnitest/bl
 
 ## Capacité d'exécution locale
 
-Après la fin des campagnes existantes, `omnitest set max_parallelism 10`
-fixe la capacité partagée des commandes ordinaires et
-`omnitest config atlas parallelism 10` fixe la largeur d'un nouveau run.
-La recette doit respecter `OMNITEST_PARALLELISM`. La file par projet et les
-autorisations de plan restent inchangées. Voir [le contrat](docs/PARALLELISM.md).
+Après la fin des campagnes des anciens exécutables, définir séparément
+`omnitest set max_parallelism 4` (tests ordinaires) et
+`omnitest set max_model_parallelism 10` (travailleurs modèles).
+`omnitest config nimagent model_parallelism 10` autorise localement le
+grant des recettes modèles, qui ne réservent qu'un créneau de test.
+`omnitest config nimml parallelism 1` fixe la largeur d'un run ordinaire.
+Les recettes nouvelles déclarent `required_model_parallelism`; les anciennes
+recettes avec fournisseurs et `required_parallelism` sont compatibles.
+La recette doit respecter le grant exposé par `OMNITEST_PARALLELISM`
+(et par `OMNITEST_MODEL_PARALLELISM` pour les nouveaux runners).
+Préserver la file par projet, les campagnes actives et les autorisations.
+Voir [le contrat](docs/PARALLELISM.md).
