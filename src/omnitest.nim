@@ -5,6 +5,7 @@ from std/terminal import isatty
 import std/[os, strutils, json, tables, sets, monotimes, times, hashes]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publication, native_projection]
+import omnitest/performance
 import omnitest/adapters/nimagent
 
 const Version = OmnitestVersion
@@ -44,6 +45,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest abandon <run-id>       Seal a stopped ordinary campaign, no replay.
   omnitest attach <project-or-run-id>
   omnitest report <project-or-run-id>
+  omnitest performance <project-or-run-id> [--json]
   omnitest publish [project-or-run-id] [--pending]
   omnitest clean <project>
   omnitest serve [--once]
@@ -130,7 +132,7 @@ proc validateArguments(args: Arguments) =
   of "doctor", "status", "publish":
     maximum = 2
     if command == "publish": allowed.add "pending"
-  of "stop", "abandon", "report", "clean", "attach", "__run", "__worker": minimum = 2; maximum = 2
+  of "stop", "abandon", "report", "performance", "clean", "attach", "__run", "__worker": minimum = 2; maximum = 2
   of "plan":
     minimum = 2; maximum = 2
     allowed.add @["campaign", "offline"]
@@ -1158,6 +1160,9 @@ proc main(): int =
   of "report":
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     echo writeReports(root, run)
+  of "performance":
+    let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
+    echo pretty(performanceSummary(run))
   of "publish":
     return publishSelected(root, store, if args.positional.len > 1: args.positional[1] else: "")
   of "clean":

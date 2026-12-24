@@ -95,11 +95,14 @@ sys.exit(1)
         default = run("default", None)
         assert not (state / "runs" / default / "proof-input").exists()
         assert not (state / "runs" / default / "reports" / "evidence").exists()
+        default_report = json.loads((state / "runs" / default / "reports" / "report.json").read_text())
+        assert default_report["performance"]["measurements"]["duration_ms"]["samples"] >= 1
         assert omni("config", "fixture", "proof_depth", "4", ok=False).returncode != 0
 
         def inspect(run_id, depth, status):
             reports = state / "runs" / run_id / "reports"
             report = json.loads((reports / "report.json").read_text())
+            assert report["performance"]["measurements"]["execution_wall_ms"]["samples"] >= 1
             assert report["proof_depth"] == depth
             assert report["proof_manifest"] == "evidence/manifest.json"
             manifest_path = reports / report["proof_manifest"]

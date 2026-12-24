@@ -4,6 +4,7 @@ import std/[os, json, strutils, strtabs]
 import posix
 import ./common, ./storage, ./environment, ./projects
 import ./native_projection, ./github, ./proof_depth
+import ./performance
 
 const ReportFiles = ["report.json", "report.md", "junit.xml"]
 
@@ -136,6 +137,7 @@ proc errorCard*(run: JsonNode): JsonNode =
   result = %*{"schema_version": 1, "project": run["project"], "number": run["card"]["number"],
      "run_id": run["id"], "source_sha": run["source_sha"], "status": run["status"],
      "failures": failures}
+  result["performance"] = performanceSummary(run)
   if getBool(run, "abandoned"): result["abandoned"] = %true
   if runProofDepth(run) > 1:
     result["proof_depth"] = %runProofDepth(run)
@@ -151,6 +153,7 @@ proc reportMetadata(run: JsonNode): JsonNode =
   ## An allowlist, not the persisted campaign with a few fields removed. Neither
   ## publication bookkeeping nor updated_at changes the immutable published run.
   result = %*{"schema_version": 1}
+  result["performance"] = performanceSummary(run)
   for field in ["id", "project", "source_sha", "status", "created_at", "omnitest_version",
                 "manifest_digest", "profile", "profile_version", "parallelism"]:
     copyScalar(run, result, field)
@@ -205,6 +208,9 @@ proc reportMetadata(run: JsonNode): JsonNode =
           for field in ["number", "index", "status", "exit_code", "code", "signal",
                         "duration_ms", "started_at", "finished_at", "parallelism", "capacity_wait_ms"]:
             copyScalar(attempt, entry, field)
+          for field in PerformanceFields:
+            if attempt.hasKey(field) and attempt[field].kind == JInt and attempt[field].getBiggestInt >= 0:
+              entry[field] = attempt[field]
           if runProofDepth(run) > 1: copyScalar(attempt, entry, "id")
           copyRunnerDiagnostics(run, attempt, entry)
           item["attempts"].add entry
@@ -249,6 +255,8 @@ proc makeMarkdown(report: JsonNode): string =
       result.add "- See [evidence/manifest.json](evidence/manifest.json) for the public evidence inventory and collection status.\n"
   if report.hasKey("parallelism"):
     result.add "- Execution width: " & $getInt(report, "parallelism") & "\n"
+  if report.hasKey("performance"):
+    result.add "- Performance: numeric attempt wall time, queue time and available CPU/resource measurements in report.json; missing samples are null.\n"
   for field in ["source_repository", "omnitest_version", "manifest_digest", "profile", "profile_version"]:
     if report.hasKey(field): result.add "- " & field & ": `" & md(common.getStr(report, field)) & "`\n"
   let host = nodeField(report, "host")

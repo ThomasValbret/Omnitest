@@ -290,6 +290,27 @@ class OmnitestCLI(unittest.TestCase):
         self.assertNotEqual(selected["id"], run["id"])
         self.assertEqual(len(self.runs("mixed")[-1]["units"]), 2)
 
+    def test_generic_performance_is_read_only_and_published_at_default_depth(self):
+        self.project("perf", {}, {"schema_version":1,"name":"perf","tests":[{
+            "id":"cpu-and-wait", "argv":[sys.executable,"-c",
+                "import time; sum(i*i for i in range(500000)); time.sleep(.15)"]}]})
+        self.cli("discover", "--offline")
+        run = json.loads(self.cli("run","perf","--offline","--wait","--no-publish","--json").stdout)
+        self.assertEqual(run["status"],"passed")
+        saved = self.runs("perf")
+        observed = json.loads(self.cli("performance",run["id"],"--json").stdout)
+        self.assertEqual(self.runs("perf"),saved)
+        self.assertEqual(observed["schema"],"omnitest.performance/1")
+        fields = observed["measurements"]
+        self.assertGreaterEqual(fields["execution_wall_ms"]["max"],100)
+        self.assertGreaterEqual(fields["capacity_wait_ms"]["samples"],1)
+        if sys.platform.startswith("linux"):
+            self.assertGreaterEqual(fields["cpu_user_ms"]["samples"],1)
+            self.assertGreater(fields["peak_rss_bytes"]["max"],0)
+            self.assertIsNone(fields["peak_rss_bytes"]["total"])
+        report = Path(self.cli("report",run["id"]).stdout.strip()) / "report.json"
+        self.assertEqual(json.loads(report.read_text())["performance"], observed)
+
     def test_profiles_are_project_specific_and_cli_reports_never_print_keys(self):
         tokens = {name: "fixture-secret-" + uuid.uuid4().hex for name in ("alpha", "beta")}
         outputs = {}
