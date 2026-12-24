@@ -40,7 +40,7 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
     case key
     of "runner", "generator":
       if value.kind != JString or value.getStr.len == 0: refuse("Chemin de programme attendu.")
-    of "budget_required", "key_file", "resumable":
+    of "budget_required", "key_file", "resumable", "independent":
       if value.kind != JBool: refuse("Les indicateurs de la recette doivent être des booléens.")
     of "providers", "settings_args":
       if value.kind != JArray: refuse("Liste de textes attendue.")
@@ -51,6 +51,8 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
       if value.kind != JInt or value.getBiggestInt notin 1..64:
         refuse("required_parallelism : entier de 1 à 64 attendu.")
     else: refuse("Champ de recette inconnu. Consulter docs/FICHES.md.")
+  if getBool(recipe,"independent") and not recipe.hasKey("required_parallelism"):
+    refuse("independent exige required_parallelism pour réserver une largeur exacte.")
   if recipe.hasKey("settings_args") and not recipe.hasKey("generator"):
     refuse("settings_args nécessite un générateur de fiche.")
   if getBool(recipe, "budget_required") and budget.len == 0:
@@ -204,6 +206,9 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
     try: recipe = parseJson(readCardFile(file))
     except CatchableError: refuse("Recette JSON illisible ou invalide.")
   let args = parameters(recipe, budget)
+  if getBool(recipe,"independent") and (binding == nil or reference.len == 0 or
+      path == common.getStr(project,"path")):
+    refuse("Une recette indépendante exige une fiche et sa copie Git isolée.")
   requireRecipeCapacity(root, project, recipe)
   let runner = program(path, common.getStr(recipe, "runner"))
   if recipe.hasKey("generator"): discard program(path, common.getStr(recipe, "generator"))
@@ -410,6 +415,14 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
   if requireClean(root, checkout) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
   let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
     "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
+  if getBool(selected["recipe"],"independent"):
+    let checkoutPath = common.getStr(checkout,"path")
+    if reference.len == 0 or checkoutPath == common.getStr(project,"path") or
+        not dirExists(checkoutPath / ".git") or symlinkExists(checkoutPath):
+      refuse("La copie Git isolée du plan indépendant est absente.")
+    approval["independent"] = %true
+    approval["isolated_checkout"] = %checkoutPath
+    approval["required_parallelism"] = selected["recipe"]["required_parallelism"]
   if reference.len > 0:
     if branchName(reference).len > 0: approval["test_branch"] = %branchName(reference)
   elif selected{"card_fields", "branch"} != nil:

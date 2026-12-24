@@ -1,6 +1,6 @@
 # Cooperative execution capacity
 
-Omnitest retains the project mutex, task prerequisites and FIFO card queue.
+By default Omnitest retains the project mutex, task prerequisites and FIFO card queue.
 A command can use several concurrent tasks internally without starting two
 controllers on the same checkout. Configure the local operator, not a remote
 card:
@@ -54,3 +54,24 @@ the declaration remain compatible; their own runner is responsible for
 enforcing any internal requirements, and capacity is not inferred from arbitrary
 recipe parameters. A declaration reserves no slots: admission still occurs at
 execution time.
+
+## Independent approved recipe cohorts
+
+An inline recipe may explicitly declare `"independent": true` together
+with `"required_parallelism": N`. The two-phase approval then requires a
+detached, card-specific Git checkout distinct from the registered directory.
+Manual in-place plans cannot opt in. Under this contract the declared width
+is the exact grant for that card, no higher than the operator's project
+limit or the shared global limit. The card keeps its own plan hash, approval,
+budget, controller, worker, output, stop/recovery identity and report.
+
+Consecutive independent cards of the same selected batch run concurrently
+when their widths fit the physical host pool. For example, with local
+project and global widths of 10, one card demanding 8 and another demanding
+2 can run together. Both still require explicit individual approval.
+An ordinary card before a cohort remains a prerequisite; an ordinary card
+after a cohort waits for every member to finish. A second batch is still
+refused while the first is active. No change to already submitted cards,
+ordinary FIFO behavior, profile identity, registered checkout, native
+adapter ownership or operator capacity is implied. Execution locks for
+independent plans are bound to their actual private checkout.

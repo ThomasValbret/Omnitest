@@ -471,6 +471,8 @@ sans interpréteur de commandes. Seul `runner` est obligatoire.
 | `generator` | Programme facultatif du projet qui émet une fiche JSON sur sa sortie standard. |
 | `settings_args` | Avec un générateur, liste des options supplémentaires dont les valeurs sont figées dans `plan.settings`, par exemple `["models"]`. Un tiret dans le nom correspond à un souligné dans le champ JSON. |
 | `resumable` | Activer uniquement si le programme sait vérifier les opérations déjà engagées et éviter les doubles dépenses. Valeur initiale `false`. |
+| `required_parallelism` | Largeur minimale (1–64), bornée par les réglages locaux. |
+| `independent` | Opt-in pour une recette intégrée à une fiche sur copie Git détachée distincte ; exige `required_parallelism`, qui devient la largeur exacte de cette fiche. Les fiches consécutives ainsi approuvées peuvent s’exécuter simultanément dans la capacité globale. Voir [PARALLELISM.md](PARALLELISM.md). |
 
 1. `prepare` appelle le programme avec `--prepare --output DIR`, le plafond éventuel
    et les paramètres. Cette phase doit rester locale. Le programme écrit dans `DIR/plan.json`
