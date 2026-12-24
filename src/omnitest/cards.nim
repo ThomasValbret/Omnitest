@@ -480,6 +480,18 @@ proc setGlobal*(root, variable, value: string) =
   of "max_parallelism":
     try: config[key] = %parseInt(value)
     except ValueError: raise newException(OmniError, "max_parallelism : entier de 1 à 64 attendu.")
+  of "resource_limit":
+    let pair = value.split('=',1)
+    if pair.len != 2 or not validResourceName(pair[0]):
+      raise newException(OmniError,"resource_limit : utiliser NOM=1..64 ou NOM=unset.")
+    if pair[1] == "unset":
+      if config["resource_limits"].hasKey(pair[0]): config["resource_limits"].delete(pair[0])
+    else:
+      var width: int
+      try: width = parseInt(pair[1])
+      except ValueError: raise newException(OmniError,"resource_limit : entier de 1 à 64 attendu.")
+      if width notin 1..64: raise newException(OmniError,"resource_limit : entier de 1 à 64 attendu.")
+      config["resource_limits"][pair[0]] = %width
 
   of "interval", "scan_seconds":
     try: config["scan_seconds"] = %parseInt(value)
@@ -566,6 +578,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     "path": common.getStr(project, "path"), "profile": common.getStr(project, "profile"),
     "secrets_section": credentialSection(project), "proof_depth": proofDepth(project), "settings": settings,
     "parallelism": getInt(project, "parallelism", 1), "max_parallelism": getInt(loadConfig(root), "max_parallelism", 64),
+    "resource_limits": loadConfig(root)["resource_limits"],
     "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:

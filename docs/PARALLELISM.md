@@ -75,3 +75,41 @@ refused while the first is active. No change to already submitted cards,
 ordinary FIFO behavior, profile identity, registered checkout, native
 adapter ownership or operator capacity is implied. Execution locks for
 independent plans are bound to their actual private checkout.
+
+## On-demand named resources, independent of test execution
+
+The test-worker pool controls **tests**, not in-flight API calls, GPUs or
+other external services. An operator can configure separate, named pools:
+
+```sh
+omnitest set max_parallelism 20
+omnitest config atlas parallelism 20
+omnitest set resource_limit inference-ollama=10
+omnitest lease inference-ollama --check
+```
+
+These example limits are independent. Named resource limits are 1–64 and
+`NAME=unset` removes the limit; an undefined pool cannot be acquired.
+Lowering a limit does not revoke active leases and new acquisitions count
+all existing leases, including slots above the lowered capacity.
+
+A cooperating worker acquires a named resource only while it actually needs
+it. Ordinary workers receive the executable and state arguments in
+`OMNITEST_LEASE_EXE` and `OMNITEST_LEASE_STATE`. A language-independent
+subprocess protocol is:
+
+1. Spawn that executable with `--state STATE lease NAME --wait-seconds N`
+   (0–300 seconds) and piped stdin/stdout.
+2. Wait for one stdout line, exactly `granted`, before using the resource.
+   Exit 75 indicates capacity timeout; an unconfigured pool is an error.
+3. Keep the subprocess's stdin open while using the resource. Close it
+   after the operation to release, even if the operation failed. On
+   cancellation terminate the helper; if the caller dies its pipe closes.
+
+The helper holds an OS lock rather than a PID or mutable counter. Distinct
+resource names and the test-worker pool never borrow each other's slots.
+This protocol is cooperative and shared only by the same state directory.
+A provider's actual policy, remote concurrency, rate limits and accounting
+are not controlled by Omnitest. Use the same name for all calls sharing a
+provider/account quota; uncooperative or old runners cannot be counted.
+Native adapter controllers are not automatically enrolled.

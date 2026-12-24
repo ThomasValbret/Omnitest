@@ -306,6 +306,9 @@ proc workerMain*(root: string, specPath: string): int =
     metadata["capacity_wait_ms"] = %int((getMonoTime() - waitBegan).inMilliseconds)
     writeJson(pidPath, metadata)
     env["OMNITEST_PARALLELISM"] = $width
+    # Generic on-demand resources do not consume or replace test slots.
+    env["OMNITEST_LEASE_EXE"] = getAppFilename()
+    env["OMNITEST_LEASE_STATE"] = root
     var leaseDescriptors: seq[string]
     for fd in capacitySlots: leaseDescriptors.add $fd
     env["OMNITEST_CAPACITY_FDS"] = leaseDescriptors.join(",")

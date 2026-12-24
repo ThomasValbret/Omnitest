@@ -171,13 +171,16 @@ proc defaultWorkRoot*(): string = parentDir(installationRoot())
 proc defaultConfig(): JsonNode =
   %*{"roots": [defaultWorkRoot()], "results_repository": "",
     "results_branch": "results", "scan_seconds": 15, "auto_publish": true,
-    "max_parallelism": 64,
+    "max_parallelism": 64, "resource_limits": {},
     "secrets_file": "/home/work/.sec/.yek"}
 
 proc invalidConfig(field, requirement: string) {.noreturn.} =
   # Field names are fixed by the schema. Never echo the rejected value or JSON.
   raise newException(OmniError,
     "Invalid configuration field '" & field & "': " & requirement)
+
+proc validResourceName*(name: string): bool =
+  name.len in 1..64 and name[0] in Letters and name.allCharsInSet(IdentChars + {'-'})
 
 proc completeConfig(value: JsonNode): JsonNode =
   if value == nil or value.kind != JObject:
@@ -211,6 +214,11 @@ proc completeConfig(value: JsonNode): JsonNode =
   if result["max_parallelism"].kind != JInt or
       result["max_parallelism"].getBiggestInt notin 1..64:
     invalidConfig("max_parallelism", "expected an integer between 1 and 64")
+  if result["resource_limits"].kind != JObject or result["resource_limits"].len > 128:
+    invalidConfig("resource_limits", "expected an object with at most 128 resource limits")
+  for name, limit in result["resource_limits"]:
+    if not validResourceName(name) or limit.kind != JInt or limit.getBiggestInt notin 1..64:
+      invalidConfig("resource_limits", "expected valid resource names and integer limits between 1 and 64")
   if result["scan_seconds"].kind != JInt:
     invalidConfig("scan_seconds", "expected a positive integer in seconds")
   let interval = result["scan_seconds"].getBiggestInt

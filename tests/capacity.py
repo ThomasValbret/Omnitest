@@ -41,6 +41,44 @@ class Capacity(unittest.TestCase):
         return subprocess.run([PROBE, self.root, str(width)], input="\n",
             text=True, capture_output=True, timeout=5)
 
+    def test_named_resources_independent_of_test_slots_and_each_other(self):
+        def cli(*args,code=0):
+            p=subprocess.run([BINARY,"--state",self.root,*args],
+                             text=True,capture_output=True,timeout=5)
+            self.assertEqual(p.returncode,code,p.stdout+p.stderr)
+            return p
+        cli("set","max_parallelism","1")
+        cli("set","resource_limit","inference-ollama=2")
+        cli("set","resource_limit","other=1")
+        self.assertEqual(json.loads(cli("lease","inference-ollama","--check").stdout)["capacity"],2)
+        def lease(name):
+            p=subprocess.Popen([BINARY,"--state",self.root,"lease",name],
+                stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            self.addCleanup(self.close,p)
+            self.assertEqual(p.stdout.readline().strip(),"granted")
+            return p
+        worker=self.start(1)
+        a,b=lease("inference-ollama"),lease("inference-ollama")
+        other=lease("other")
+        cli("lease","inference-ollama",code=75)
+        cli("lease","other",code=75)
+        self.assertEqual(self.attempt(1).returncode,75)
+        # Lowering the resource cap never revokes existing high slots.
+        cli("set","resource_limit","inference-ollama=1")
+        self.close(a)
+        cli("lease","inference-ollama",code=75)
+        self.close(b)
+        cli("lease","inference-ollama")
+        # A dead holder releases the OS lock without affecting test capacity.
+        other.kill()
+        other.wait(timeout=5)
+        cli("lease","other")
+        cli("lease","missing","--check",code=2)
+        cli("set","resource_limit","bad/name=1",code=2)
+        cli("set","resource_limit","other=unset")
+        cli("lease","other","--check",code=2)
+        self.close(worker)
+
     def test_weighted_global_limit_and_atomic_release(self):
         a = self.start(6)
         b = self.start(4)
