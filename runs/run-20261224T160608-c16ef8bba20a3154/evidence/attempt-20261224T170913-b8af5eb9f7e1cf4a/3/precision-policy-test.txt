@@ -1,0 +1,9 @@
+activeIsa=avx512+fma hardwareAvx2Fma=true hardwareAvx512Fma=true neon=false sve=false dotprod=false vnni=true bf16=true
+cache L1d=0 L2=0 L3=0
+✔ scalar/AVX2 kernel parity
+✔ scalar/AVX512 kernel parity
+skip NEON parity (no hardware)
+✔ GEMM scalar vs AVX2 dispatch parity
+✔ GEMM scalar vs AVX512 dispatch parity
+✔ portable compile profile (no whole-binary -mavx2/-mavx512)
+ISA dispatch qualification: all tests passed

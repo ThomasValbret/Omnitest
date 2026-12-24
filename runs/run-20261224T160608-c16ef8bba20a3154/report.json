@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "id": "run-20261224T160608-c16ef8bba20a3154",
+  "project": "nimml",
+  "source_sha": "d95f451de1825a70c5377736ff46d2e961cee644",
+  "status": "passed",
+  "created_at": "2026-12-24T16:06:08.361Z",
+  "omnitest_version": "0.7.0",
+  "manifest_digest": "106dd04e82759ac6a53611cfc3c77f452c1fa58b",
+  "profile": "nimml",
+  "profile_version": "absent",
+  "parallelism": 1,
+  "card_number": 1534,
+  "session": "nimml-1534-bde341a9a0",
+  "stop_on_error": false,
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/nimML",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 3768069,
+          "started_at": "2026-12-24T16:06:08.520Z",
+          "finished_at": "2026-12-24T17:08:56.589Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 3764168,
+          "id": "attempt-20261224T160608-b8b5149882211a16"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 4014,
+          "started_at": "2026-12-24T17:08:56.800Z",
+          "finished_at": "2026-12-24T17:09:00.814Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170856-a6a2adbc96626200"
+        }
+      ]
+    },
+    {
+      "id": "test-3",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 7949,
+          "started_at": "2026-12-24T17:09:01.004Z",
+          "finished_at": "2026-12-24T17:09:08.953Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 3,
+          "id": "attempt-20261224T170900-5c2400570ea5f9af"
+        }
+      ]
+    },
+    {
+      "id": "test-4",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 4495,
+          "started_at": "2026-12-24T17:09:09.093Z",
+          "finished_at": "2026-12-24T17:09:13.589Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170909-548a3b1c4f1abd66"
+        }
+      ]
+    },
+    {
+      "id": "test-5",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 14192,
+          "started_at": "2026-12-24T17:09:13.765Z",
+          "finished_at": "2026-12-24T17:09:27.958Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170913-b8af5eb9f7e1cf4a"
+        }
+      ]
+    },
+    {
+      "id": "test-6",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 3912,
+          "started_at": "2026-12-24T17:09:28.173Z",
+          "finished_at": "2026-12-24T17:09:32.086Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170928-3ec07bc4c1ecb4d0"
+        }
+      ]
+    },
+    {
+      "id": "test-7",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 18447,
+          "started_at": "2026-12-24T17:09:32.230Z",
+          "finished_at": "2026-12-24T17:09:50.677Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170932-7942551c8cdd58b9"
+        }
+      ]
+    },
+    {
+      "id": "test-8",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 17580,
+          "started_at": "2026-12-24T17:09:50.845Z",
+          "finished_at": "2026-12-24T17:10:08.425Z",
+          "parallelism": 1,
+          "capacity_wait_ms": 2,
+          "id": "attempt-20261224T170950-4bd82bbfbbcaaeae"
+        }
+      ]
+    }
+  ]
+}
