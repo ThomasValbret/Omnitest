@@ -659,6 +659,10 @@ class Plans(unittest.TestCase):
         self.cli('config','demo','model_parallelism','2')
         recipe = dict(self.options, independent=True, required_model_parallelism=1,
                       resumable=True, parameters={'size':32,'slow':1})
+        # The fixture generator does not propagate --slow. Use the direct
+        # runner contract, which freezes all declared recipe parameters.
+        recipe.pop('generator')
+        recipe.pop('settings_args')
         (self.repo/'omnicard-22.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
         self.git('add','.')
         self.git('commit','-m','First isolated lane')
