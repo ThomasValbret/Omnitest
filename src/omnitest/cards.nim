@@ -437,15 +437,29 @@ proc prepareCard*(root: string, store: Store, project: JsonNode, card: Card,
                        session, fromBranch and card.fields.hasKey("test_dir"))
   if fields.hasKey("test_dir") and common.getStr(copy, "path") != common.getStr(project, "path"):
     rememberTestDirectory(store, common.getStr(copy, "path"))
+  if approval != nil and getBool(approval,"independent"):
+    if common.getStr(copy,"path") != common.getStr(approval,"isolated_checkout") or
+        getInt(approval,"required_parallelism") notin 1..getInt(project,"parallelism",1):
+      raise newException(OmniError,"Autorisation de copie indépendante invalide.")
+    # Exact per-card width, bounded by the local project/global grants.
+    copy["parallelism"] = approval["required_parallelism"]
+    metadata["independent"] = %true
   copy["card_inputs"] = inputs
   let spec = cardManifest(fields, common.getStr(copy, "path"), name, publish)
   result = createRun(root, store, copy, spec, currentSha(copy), metadata)
 
-proc cardReady*(store: Store, run: JsonNode): bool =
-  if not run.hasKey("card"): return true
+proc cardPredecessors*(run: JsonNode): seq[string] =
+  if not run.hasKey("card"): return
   let after = common.getStr(run["card"], "after")
-  if after.len == 0: return true
-  getBool(getRun(store, after), "complete")
+  if after.len > 0: result.add after
+  if run["card"].hasKey("after_all"):
+    for id in strings(run["card"]["after_all"]):
+      if id notin result: result.add id
+
+proc cardReady*(store: Store, run: JsonNode): bool =
+  for id in cardPredecessors(run):
+    if not getBool(getRun(store, id), "complete"): return false
+  true
 
 proc setGlobal*(root, variable, value: string) =
   let config = loadConfig(root)
@@ -606,9 +620,15 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
       requireIdle(store, project)
       protectCheckout(root, project)
       break
-  var previous = ""
+  # Ordinary cards remain FIFO. Consecutive explicitly independent plans
+  # share a barrier; the following ordinary card waits for the entire cohort.
+  var barrier, cohort: seq[string]
   for card in eligible:
     try:
+      let independent = card.fields{"recipe"} != nil and
+        card.fields["recipe"].kind == JObject and getBool(card.fields["recipe"],"independent")
+      let deps = if not independent and cohort.len > 0: cohort else: barrier
+      let previous = if deps.len == 1: deps[0] else: ""
       var run: JsonNode
       if card.fields.hasKey("recipe"):
         if launchPlan == nil or offline or provider.len > 0:
@@ -616,8 +636,16 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
         run = launchPlan(card, previous)
       else:
         run = prepareCard(root, store, project, card, previous, provider, offline, publish)
+      if deps.len > 1:
+        run["card"]["after_all"] = %deps
+        putRun(store,run)
       result.runs.add run
-      previous = common.getStr(run, "id")
+      let id = common.getStr(run, "id")
+      if independent and getBool(run["card"],"independent"):
+        cohort.add id
+      else:
+        barrier = @[id]
+        cohort.setLen(0)
     except CatchableError as error:
       result.failed = true
       stderr.writeLine(label & " — fiche " & $getInt(card.fields, "number") & " — " & error.msg)
