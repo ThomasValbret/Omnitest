@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 5,
+    "active_attempts": 0,
+    "completed_attempts": 5,
+    "measurements": {
+      "duration_ms": {
+        "samples": 5,
+        "total": 189535,
+        "p50": 23561,
+        "p90": 106766,
+        "max": 106766
+      },
+      "capacity_wait_ms": {
+        "samples": 5,
+        "total": 10,
+        "p50": 2,
+        "p90": 2,
+        "max": 2
+      },
+      "execution_wall_ms": {
+        "samples": 5,
+        "total": 189443,
+        "p50": 23542,
+        "p90": 106742,
+        "max": 106742
+      },
+      "cpu_user_ms": {
+        "samples": 5,
+        "total": 379760,
+        "p50": 37004,
+        "p90": 241400,
+        "max": 241400
+      },
+      "cpu_system_ms": {
+        "samples": 5,
+        "total": 11823,
+        "p50": 2233,
+        "p90": 3034,
+        "max": 3034
+      },
+      "peak_rss_bytes": {
+        "samples": 5,
+        "total": null,
+        "p50": 211898368,
+        "p90": 234500096,
+        "max": 234500096
+      },
+      "fs_input_blocks": {
+        "samples": 5,
+        "total": 8,
+        "p50": 0,
+        "p90": 8,
+        "max": 8
+      },
+      "fs_output_blocks": {
+        "samples": 5,
+        "total": 200368,
+        "p50": 41288,
+        "p90": 43896,
+        "max": 43896
+      }
+    }
+  },
+  "id": "run-20261225T232842-4f6bc911e6d304f6",
+  "project": "nimml",
+  "source_sha": "6b97bbff1f4c4afcab9cda6632e47db3f0d229c5",
+  "status": "passed",
+  "created_at": "2026-12-25T23:28:42.697Z",
+  "omnitest_version": "0.7.1",
+  "manifest_digest": "8c7d0b1d3621cacc68111cb6126ce8419065659a",
+  "profile": "nimml",
+  "profile_version": "absent",
+  "parallelism": 1,
+  "model_parallelism": 0,
+  "card_number": 1553,
+  "session": "nimml-1553-f6bab3b1a6",
+  "stop_on_error": false,
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/nimML",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 24953,
+          "started_at": "2026-12-25T23:28:42.852Z",
+          "finished_at": "2026-12-25T23:29:07.805Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 24938,
+          "cpu_user_ms": 38214,
+          "cpu_system_ms": 2134,
+          "peak_rss_bytes": 211898368,
+          "fs_input_blocks": 0,
+          "fs_output_blocks": 37048,
+          "id": "attempt-20261225T232842-52670187753bc529"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 17030,
+          "started_at": "2026-12-25T23:29:07.982Z",
+          "finished_at": "2026-12-25T23:29:25.013Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 17014,
+          "cpu_user_ms": 31792,
+          "cpu_system_ms": 2305,
+          "peak_rss_bytes": 234500096,
+          "fs_input_blocks": 8,
+          "fs_output_blocks": 43896,
+          "id": "attempt-20261225T232907-f9df853df4e24c60"
+        }
+      ]
+    },
+    {
+      "id": "test-3",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 23561,
+          "started_at": "2026-12-25T23:29:25.205Z",
+          "finished_at": "2026-12-25T23:29:48.766Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 23542,
+          "cpu_user_ms": 37004,
+          "cpu_system_ms": 2117,
+          "peak_rss_bytes": 208527360,
+          "fs_input_blocks": 0,
+          "fs_output_blocks": 35584,
+          "id": "attempt-20261225T232925-b0bfeb558b6e7069"
+        }
+      ]
+    },
+    {
+      "id": "test-4",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 17225,
+          "started_at": "2026-12-25T23:29:48.920Z",
+          "finished_at": "2026-12-25T23:30:06.146Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 17207,
+          "cpu_user_ms": 31350,
+          "cpu_system_ms": 2233,
+          "peak_rss_bytes": 229203968,
+          "fs_input_blocks": 0,
+          "fs_output_blocks": 42552,
+          "id": "attempt-20261225T232948-dd74a7d428500373"
+        }
+      ]
+    },
+    {
+      "id": "test-5",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 106766,
+          "started_at": "2026-12-25T23:30:06.356Z",
+          "finished_at": "2026-12-25T23:31:53.122Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 106742,
+          "cpu_user_ms": 241400,
+          "cpu_system_ms": 3034,
+          "peak_rss_bytes": 206934016,
+          "fs_input_blocks": 0,
+          "fs_output_blocks": 41288,
+          "id": "attempt-20261225T233006-3c5de76e729503b3"
+        }
+      ]
+    }
+  ]
+}
