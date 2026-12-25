@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/3/provenance.txt",
+      "bytes": 618,
+      "sha256": "266ecb5af07d1d836e856d7090c7ccf4d145fa3ae06f473b07e8a912a9c1b024"
+    },
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/3/typed-attention-observations.json",
+      "bytes": 71165,
+      "sha256": "aa3100730fdde5ef42e808a98c734e6c03500fc0507ff715ab88d65efbcf2c98"
+    },
+    {
+      "path": "attempt-20261225T192952-5d6e15fea50c209f/3/typed-attention-test.txt",
+      "bytes": 1919,
+      "sha256": "787dc66e5160da1ab1d512293d5d93739378496e4612e274afdc987ec9f412c1"
+    },
+    {
+      "path": "attempt-20261225T193002-f946420c1e8132a9/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T193002-f946420c1e8132a9/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T193002-f946420c1e8132a9/3/provenance.txt",
+      "bytes": 618,
+      "sha256": "551a9f8388c9eaf089117db6125f228854e0e4e14d705a4bc1d070776dd85e1e"
+    },
+    {
+      "path": "attempt-20261225T193002-f946420c1e8132a9/3/typed-transformer-observations.json",
+      "bytes": 650176,
+      "sha256": "638b4f69150b6a34e3eef7e04d0340e702ce63834ef29e9089b12a7a587e01cb"
+    },
+    {
+      "path": "attempt-20261225T193002-f946420c1e8132a9/3/typed-transformer-test.txt",
+      "bytes": 1536,
+      "sha256": "7de032663b735dde91c9ba581d478b205a8c51f93fc52f3477d50e551e654c41"
+    },
+    {
+      "path": "attempt-20261225T193019-811e088c2f42506b/2/status.json",
+      "bytes": 54,
+      "sha256": "1923c4d4b76589dedc29a76ec727d0e497ab662c0c3a984a6d3e4d95550d13b2"
+    },
+    {
+      "path": "attempt-20261225T193019-811e088c2f42506b/2/typed-norm-logits-fixture.sha256",
+      "bytes": 104,
+      "sha256": "37aba46b154f575e5d1d1201546c4349cede012a53db661361aadfbf7be74a12"
+    },
+    {
+      "path": "attempt-20261225T193019-811e088c2f42506b/3/provenance.txt",
+      "bytes": 618,
+      "sha256": "fa746de82830bed1aceed3093cebbafabb2d6fdf5098e6d9d1d88912fa70c7bc"
+    },
+    {
+      "path": "attempt-20261225T193019-811e088c2f42506b/3/typed-norm-logits-observations.json",
+      "bytes": 85634,
+      "sha256": "775fc10162047cc17a101a3f0ecfdee927bac301f49b3176ea4a6d72fb84c886"
+    },
+    {
+      "path": "attempt-20261225T193019-811e088c2f42506b/3/typed-norm-logits-test.txt",
+      "bytes": 435,
+      "sha256": "37255792295edde0fd65a3be8f7cc521fb9e7fb69b15a1d5e7a1b6f63124e744"
+    },
+    {
+      "path": "attempt-20261225T193030-2e795539a3853d1a/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261225T193030-2e795539a3853d1a/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261225T193030-2e795539a3853d1a/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261225T193030-2e795539a3853d1a/3/provenance.txt",
+      "bytes": 613,
+      "sha256": "c5733d257fabd3a3a19a56d63c6403aee4f6637ec9ac83c6ce43dcac309bc1ea"
+    },
+    {
+      "path": "attempt-20261225T193030-2e795539a3853d1a/3/typed-attention-test.txt",
+      "bytes": 1919,
+      "sha256": "787dc66e5160da1ab1d512293d5d93739378496e4612e274afdc987ec9f412c1"
+    },
+    {
+      "path": "attempt-20261225T193040-4e8a3421290af9d1/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T193040-4e8a3421290af9d1/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T193040-4e8a3421290af9d1/3/provenance.txt",
+      "bytes": 613,
+      "sha256": "e3868251506f067786c74271a8eb6b64621206a67f84df41a963a2cc29f5ecf6"
+    },
+    {
+      "path": "attempt-20261225T193040-4e8a3421290af9d1/3/typed-transformer-test.txt",
+      "bytes": 1537,
+      "sha256": "bf5820c0bf21a4806eb0b6cf7b666143ccc9a42a9cadbb5f3964680bb87b5fe2"
+    },
+    {
+      "path": "attempt-20261225T193057-78e615fe0edf93bf/3/lot57-cpu-summary.json",
+      "bytes": 321844,
+      "sha256": "46fe361584dec1c44e538eafb9f68c27079ac23f445290c7ebea24d1cfc25899"
+    },
+    {
+      "path": "attempt-20261225T193057-78e615fe0edf93bf/3/lot57-cpu.csv",
+      "bytes": 196842,
+      "sha256": "687dc5777ba2864f0c5d45abc899cbe14a06b10ee926b506a80c0781d6fb165f"
+    },
+    {
+      "path": "attempt-20261225T193057-78e615fe0edf93bf/3/lot57-lm-summary.json",
+      "bytes": 11580,
+      "sha256": "bbe0ce43671b221620afc70e851e52c5f21daefaba58468b78cdb6d25240faa8"
+    },
+    {
+      "path": "attempt-20261225T193057-78e615fe0edf93bf/3/lot57-lm.csv",
+      "bytes": 5434,
+      "sha256": "c2ddc1ade4a188adedb0d428d22f96e4348e9c45e81edc4186707cf4be6a6cf8"
+    }
+  ],
+  "total_bytes": 1354097,
+  "levels": {
+    "2": {
+      "files": 12,
+      "status": "collected"
+    },
+    "3": {
+      "files": 17,
+      "status": "collected"
+    }
+  }
+}
