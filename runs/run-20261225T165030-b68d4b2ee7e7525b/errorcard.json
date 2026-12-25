@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 3,
+  "run_id": "run-20261225T165030-b68d4b2ee7e7525b",
+  "source_sha": "325923b232bc771879f9f4fddb9426a387f14b8b",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 523,
+      "runner_reported_diagnostic": "execution_unqualified",
+      "runner_diagnostics": {
+        "code": "execution_unqualified",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 523,
+        "p50": 523,
+        "p90": 523,
+        "max": 523
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 4,
+        "p50": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 428,
+        "p50": 428,
+        "p90": 428,
+        "max": 428
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 247,
+        "p50": 247,
+        "p90": 247,
+        "max": 247
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 152,
+        "p50": 152,
+        "p90": 152,
+        "max": 152
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 60841984,
+        "p90": 60841984,
+        "max": 60841984
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 0,
+        "p50": 0,
+        "p90": 0,
+        "max": 0
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 1400,
+        "p50": 1400,
+        "p90": 1400,
+        "max": 1400
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
