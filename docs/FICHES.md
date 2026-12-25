@@ -479,6 +479,7 @@ sans interpréteur de commandes. Seul `runner` est obligatoire.
 | `required_parallelism` | Ancienne déclaration : largeur minimale ordinaire sans fournisseurs ; avec fournisseurs, grant modèles rétrocompatible. Ne pas combiner les deux déclarations. |
 | `generator` | Programme facultatif du projet qui émet une fiche JSON sur sa sortie standard. |
 | `settings_args` | Avec un générateur, liste des options supplémentaires dont les valeurs sont figées dans `plan.settings`, par exemple `["models"]`. Un tiret dans le nom correspond à un souligné dans le champ JSON. |
+| `recipe_kit` | Optionnel : Omnitest dépose son kit Python figé dans le dossier du plan avant préparation. Le plan doit déclarer `recipe_kit_sha256` et le runner vérifier cette empreinte ainsi que les artefacts avant toute exécution. Voir [le contrat](RECIPE_KIT.md). |
 | `resumable` | Activer uniquement si le programme sait vérifier les opérations déjà engagées et éviter les doubles dépenses. Valeur initiale `false`. |
 | `independent` | Opt-in pour une recette intégrée à une fiche sur copie Git détachée distincte ; exige une déclaration explicite de largeur (`required_model_parallelism` ou `required_parallelism`), qui devient le grant exact de cette fiche dans le pool approprié. Les fiches consécutives ainsi approuvées peuvent s’exécuter simultanément dans les deux limites globales. Voir [PARALLELISM.md](PARALLELISM.md). |
 

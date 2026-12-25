@@ -3,6 +3,7 @@
 import std/[json, os, strutils, strtabs, times, monotimes, posix]
 import ./backends/tmux
 import ./capacity
+import ./yek
 import ./[common, storage, manifest, environment, projects, publisher, cache, campaign_protocol, proof_depth]
 
 proc immediateExit(code: cint) {.importc: "_exit", header: "<unistd.h>", noreturn.}
@@ -278,6 +279,9 @@ proc workerMain*(root: string, specPath: string): int =
     if project.hasKey("card_inputs"):
       env["TMUX"] = getEnv("TMUX")
       env["OMNITEST_SESSION"] = field(project["card_inputs"], "session")
+      if project["card_inputs"].hasKey("approval") and
+          flag(project["card_inputs"]["approval"], "recipe_kit"):
+        env["OMNITEST_RECIPE_SECRET_SECTION"] = credentialSection(project)
     env["OMNITEST_ATTEMPT_ID"] = field(spec, "attempt_id")
     setProofEnvironment(env, project, parentDir(parentDir(directory)), field(spec, "attempt_id"))
     secrets = snapshot.secrets

@@ -34,6 +34,10 @@ if '--prepare' in args:
             'budget_usd_micros':int(float(get('--budget-usd'))*1000000), 'size':get('--size')}
     if '--over' in args:
         plan['budget_usd_micros'] += 1
+    if '--kit-check' in args:
+        kit = out/'omnitest-recipe-kit.py'
+        assert kit.is_file()
+        plan['recipe_kit_sha256'] = hashlib.sha256(kit.read_bytes()).hexdigest()
     (out/'plan.json').write_text(json.dumps(plan, ensure_ascii=False, indent=2))
     print("private diagnostic")
 else:
@@ -42,6 +46,9 @@ else:
     fingerprint = hashlib.sha256(json.dumps(plan,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     assert fingerprint == get('--authorize-plan')
     assert pathlib.Path(get('--key-file')).name == 'not-a-key.yek'
+    if '--kit-check' in args:
+        assert os.environ['OMNITEST_RECIPE_SECRET_SECTION'] == 'demo'
+        assert hashlib.sha256((out/'omnitest-recipe-kit.py').read_bytes()).hexdigest() == plan['recipe_kit_sha256']
     with (out/'launched').open('a') as f:
         f.write('started' + chr(10))
     if '--grant-check' in args:
@@ -100,6 +107,8 @@ out = pathlib.Path(get('--output'))
 plan = json.loads((out/'plan.json').read_text())
 args = ['python3','runner.py','--live','--output',str(out),'--budget-usd','3',
         '--size',plan['size'],'--models',*plan['settings']['models'],'--authorize-plan',get('--authorize-plan'),'--key-file',get('--key-file')]
+if 'recipe_kit_sha256' in plan:
+    args.extend(['--kit-check', '1'])
 if (out/'wrong').exists():
     args[args.index('--budget-usd')+1] = '30'
 if (out/'extra').exists():
@@ -230,6 +239,20 @@ class Plans(unittest.TestCase):
         self.git('remote', 'add', 'origin', str(remote))
         self.cli('register', self.repo, '--name', 'demo')
         return target
+
+    def test_frozen_recipe_kit_passes_and_tamper_refuses(self):
+        self.options["recipe_kit"] = True
+        self.options["parameters"]["kit-check"] = 1
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        kit = self.output/"omnitest-recipe-kit.py"
+        original = kit.read_bytes()
+        kit.write_bytes(original + b"\n# mutation\n")
+        self.approve(code=2)
+        self.assertFalse((self.output/"launched").exists())
+        kit.write_bytes(original)
+        self.approve()
+        self.assertTrue((self.output/"launched").exists())
 
     def test_dirty_recipe_with_and_without_latest_keeps_local_work(self):
         target = self.remote_recipe()

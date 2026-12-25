@@ -31,6 +31,7 @@ def main() -> None:
         [sys.executable, "tests/capacity.py", "bin/capacity-probe", str(binary)],
         [sys.executable, "tests/cards.py", str(binary)],
         [sys.executable, "tests/plans.py", str(binary)],
+        [sys.executable, "tests/test_recipe_kit.py"],
         [sys.executable, "tests/integration.py", str(binary)],
         [sys.executable, "tests/yek_integration.py", str(binary)],
         [sys.executable, "tests/cli_resilience.py", str(binary)],

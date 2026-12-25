@@ -30,20 +30,7 @@ jobs:
         env:
           NIM_ARCH: ${{ matrix.arch }}
         run: |
-          set -eu
-          archive="nim-2.4.2-linux_${NIM_ARCH}.tar.xz"
-          curl --fail --location --retry 3 "https://nim-lang.org/download/${archive}" -o "${RUNNER_TEMP}/${archive}"
-          curl --fail --location --retry 3 "https://nim-lang.org/download/${archive}.sha256" -o "${RUNNER_TEMP}/${archive}.sha256"
-          python3 - "${RUNNER_TEMP}/${archive}" <<'PY'
-          import hashlib, pathlib, sys
-          path = pathlib.Path(sys.argv[1])
-          expected = pathlib.Path(str(path) + '.sha256').read_text().split()[0]
-          actual = hashlib.sha256(path.read_bytes()).hexdigest()
-          if actual.lower() != expected.lower():
-              raise SystemExit('Compiler archive checksum mismatch')
-          PY
-          tar -xf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
-          echo "${RUNNER_TEMP}/nim-2.4.2/bin" >> "${GITHUB_PATH}"
+          bash scripts/ci_setup_nim.sh "$NIM_ARCH"
       - name: Install test dependencies
         run: |
           sudo apt-get update
@@ -83,19 +70,7 @@ jobs:
           persist-credentials: true
       - name: Install pinned Nim compiler
         run: |
-          set -eu
-          archive="nim-2.4.2-linux_x64.tar.xz"
-          curl --fail --location --retry 3 "https://nim-lang.org/download/${archive}" -o "${RUNNER_TEMP}/${archive}"
-          curl --fail --location --retry 3 "https://nim-lang.org/download/${archive}.sha256" -o "${RUNNER_TEMP}/${archive}.sha256"
-          python3 - "${RUNNER_TEMP}/${archive}" <<'PY'
-          import hashlib, pathlib, sys
-          path = pathlib.Path(sys.argv[1])
-          expected = pathlib.Path(str(path) + '.sha256').read_text().split()[0]
-          if hashlib.sha256(path.read_bytes()).hexdigest().lower() != expected.lower():
-              raise SystemExit('Compiler archive checksum mismatch')
-          PY
-          tar -xf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}"
-          echo "${RUNNER_TEMP}/nim-2.4.2/bin" >> "${GITHUB_PATH}"
+          bash scripts/ci_setup_nim.sh x64
       - name: Run Omnitest on its committed project manifest
         env:
           OMNITEST_HOME: ${{ runner.temp }}/omnitest-state
