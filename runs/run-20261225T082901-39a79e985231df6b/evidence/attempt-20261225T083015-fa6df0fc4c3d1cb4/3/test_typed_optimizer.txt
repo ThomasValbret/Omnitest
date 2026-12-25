@@ -1,0 +1,2 @@
+PASS typed optimizer: 64 precision combinations; 360 oracle/dyadic comparisons; max_abs=2.220446049250313e-16; atomic overflow, ties, freezing, autograd, exact resume, zero step allocations
+PASS strict optimizer: 224 exact snapshot trajectories; vector/tail, mixed fallback, global rollback, zero tensor allocations
