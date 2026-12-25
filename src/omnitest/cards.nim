@@ -488,6 +488,19 @@ proc setGlobal*(root, variable, value: string) =
     try: config[key] = %parseInt(value)
     except ValueError: raise newException(OmniError, key & " : entier de 1 à 64 attendu.")
 
+  of "resource_limit":
+    let pair = value.split('=',1)
+    if pair.len != 2 or not validResourceName(pair[0]):
+      raise newException(OmniError,"resource_limit : utiliser NOM=1..64 ou NOM=unset.")
+    if pair[1] == "unset":
+      if config["resource_limits"].hasKey(pair[0]): config["resource_limits"].delete(pair[0])
+    else:
+      var width: int
+      try: width = parseInt(pair[1])
+      except ValueError: raise newException(OmniError,"resource_limit : entier de 1 à 64 attendu.")
+      if width notin 1..64: raise newException(OmniError,"resource_limit : entier de 1 à 64 attendu.")
+      config["resource_limits"][pair[0]] = %width
+
   of "interval", "scan_seconds":
     try: config["scan_seconds"] = %parseInt(value)
     except ValueError: raise newException(OmniError, "Intervalle entier positif attendu.")
@@ -577,6 +590,7 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
     "model_parallelism": configuredModelWidth(project),
     "model_parallelism_source": (if project.hasKey("model_parallelism"): "explicit" else: "legacy_parallelism"),
     "max_model_parallelism": getInt(loadConfig(root),"max_model_parallelism",10),
+    "resource_limits": loadConfig(root)["resource_limits"],
     "suffixes": suffixes(loadConfig(root)), "cards": []}
   let scan = scanCards(root, project, true)
   for card in scan.cards:
@@ -598,9 +612,13 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
 
 type PlanLauncher* = proc(card: Card, previous: string): JsonNode {.closure.}
 
+proc independentRecipe(card: Card): bool =
+  card.fields{"recipe"} != nil and card.fields["recipe"].kind == JObject and
+    getBool(card.fields["recipe"], "independent")
+
 proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
                  latest, offline, publish: bool, provider: string,
-                 launchPlan: PlanLauncher = nil): tuple[runs: seq[JsonNode], failed: bool] =
+                  launchPlan: PlanLauncher = nil): tuple[runs: seq[JsonNode], started: seq[string], failed: bool] =
   let name = common.getStr(project, "name")
   let label = projectLabel(project)
   for message in scan.errors:
@@ -611,33 +629,57 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
   defer: releaseLock(lock)
   let worker = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
   defer: releaseLock(worker)
-  for run in listRuns(store, name):
+  let existing = listRuns(store, name)
+  var activeNumbers: seq[int]
+  var activeCohort: seq[string]
+  for run in existing:
     if not getBool(run, "complete") and common.getStr(run, "status") in ["queued", "running"]:
-      raise newException(OmniError, "File déjà active. Consulter omnitest ps ou utiliser resume.")
+      let id = common.getStr(run, "id")
+      if not run.hasKey("card") or not getBool(run["card"], "independent") or
+          not run.hasKey("project_record") or campaignLockKey(run["project_record"]) == name or
+          not cardReady(store, run) or not identityAlive(common.getStr(run, "controller_identity")) or
+          fileExists(root / "runs" / id / "stop.request"):
+        raise newException(OmniError, "File déjà active. Consulter omnitest ps ou utiliser resume.")
+      activeNumbers.add getInt(run["card"], "number")
+      activeCohort.add id
+  if activeCohort.len > 0:
+    # Do not bypass an ordinary barrier, interrupted resumable plan or native
+    # request. Only an already-running isolated cohort accepts a new member.
+    for run in existing:
+      if common.getStr(run, "id") in activeCohort: continue
+      if not getBool(run, "execution_complete") and
+          (not getBool(run, "complete") or run.hasKey("native") or
+           (run.hasKey("card") and run["card"].hasKey("plan_sha256"))):
+        raise newException(OmniError, "Une campagne est en cours ou à reprendre. Consulter omnitest status.")
   var eligible: seq[Card]
   for card in scan.cards:
     let n = getInt(card.fields, "number")
     if window(card.fields) != "ready": continue
+    if n in activeNumbers: continue
     if not getBool(card.fields, "redo") and completedForProject(store, project, n): continue
     eligible.add card
   if eligible.len == 0: return
   discard tmuxVersion()
   if latest: eligible = @[eligible[^1]]
+  if activeCohort.len > 0:
+    for card in eligible:
+      if not independentRecipe(card) or getInt(card.fields, "number") <= max(activeNumbers):
+        raise newException(OmniError, "File indépendante active : seules les nouvelles fiches indépendantes suivantes sont admissibles. Consulter omnitest ps.")
   # The scan already fetched refs. Keep the existing campaign guards, but
   # leave all branch updates to discover and update.
   if launchPlan != nil and not offline and canUpdate(project):
     for card in eligible:
       if not card.fields.hasKey("recipe") or card.fields.hasKey("branch"): continue
-      requireIdle(store, project)
+      if activeCohort.len == 0: requireIdle(store, project)
       protectCheckout(root, project)
       break
   # Ordinary cards remain FIFO. Consecutive explicitly independent plans
   # share a barrier; the following ordinary card waits for the entire cohort.
-  var barrier, cohort: seq[string]
+  var barrier: seq[string]
+  var cohort = activeCohort
   for card in eligible:
     try:
-      let independent = card.fields{"recipe"} != nil and
-        card.fields["recipe"].kind == JObject and getBool(card.fields["recipe"],"independent")
+      let independent = independentRecipe(card)
       let deps = if not independent and cohort.len > 0: cohort else: barrier
       let previous = if deps.len == 1: deps[0] else: ""
       var run: JsonNode
@@ -654,6 +696,21 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
       let id = common.getStr(run, "id")
       if independent and getBool(run["card"],"independent"):
         cohort.add id
+        # The plan is approved, durably queued, and has its own checkout lock.
+        # The registration submission lock fences other dispatchers until this
+        # batch finishes. Do not reacquire that lock through dispatchRun or
+        # start a card whose preceding FIFO barrier is still incomplete.
+        if cardReady(store, run) and campaignLockKey(run["project_record"]) != name:
+          try:
+            discard startDetached(root, id)
+            result.started.add id
+            stderr.writeLine(label & " — fiche " & $getInt(card.fields, "number") &
+              " — soumise (" & id & ").")
+          except CatchableError:
+            # Keep the durable submission; the normal post-batch dispatch or
+            # explicit recovery can retry it without another approval.
+            stderr.writeLine(label & " — fiche " & $getInt(card.fields, "number") &
+              " — soumise, démarrage différé (" & id & ").")
       else:
         barrier = @[id]
         cohort.setLen(0)

@@ -313,6 +313,8 @@ proc workerMain*(root: string, specPath: string): int =
     env["OMNITEST_PARALLELISM"] = $(if modelWidth > 0: modelWidth else: width)
     env["OMNITEST_TEST_PARALLELISM"] = $width
     env["OMNITEST_MODEL_PARALLELISM"] = $modelWidth
+    env["OMNITEST_LEASE_EXE"] = getAppFilename()
+    env["OMNITEST_LEASE_STATE"] = root
     let capacitySlots = descriptors(grant)
     var leaseDescriptors, testDescriptors, modelDescriptors: seq[string]
     for fd in capacitySlots: leaseDescriptors.add $fd

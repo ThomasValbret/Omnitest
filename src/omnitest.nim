@@ -5,7 +5,7 @@ from std/terminal import isatty
 import std/[os, strutils, json, tables, sets, monotimes, times, hashes]
 import omnitest/[common, storage, manifest, environment, projects, publisher, runtime, selection, diagnostics]
 import omnitest/[native_bindings, campaign_protocol, native_runtime, native_publication, native_projection]
-import omnitest/performance
+import omnitest/[performance, capacity]
 import omnitest/adapters/nimagent
 
 const Version = OmnitestVersion
@@ -24,7 +24,8 @@ Omnitest — durable test campaigns for Nim and Python
     proof_depth <1|2|3|max|unset> Select local public evidence depth (default 1).
     parallelism <1..64|unset>  Ordinary test width (default 1).
     model_parallelism <1..64|unset>  Model worker ceiling for approved recipes.
-  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval|max_parallelism|max_model_parallelism> <value>
+  omnitest set <root|suffixes|add_suffix|remove_suffix|secrets_file|card_branch|results_repo|results_branch|auto_publish|interval|max_parallelism|max_model_parallelism|resource_limit> <value>
+  omnitest lease RESOURCE [--check | --wait-seconds N]  Hold one named resource until stdin closes.
   omnitest init <git-url|name|path> [--parent <directory> | --dest <directory>] [--name alias]
   omnitest prepare <project> [--recipe name|file] [--budget-usd amount] [--number N] [--key-file path]
   omnitest run <project> --approve-plan <sha256> [--wait] [--no-publish]
@@ -74,7 +75,7 @@ proc parseArguments(values: seq[string]): Arguments =
     "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all", "guide"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
     "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
-    "recipe", "budget-usd", "number", "approve-plan"]
+    "recipe", "budget-usd", "number", "approve-plan", "wait-seconds"]
   var i = 0
   while i < values.len:
     let item = values[i]
@@ -117,6 +118,11 @@ proc validateArguments(args: Arguments) =
   of "ps": discard
   of "list": allowed.add "all"
   of "set": minimum = 3; maximum = 3
+  of "lease":
+    minimum = 2; maximum = 2
+    allowed.add @["check","wait-seconds"]
+    if flag(args,"check") and flag(args,"wait-seconds"):
+      raise newException(OmniError,"Use --check or --wait-seconds, not both")
   of "config":
     minimum = 2; maximum = 4
     if args.positional.len == 3: raise newException(OmniError, "Usage: omnitest config projet [paramètre valeur]")
@@ -168,7 +174,7 @@ proc validateArguments(args: Arguments) =
   for argument in args.positional:
     if argument.strip.len == 0:
       raise newException(OmniError, "Project or campaign selector must be non-empty")
-  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file", "recipe", "budget-usd", "number", "approve-plan"]:
+  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file", "recipe", "budget-usd", "number", "approve-plan", "wait-seconds"]:
     if flag(args, option) and opt(args, option).strip.len == 0:
       raise newException(OmniError, "Option --" & option & " requires a non-empty value")
   for option in args.options.keys:
@@ -673,7 +679,8 @@ proc runCards(root: string, store: Store, args: Arguments): int =
         if not asJson and not batch.failed: echo label & " — aucune fiche à exécuter."
         continue
       for run in batch.runs:
-        if cardReady(store,run): dispatchRun(root,store,run)
+        if common.getStr(run, "id") notin batch.started and cardReady(store,run):
+          dispatchRun(root,store,run)
       runs.add batch.runs
     except CatchableError as error:
       stderr.writeLine(label & " — " & error.msg)
@@ -876,6 +883,31 @@ proc main(): int =
     return 0
   let root = stateRoot()
   ensureState(root)
+  if command == "lease":
+    let resource = args.positional[1]
+    let cap = resourceCapacity(root,resource)
+    if flag(args,"check"):
+      echo $(%*{"resource":resource,"capacity":cap})
+      return 0
+    var seconds: int
+    try: seconds = parseInt(opt(args,"wait-seconds","0"))
+    except ValueError: raise newException(OmniError,"Invalid lease wait seconds")
+    if seconds notin 0..300: raise newException(OmniError,"Invalid lease wait seconds")
+    let deadline = getMonoTime() + initDuration(seconds=seconds)
+    var slots: seq[cint]
+    while slots.len == 0:
+      slots = tryResourceSlot(root,resource)
+      if slots.len > 0: break
+      if getMonoTime() >= deadline: return 75
+      sleep(50)
+    defer: releaseSlots(slots)
+    echo "granted"
+    stdout.flushFile()
+    # A caller holds the write end of the pipe. EOF releases even after
+    # caller death; no credential, provider or test-specific logic.
+    var line: string
+    while stdin.readLine(line): discard
+    return 0
   if command == "__run":
     let id = args.positional[1]
     result = runCampaign(root, id)

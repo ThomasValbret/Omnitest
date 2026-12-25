@@ -34,7 +34,12 @@ proc invalidConfigurations(): seq[tuple[value: JsonNode, field: string]] =
     (%*{"max_parallelism": "fixture-private-value"}, "max_parallelism"),
     (%*{"max_model_parallelism": 0}, "max_model_parallelism"),
     (%*{"max_model_parallelism": 65}, "max_model_parallelism"),
-    (%*{"max_model_parallelism": "fixture-private-value"}, "max_model_parallelism")
+    (%*{"max_model_parallelism": "fixture-private-value"}, "max_model_parallelism"),
+    (%*{"resource_limits": "fixture-private-value"}, "resource_limits"),
+    (%*{"resource_limits": {"bad/name": 4}}, "resource_limits"),
+    (%*{"resource_limits": {"valid": 0}}, "resource_limits"),
+    (%*{"resource_limits": {"valid": 65}}, "resource_limits"),
+    (%*{"resource_limits": {"valid": true}}, "resource_limits")
   ]
 
 suite "configuration resilience":
@@ -48,6 +53,7 @@ suite "configuration resilience":
     check config["scan_seconds"].getInt == 15
     check config["max_parallelism"].getInt == 64
     check config["max_model_parallelism"].getInt == 10
+    check config["resource_limits"] == newJObject()
     check config["auto_publish"].getBool
     check config["secrets_file"].getStr == "/home/work/.sec/.yek"
     check not fileExists(root / "config.json")
@@ -64,6 +70,7 @@ suite "configuration resilience":
     check config["secrets_file"].getStr == "/home/work/.sec/.yek"
     check config["results_branch"].getStr == "results"
     check config["auto_publish"].getBool
+    check config["resource_limits"] == newJObject()
     check config["custom_metadata"] == %*{"nested": [1, true, "keep-me"]}
     check readFile(root / "config.json") == original
 
@@ -84,7 +91,7 @@ suite "configuration resilience":
     defer: removeDir(root)
     let config = %*{"roots": [], "secrets_file": "", "auto_publish": false,
       "results_repository": "", "results_branch": "archive", "scan_seconds": 1, "max_parallelism": 10, "max_model_parallelism": 7,
-      "extension": {"choice": "preserve"}}
+      "resource_limits": {"inference-ollama": 3}, "extension": {"choice": "preserve"}}
     saveConfig(root, config)
     let reloaded = loadConfig(root)
     check reloaded == config

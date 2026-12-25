@@ -61,7 +61,15 @@ else:
         width = 8 if plan['size'] == '81' else 2
         assert int(os.environ['OMNITEST_PARALLELISM']) == width
         start = time.monotonic()
-        time.sleep(3)
+        # A ready lane may start before its peer is even prepared. Require
+        # actual overlap, without depending on the duration of preparation.
+        (out/'overlap-ready').touch()
+        peer = out.parent.parent / ('23' if width == 8 else '22') / 'output' / 'overlap-ready'
+        deadline = time.monotonic() + 10
+        while not peer.exists() and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert peer.exists(), 'peer lane did not start concurrently'
+        time.sleep(.2)
         (out/'overlap.json').write_text(json.dumps({'width':width,'start':start,'end':time.monotonic(),
             'tests':int(os.environ['OMNITEST_TEST_PARALLELISM']),
             'models':int(os.environ['OMNITEST_MODEL_PARALLELISM'])}))
@@ -76,6 +84,9 @@ else:
         if mode == '3':
             diagnostic.update(ledger="unverified", reserved_posts=40, http_status="PRIVATE-HTTP",
                               phase="PRIVATE-PHASE", credentials="PRIVATE-CREDENTIAL")
+        if mode == '4':
+            diagnostic.update(code='inference_pool_unavailable', phase='inference_resource',
+                              credentials='verified', availability='not_checked')
         print("OMNITEST_DIAGNOSTIC_V2=" + json.dumps(diagnostic))
         print("OMNITEST_DIAGNOSTIC_V1=" + diagnostic["code"])
         sys.exit(1 if mode == '3' else 2)
@@ -592,6 +603,103 @@ class Plans(unittest.TestCase):
     def test_independent_ordinary_cohort_retains_weighted_test_grants(self):
         self.check_independent_cohort(models=False)
 
+    def test_ready_independent_card_starts_while_next_approval_is_pending(self):
+        self.cli('set','max_parallelism','2')
+        self.cli('config','demo','model_parallelism','2')
+        for n in (22,23):
+            recipe = dict(self.options, independent=True, required_model_parallelism=1,
+                          parameters={'size':n+10})
+            (self.repo/f'omnicard-{n}.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
+        self.git('add','.')
+        self.git('commit','-m','Two separately approved lanes')
+        first = self.state/'plans'/'demo'/'22'/'output'/'launched'
+        second = self.state/'plans'/'demo'/'23'/'output'/'launched'
+        prompts = []
+
+        def before_reply():
+            prompts.append(True)
+            if len(prompts) == 1:
+                self.assertFalse(first.exists())
+                return
+            deadline = time.monotonic() + 8
+            while not first.exists() and time.monotonic() < deadline:
+                time.sleep(.05)
+            self.assertTrue(first.exists(), 'first lane waited for the next approval')
+            self.assertFalse(second.exists())
+
+        self.terminal_run(['oui','non'],code=2,change=before_reply)
+        self.assertEqual(len(prompts),2)
+        self.assertEqual(first.read_text().splitlines(),['started'])
+        self.assertFalse(second.exists())
+        runs = json.loads(self.cli('status','--json').stdout)
+        self.assertEqual([(r['card_number'],r['status']) for r in runs],[(22,'passed')])
+        plans = json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertEqual({p['number']:p['status'] for p in plans},
+                         {22:'passed',23:'awaiting_approval'})
+
+    def test_independent_card_does_not_bypass_ordinary_predecessor(self):
+        (self.repo/'omnicard-21.json').write_text(json.dumps({'commands':[['true']]}))
+        for n in (22,23):
+            recipe = dict(self.options, independent=True, required_model_parallelism=1,
+                          parameters={'size':n+10})
+            (self.repo/f'omnicard-{n}.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
+        self.git('add','.')
+        self.git('commit','-m','FIFO barrier before two independent cards')
+        def before_reply():
+            runs = json.loads(self.cli('status','--json').stdout)
+            self.assertTrue(all(r['status']=='queued' for r in runs))
+            self.assertFalse((self.state/'plans'/'demo'/'22'/'output'/'launched').exists())
+        self.terminal_run(['oui','oui'],change=before_reply)
+        runs = json.loads(self.cli('status','--json').stdout)
+        self.assertEqual(sorted((r['card_number'],r['status']) for r in runs),
+                         [(21,'passed'),(22,'passed'),(23,'passed')])
+
+    def test_later_independent_submission_joins_live_cohort_but_ordinary_is_refused(self):
+        self.cli('set','max_parallelism','2')
+        self.cli('config','demo','model_parallelism','2')
+        recipe = dict(self.options, independent=True, required_model_parallelism=1,
+                      resumable=True, parameters={'size':32,'slow':1})
+        # The fixture generator does not propagate --slow. Use the direct
+        # runner contract, which freezes all declared recipe parameters.
+        recipe.pop('generator')
+        recipe.pop('settings_args')
+        (self.repo/'omnicard-22.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
+        self.git('add','.')
+        self.git('commit','-m','First isolated lane')
+        self.terminal_run('oui',wait=False)
+        first, = json.loads(self.cli('status','--json').stdout)
+        try:
+            launched = self.state/'plans'/'demo'/'22'/'output'/'launched'
+            deadline = time.monotonic() + 10
+            while not launched.exists():
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(.05)
+            self.assertFalse(json.loads(self.cli('status',first['id'],'--json').stdout)['complete'])
+            recipe['parameters'] = {'size':33}
+            (self.repo/'omnicard-23.json').write_text(json.dumps({'recipe':recipe,'budget_usd':3}))
+            self.git('add','.')
+            self.git('commit','-m','Later isolated lane')
+            self.terminal_run('oui',latest=True)
+            runs = {r['card_number']:r for r in json.loads(self.cli('status','--json').stdout)}
+            self.assertEqual(runs[23]['status'],'passed')
+            self.assertEqual(runs[22]['id'],first['id'])
+            self.assertFalse(runs[22]['complete'])
+            self.assertEqual(launched.read_text().splitlines(),['started'])
+            (self.repo/'omnicard-24.json').write_text(json.dumps({'commands':[['true']]}))
+            self.git('add','.')
+            self.git('commit','-m','Ordinary card must not join running cohort')
+            refused = self.cli('run','demo','--latest','--no-publish',code=2)
+            self.assertIn('File indépendante active',refused.stderr)
+            self.assertEqual(len(json.loads(self.cli('status','--json').stdout)),2)
+        finally:
+            current = json.loads(self.cli('status',first['id'],'--json').stdout)
+            if not current['complete']:
+                self.cli('stop',first['id'])
+                deadline = time.monotonic()+10
+                while not json.loads(self.cli('status',first['id'],'--json').stdout)['complete']:
+                    self.assertLess(time.monotonic(),deadline)
+                    time.sleep(.05)
+
     def check_independent_cohort(self, *, models):
         self.cli('set','max_parallelism','2' if models else '10')
         self.cli('config','demo','parallelism','1' if models else '10')
@@ -796,6 +904,23 @@ class Plans(unittest.TestCase):
         self.assertEqual(failure['cause'], 'plan_runner_refused')
         self.assertNotIn('runner_reported_diagnostic', failure)
         self.assertNotIn('runner_diagnostics', failure)
+
+    def test_named_inference_resource_refusal_is_reportable(self):
+        self.options.pop('generator')
+        self.options.pop('settings_args')
+        self.options['parameters']['refuse'] = 4
+        self.recipe.write_text(json.dumps(self.options))
+        self.prepare()
+        run, = json.loads(self.approve(code=2).stdout)
+        folder = Path(self.cli('report',run['id']).stdout.strip())
+        failure = json.loads((folder/'errorcard.json').read_text())['failures'][0]
+        self.assertEqual(failure['runner_reported_diagnostic'],'inference_pool_unavailable')
+        self.assertEqual(failure['runner_diagnostics'], {
+            'code':'inference_pool_unavailable','phase':'inference_resource',
+            'authorization':'verified','ledger':'verified','reserved_posts':0,
+            'credentials':'verified','availability':'not_checked'})
+        for name in ('report.json', 'errorcard.json', 'report.md', 'junit.xml'):
+            self.assertNotIn('NEVER-PUBLISH',(folder/name).read_text())
 
     def test_error_exit_one_filters_unverified_counts_and_invalid_types(self):
         self.options.pop('generator')

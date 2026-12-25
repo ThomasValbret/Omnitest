@@ -293,6 +293,13 @@ Les commandes de test s’exécutent sous tmux privé. `ps` donne le nom de sess
 jusqu’à la fin, une touche ou Ctrl+C, sans arrêter la campagne. `view all` rassemble les sorties.
 Les valeurs connues des clés sont masquées avant l’écriture des journaux des fiches.
 
+Une fiche `independent` autorisée et sans prédécesseur incomplet démarre
+sans attendre la préparation ni la confirmation des fiches suivantes. Tant
+qu'une cohorte isolée indépendante est active, `omnitest run PROJET --latest`
+peut présenter une nouvelle fiche indépendante de numéro supérieur, avec sa
+propre approbation. Une fiche ordinaire ou une exécution à reprendre conserve
+sa priorité de sécurité et interdit cette admission. Voir [les deux capacités](PARALLELISM.md).
+
 Après un échec, les tests indépendants continuent par défaut. Une étape dont un prérequis a
 échoué reste bloquée. `stop_on_error` s’applique à la fiche courante, les suivantes restent
 planifiées. Les résultats incluent les échecs et les contrôles non exécutés.

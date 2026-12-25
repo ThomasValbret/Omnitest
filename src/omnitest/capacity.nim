@@ -36,6 +36,23 @@ proc tryPool(root, prefix: string; width, cap: int): seq[cint] =
   finally:
     releaseSlots(free)
 
+proc resourceCapacity*(root, resource: string): int =
+  if not validResourceName(resource):
+    raise newException(OmniError,"Invalid named resource")
+  result = getInt(loadConfig(root)["resource_limits"],resource)
+  if result notin 1..MaxWorkerSlots:
+    raise newException(OmniError,"Named resource is not configured")
+
+proc tryResourceSlot*(root, resource: string): seq[cint] =
+  if not validResourceName(resource):
+    raise newException(OmniError,"Invalid named resource")
+  let prefix = "resource-" & digest(resource)
+  var gate: cint
+  try: gate = acquireLock(root / "locks" / (prefix & ".lock"))
+  except LockBusyError: return @[]
+  defer: releaseLock(gate)
+  tryPool(root,prefix & "-slot-",1,resourceCapacity(root,resource))
+
 proc tryCapacity*(root: string; testWidth, modelWidth: int): CapacityGrant =
   if testWidth notin 1..MaxWorkerSlots or modelWidth notin 0..MaxWorkerSlots:
     raise newException(OmniError,"Invalid requested test/model parallelism")
