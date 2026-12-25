@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 534,
+  "run_id": "run-20261225T170501-c70110c35bd5ce03",
+  "source_sha": "80e3aecdb9a82fed99fba2693950d7bc8080b482",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 2301176,
+      "runner_reported_diagnostic": "execution_unqualified",
+      "runner_diagnostics": {
+        "code": "execution_unqualified"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 2301176,
+        "p50": 2301176,
+        "p90": 2301176,
+        "max": 2301176
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 6,
+        "p50": 6,
+        "p90": 6,
+        "max": 6
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 2300981,
+        "p50": 2300981,
+        "p90": 2300981,
+        "max": 2300981
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 4447007,
+        "p50": 4447007,
+        "p90": 4447007,
+        "max": 4447007
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 1465683,
+        "p50": 1465683,
+        "p90": 1465683,
+        "max": 1465683
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 622571520,
+        "p90": 622571520,
+        "max": 622571520
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 976,
+        "p50": 976,
+        "p90": 976,
+        "max": 976
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 6751240,
+        "p50": 6751240,
+        "p90": 6751240,
+        "max": 6751240
+      }
+    }
+  },
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}
