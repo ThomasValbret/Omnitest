@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimfactory" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="5220b23d5c00f9f469559bb17a8fd766bb84b46f"/><property name="run_id" value="run-20261225T161014-1c10f64a375738fb"/></properties>
+    <testcase name="test-1" classname="nimfactory.test">
+      <failure message="Unit failed"/>
+      <system-out>{&quot;code&quot;:&quot;configuration&quot;}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
