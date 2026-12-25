@@ -1,0 +1,3 @@
+FP32 coefficients checked: 3429 max abs: 8.182244015664253e-8
+FP64 coefficients checked: 3429 max abs: 2.220446049250313e-16
+Typed attention: Decimal, autograd, views, KV lifecycle, allocation rollback and worker repeatability PASS
