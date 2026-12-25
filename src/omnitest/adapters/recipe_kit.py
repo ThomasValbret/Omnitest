@@ -276,7 +276,7 @@ def resource_lease(name, wait_seconds=60):
                 raise Refusal("resource lease timed out")
             if child.stdout.readline(128) != b"granted\n":
                 raise Refusal("resource lease unavailable")
-            yield
+            yield child.stdin.fileno()
         finally:
             child.stdin.close()
             try:

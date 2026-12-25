@@ -28,7 +28,8 @@ Le projet garde ses commandes, ses schémas de mission, ses oracles et son
 registre des dépenses. `capacity_fds(n)` vérifie les grants et retourne
 les descripteurs à transmettre via pass_fds aux enfants propriétaires.
 `resource_lease` est coopératif : l'appelant doit garder le bail jusqu'à la
-fin de l'opération, et ne jamais inférer un coût ou un verdict du bail.
+fin de l'opération, transmettre le descripteur retourné via `pass_fds`
+si un enfant possède l'opération, et ne jamais inférer un coût ou un verdict du bail.
 `public_json` reçoit uniquement une projection explicitement expurgée et
 respecte la profondeur choisie localement. Les erreurs et traces privées
 restent hors publication.

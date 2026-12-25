@@ -107,6 +107,8 @@ out = pathlib.Path(get('--output'))
 plan = json.loads((out/'plan.json').read_text())
 args = ['python3','runner.py','--live','--output',str(out),'--budget-usd','3',
         '--size',plan['size'],'--models',*plan['settings']['models'],'--authorize-plan',get('--authorize-plan'),'--key-file',get('--key-file')]
+if 'recipe_kit_sha256' in plan:
+    args.extend(['--kit-check', '1'])
 if (out/'wrong').exists():
     args[args.index('--budget-usd')+1] = '30'
 if (out/'extra').exists():
