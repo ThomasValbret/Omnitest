@@ -1,0 +1,7 @@
+OK dense canonical Parameter slots
+OK model.uniqueParameters
+OK stableKey architecture paths
+OK registry isolation and compact Dense
+OK microbatch manual == autograd (grads + step)
+OK shared Dense Parameter.grad accumulation
+test_parameter_accum: OK
