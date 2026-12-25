@@ -1,6 +1,9 @@
 ## Two-phase cards. A recipe can prepare a local plan but cannot authorize it.
 ## The project owns the evidence, its live accounting and credential reader.
 import std/[json, os, strutils, algorithm]
+
+const FrozenRecipeKit = staticRead("adapters/recipe_kit.py")
+const RecipeKitFile = "omnitest-recipe-kit.py"
 import ./[common, cards, cardspec, campaign_protocol, storage, projects, selfupdate]
 import ./updates, ./capacity
 import ./backends/tmux
@@ -40,7 +43,7 @@ proc parameters(recipe: JsonNode, budget: string): seq[string] =
     case key
     of "runner", "generator":
       if value.kind != JString or value.getStr.len == 0: refuse("Chemin de programme attendu.")
-    of "budget_required", "key_file", "resumable", "independent":
+    of "budget_required", "key_file", "resumable", "independent", "recipe_kit":
       if value.kind != JBool: refuse("Les indicateurs de la recette doivent être des booléens.")
     of "providers", "settings_args":
       if value.kind != JArray: refuse("Liste de textes attendue.")
@@ -161,6 +164,15 @@ proc verify(record: JsonNode) =
   if canonicalPlanHash(file) != common.getStr(record, "plan_sha256"):
     refuse("Le plan a changé. L’empreinte approuvée ne correspond plus.")
   let plan = readProtocolJson(file)
+  if getBool(record["recipe"], "recipe_kit"):
+    let kit = safePath(common.getStr(record, "output"), RecipeKitFile)
+    if not fileExists(kit) or symlinkExists(kit):
+      refuse("Kit de recette figé absent.")
+    let checked = runCmd(@["sha256sum", "--", kit], env = nativeProtocolEnvironment(), timeoutSec = 15)
+    let parts = checked.output.splitWhitespace
+    if checked.code != 0 or parts.len == 0 or not validHex(parts[0], 64) or
+        parts[0] != common.getStr(plan, "recipe_kit_sha256"):
+      refuse("Le kit de recette ne correspond plus au plan.")
   let budget = common.getStr(record, "budget_usd")
   let sha = common.getStr(record, "source_sha")
   if not (plan.hasKey("source_sha") or plan.hasKey("sdk_sha")) or
@@ -278,6 +290,8 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
   setFilePermissions(folder, {fpUserRead, fpUserWrite, fpUserExec})
   createDir(output)
   setFilePermissions(output, {fpUserRead, fpUserWrite, fpUserExec})
+  if getBool(recipe, "recipe_kit"):
+    writePrivateText(output / RecipeKitFile, FrozenRecipeKit)
   let prepared = runCmd(runner & @["--prepare", "--output", output] & args,
     path, nativeProtocolEnvironment(), 900)
   if prepared.code != 0:
@@ -433,6 +447,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
   if requireClean(root, checkout) != sha: refuse("Révision modifiée pendant la génération de la fiche.")
   let approval = %*{"plan_sha256": selected["plan_sha256"], "output": selected["output"],
     "source_sha": sha, "resumable": getBool(selected["recipe"], "resumable")}
+  if getBool(selected["recipe"], "recipe_kit"):
+    approval["recipe_kit"] = %true
   if modelRecipe(selected["recipe"]):
     approval["model_parallelism"] = %recipeModelWidth(project,selected["recipe"])
   if getBool(selected["recipe"],"independent"):
