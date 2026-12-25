@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-comparison.json",
+      "bytes": 1248156,
+      "sha256": "839477e92642178cb60ad10636ad9b0cdb68068d0f6e76b0f26731afd0f1779d"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-decision-diagnostics.json",
+      "bytes": 835400,
+      "sha256": "1240e0807dcd02cca6fffc33679866cf55a171a026ebebd4ed69684adbcdd00e"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-family-transfer.json",
+      "bytes": 307,
+      "sha256": "7da2c309cea44dcf2306792fde8a2f992d847e3166e600bfed9cc07d764bbe81"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-navigation-diagnostics.json",
+      "bytes": 166376,
+      "sha256": "41b94799d65d77dfcd7265c23e316c92f6a45f00ee4d9570cb9fe55547e8dfa3"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-performance.json",
+      "bytes": 178495,
+      "sha256": "d37324f7f25fde692a05e54be1b5e7d8e26605a7b2d81790ffa0e4677f9a9e31"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-summary.json",
+      "bytes": 98980,
+      "sha256": "d73aad833f23bb11cfedc169b90e432bdaf0c9ad4e0de371f0f6447b9f2734b7"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-tradeoffs.json",
+      "bytes": 215,
+      "sha256": "865662bacdc7d912588095d9657a17fe112e187f0f26350483e905428ec3bcd3"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/2/catalogue-trajectory-contrasts.json",
+      "bytes": 226,
+      "sha256": "d3130f43344c4af56e042f96e8a6c22139bfec88df9e639b35e55617573ee555"
+    },
+    {
+      "path": "attempt-20261225T014453-c58e403d91aac262/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 544121,
+      "sha256": "900d98eb701c61ad916384988f1fd903e2516a7cdf0081e99677d561309a0428"
+    }
+  ],
+  "total_bytes": 3072276,
+  "levels": {
+    "2": {
+      "files": 8,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
