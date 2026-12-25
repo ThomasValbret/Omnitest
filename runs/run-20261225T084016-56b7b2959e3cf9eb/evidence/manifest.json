@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T084016-6f03142072497298/2/status.json",
+      "bytes": 52,
+      "sha256": "40b21ab8a1c5df5e0bda25223cfd14eae39faa00557f3247eb980a6cd0e32e79"
+    },
+    {
+      "path": "attempt-20261225T084016-6f03142072497298/2/typed_optimizer-fixture.sha256",
+      "bytes": 102,
+      "sha256": "e0f1ce1756aaea17c419c3a10e0164e3b7b1a667876d02f12ce45c98f53bf8cc"
+    },
+    {
+      "path": "attempt-20261225T084016-6f03142072497298/3/provenance.txt",
+      "bytes": 617,
+      "sha256": "7392de040c08a18c4508d20b5c4135f79fb1991c74911304bc0bc4ecfabb54ff"
+    },
+    {
+      "path": "attempt-20261225T084016-6f03142072497298/3/test_typed_optimizer.txt",
+      "bytes": 316,
+      "sha256": "e08164ff0c1d5085c50b692fd26357140a46b1153f47b6cff2d3af97c2f02603"
+    },
+    {
+      "path": "attempt-20261225T084023-a702b9111bf30d2e/2/status.json",
+      "bytes": 52,
+      "sha256": "40b21ab8a1c5df5e0bda25223cfd14eae39faa00557f3247eb980a6cd0e32e79"
+    },
+    {
+      "path": "attempt-20261225T084023-a702b9111bf30d2e/2/typed_optimizer-fixture.sha256",
+      "bytes": 102,
+      "sha256": "e0f1ce1756aaea17c419c3a10e0164e3b7b1a667876d02f12ce45c98f53bf8cc"
+    },
+    {
+      "path": "attempt-20261225T084023-a702b9111bf30d2e/3/provenance.txt",
+      "bytes": 613,
+      "sha256": "c65ba6c2e4bd629333e06c7d335677c38cc7f7e1b72e80ec90f4fb4d177269a9"
+    },
+    {
+      "path": "attempt-20261225T084023-a702b9111bf30d2e/3/test_typed_optimizer.txt",
+      "bytes": 316,
+      "sha256": "e08164ff0c1d5085c50b692fd26357140a46b1153f47b6cff2d3af97c2f02603"
+    },
+    {
+      "path": "attempt-20261225T084030-c844f38021bc99c1/2/status.json",
+      "bytes": 52,
+      "sha256": "40b21ab8a1c5df5e0bda25223cfd14eae39faa00557f3247eb980a6cd0e32e79"
+    },
+    {
+      "path": "attempt-20261225T084030-c844f38021bc99c1/2/typed_optimizer-fixture.sha256",
+      "bytes": 102,
+      "sha256": "e0f1ce1756aaea17c419c3a10e0164e3b7b1a667876d02f12ce45c98f53bf8cc"
+    },
+    {
+      "path": "attempt-20261225T084030-c844f38021bc99c1/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "b6f43cc05e2701045f107fda17e4cb8bfa52bdb1e22cd3b8c70012da9abbbb4b"
+    },
+    {
+      "path": "attempt-20261225T084030-c844f38021bc99c1/3/test_typed_optimizer.txt",
+      "bytes": 316,
+      "sha256": "e08164ff0c1d5085c50b692fd26357140a46b1153f47b6cff2d3af97c2f02603"
+    },
+    {
+      "path": "attempt-20261225T084044-feb250511645427d/2/status.json",
+      "bytes": 52,
+      "sha256": "40b21ab8a1c5df5e0bda25223cfd14eae39faa00557f3247eb980a6cd0e32e79"
+    },
+    {
+      "path": "attempt-20261225T084044-feb250511645427d/2/typed_optimizer-fixture.sha256",
+      "bytes": 102,
+      "sha256": "e0f1ce1756aaea17c419c3a10e0164e3b7b1a667876d02f12ce45c98f53bf8cc"
+    },
+    {
+      "path": "attempt-20261225T084044-feb250511645427d/3/provenance.txt",
+      "bytes": 613,
+      "sha256": "e454c1142c581abfeaf06ecf31ca0936aedec9dce417abd49f21132b10157f35"
+    },
+    {
+      "path": "attempt-20261225T084044-feb250511645427d/3/test_typed_optimizer.txt",
+      "bytes": 316,
+      "sha256": "e08164ff0c1d5085c50b692fd26357140a46b1153f47b6cff2d3af97c2f02603"
+    },
+    {
+      "path": "attempt-20261225T084050-c319cf327bfb179e/2/status.json",
+      "bytes": 52,
+      "sha256": "40b21ab8a1c5df5e0bda25223cfd14eae39faa00557f3247eb980a6cd0e32e79"
+    },
+    {
+      "path": "attempt-20261225T084050-c319cf327bfb179e/2/typed_optimizer-fixture.sha256",
+      "bytes": 102,
+      "sha256": "e0f1ce1756aaea17c419c3a10e0164e3b7b1a667876d02f12ce45c98f53bf8cc"
+    },
+    {
+      "path": "attempt-20261225T084050-c319cf327bfb179e/3/provenance.txt",
+      "bytes": 605,
+      "sha256": "e36d5f07b3e871eaa3af19ced201b95921c11d46c8958f2e422940067d85588f"
+    },
+    {
+      "path": "attempt-20261225T084050-c319cf327bfb179e/3/test_typed_optimizer.txt",
+      "bytes": 316,
+      "sha256": "e08164ff0c1d5085c50b692fd26357140a46b1153f47b6cff2d3af97c2f02603"
+    }
+  ],
+  "total_bytes": 5412,
+  "levels": {
+    "2": {
+      "files": 10,
+      "status": "collected"
+    },
+    "3": {
+      "files": 10,
+      "status": "collected"
+    }
+  }
+}
