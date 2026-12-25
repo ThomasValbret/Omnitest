@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-comparison.json",
+      "bytes": 12493658,
+      "sha256": "9299665b2bef54069dbc565b7f94d8e154bcac952fcaf24b5ab8ee02ab648536"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-decision-diagnostics.json",
+      "bytes": 4341220,
+      "sha256": "0b54fd5b3ab22173f56d998153eaa2db0d5b8ced7907b301a4fa2bead73ddac9"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-diagnostic.json",
+      "bytes": 236,
+      "sha256": "2e39acd7460c31ba7592c27d02fc79d8d7a09e184ee68cb3037b23cde7b924d1"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-family-transfer.json",
+      "bytes": 489356,
+      "sha256": "73e998a1d9184f86223eb2b275b4b34ab20d9cb44dfbd6711620549fcc93a0e0"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-navigation-diagnostics.json",
+      "bytes": 1559013,
+      "sha256": "237f0bd636d1cec706de104fee0154be4b09cbccff22a0222c10a86c15bd4f56"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-performance.json",
+      "bytes": 809894,
+      "sha256": "1a4e0b4540fc5be6bd940dc524aeec45af7680a968a3f2c3f6632dd5fb17f879"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-summary.json",
+      "bytes": 864809,
+      "sha256": "1113de188910b84289bc864f36f87472d0720ae72e50e6e14030e0c91ceb26d7"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-tradeoffs.json",
+      "bytes": 1116977,
+      "sha256": "fe013ded331fc8bf8a5c9e9107b270eddd2183039faf3646b79402272c6c95fe"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/2/catalogue-trajectory-contrasts.json",
+      "bytes": 621840,
+      "sha256": "a7ce59bfe74ad68cbd793b4eeaff10f1da2add71cd4af8badff32bcc2ea5686e"
+    },
+    {
+      "path": "attempt-20261225T135849-e8278500abc5f965/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 4994940,
+      "sha256": "3c2e052e9633948136976b296362df2a87b36c1d93ce212593f0aeadd5a86f9e"
+    }
+  ],
+  "total_bytes": 27291943,
+  "levels": {
+    "2": {
+      "files": 9,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
