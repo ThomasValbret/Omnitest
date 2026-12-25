@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimfactory" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="3dc32de4ed4053b1440685a8d00dd721d1e74725"/><property name="run_id" value="run-20261225T183032-6bba29928b2ef50a"/></properties>
+    <testcase name="test-1" classname="nimfactory.test">
+      <failure message="Unit failed"/>
+      <system-out>{&quot;code&quot;:&quot;execution_unqualified&quot;,&quot;phase&quot;:&quot;execution&quot;}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
