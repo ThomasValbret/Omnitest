@@ -186,54 +186,129 @@ def verify_plan(output, approval, source, settings, budget=None):
         raise Refusal("sealed artifact identity differs")
     return plan
 
+# Credential format compatibility with the deployed NimAgentLibrary campaign
+# reader (campaign_credentials.py, 3c35a28df3a1b148248ee6a2c1bb48f1ba24b94d).
+# Keep the kit API stable; existing frozen plans retain their old bytes.
+CREDENTIAL_FORMAT_VERSION = 2
+MAX_CREDENTIAL_BYTES = 1024 * 1024
+_CREDENTIAL_SECTION = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+_CREDENTIAL_ASSIGNMENT = re.compile(r"(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(.*)")
+_CREDENTIAL_SEPARATOR = frozenset("#-=_* ")
+
+def _credential_literal(raw):
+    raw = raw.strip()
+    if raw.startswith(("'", '"')):
+        end = raw.find(raw[0], 1)
+        if end < 0:
+            raise Refusal("malformed credential value")
+        suffix = raw[end + 1:]
+        if suffix and (not suffix[0].isspace() or not suffix.strip().startswith("#")):
+            raise Refusal("malformed credential value")
+        value = raw[1:end]
+    else:
+        value = re.split(r"\s+#", raw, maxsplit=1)[0].rstrip()
+        if any(c.isspace() for c in value) or "'" in value or '"' in value:
+            raise Refusal("malformed credential value")
+    if not value.strip() or any(c in value for c in "\x00\r\n"):
+        raise Refusal("malformed credential value")
+    return value
+
 def project_keys(path, section, names):
-    """Select exact, local-registration-bound .yek/INI section, no shell,
-    interpolation, fallback, secret persistence or exception containing values.
+    """Select the exact local-registration-bound section using the historical
+    .yek/INI/Markdown layouts used by NimAgent campaigns. Only requested
+    variables leave this function; no shell, interpolation, or global fallback.
+    OS access policy decides whether the file is readable. Still refuse links,
+    special files, excessive size and ambiguous target sections/assignments.
     """
     def canonical(name):
         name = name.strip().lower()
         return "nimagent" if name == "nimagentlibrary" else name
+
+    if isinstance(names, str) or not isinstance(section, str):
+        raise Refusal("malformed credential request")
+    wanted = canonical(section)
+    names = tuple(dict.fromkeys(names))
+    if not wanted or not names or any(not isinstance(n, str) or
+            not re.fullmatch(r"[A-Z_][A-Z_0-9]*", n) for n in names):
+        raise Refusal("malformed credential request")
+    labels = {n.lower(): n for n in names}
+    for name in names:
+        if name.endswith("_API_KEY"):
+            # Explicit historic provider_key alias, not a guessed value.
+            labels.setdefault(name[:-8].lower() + "_key", name)
+    # Match recognized provider labels even if not requested, so an empty
+    # foreign provider assignment cannot be mistaken for a section heading.
+    pattern = re.compile(
+        r"(?:export[ \t]+)?(" +
+        "|".join(re.escape(n) for n in sorted(labels, key=len, reverse=True)) +
+        r"|[A-Za-z_][A-Za-z0-9_]*_(?:api_key|key))"
+        r"(?:[ \t]*[=:][ \t]*|[ \t]+)(.*)", re.IGNORECASE)
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-            or info.st_mode & 0o077 or info.st_size > MAX_JSON):
-            raise Refusal("credential file permissions or type")
-        raw = stream.read(MAX_JSON + 1)
-    if len(raw) > MAX_JSON:
+        if not stat.S_ISREG(info.st_mode):
+            raise Refusal("credential file type")
+        if info.st_size > MAX_CREDENTIAL_BYTES:
+            raise Refusal("credential file too large")
+        raw = stream.read(MAX_CREDENTIAL_BYTES + 1)
+    if len(raw) > MAX_CREDENTIAL_BYTES:
         raise Refusal("credential file too large")
-    result, sections, seen = {}, set(), set()
-    active = None
-    wanted = canonical(section)
-    for raw_line in raw.decode("utf-8-sig").splitlines():
+    try:
+        body = raw.decode("utf-8-sig")
+    except UnicodeError:
+        raise Refusal("malformed credential file") from None
+    if "\0" in body:
+        raise Refusal("malformed credential file")
+    result, selected, active = {}, False, False
+    for raw_line in body.splitlines():
         line = raw_line.strip()
-        if not line or line.startswith(("#", ";")):
+        if not line or set(line) <= _CREDENTIAL_SEPARATOR:
             continue
-        if "\0" in line:
-            raise Refusal("malformed credential file")
-        if line.startswith("["):
-            if not re.fullmatch(r"\[[^\[\]]+\]", line):
+        key_line = pattern.fullmatch(line)
+        if key_line:
+            label, value = key_line.groups()
+            name = labels.get(label.lower())
+            if active and name:
+                if name in result:
+                    raise Refusal("duplicate credential variable")
+                result[name] = _credential_literal(value)
+            continue
+        assignment = _CREDENTIAL_ASSIGNMENT.fullmatch(line)
+        if assignment:
+            name, value = assignment.groups()
+            if value.strip():
+                # Unrequested assignments never become selected keys.
+                continue
+            # Historic NAME= header; unknown empty assignment ends selection.
+            header = name
+        else:
+            header = line
+        if line.startswith("#"):
+            header = line.lstrip("#").strip()
+            if not header or set(header) <= _CREDENTIAL_SEPARATOR:
+                continue
+            if not _CREDENTIAL_SECTION.fullmatch(header.removesuffix(":").rstrip()):
+                active = False
+                continue
+        elif line.startswith(";"):
+            continue
+        elif line.startswith("[") and line.endswith("]"):
+            header = line[1:-1].strip()
+        elif not _CREDENTIAL_SECTION.fullmatch(header.removesuffix(":").rstrip()):
+            if active:
                 raise Refusal("malformed credential section")
-            active = canonical(line[1:-1])
-            if not active or active in sections:
-                raise Refusal("duplicate credential section")
-            sections.add(active)
-            seen.clear()
             continue
-        name, sep, value = line.partition("=")
-        name, value = name.strip().upper(), value.strip()
-        if not active or not sep or not re.fullmatch(r"[A-Z_][A-Z_0-9]*", name) or name in seen:
-            raise Refusal("malformed or duplicate credential variable")
-        seen.add(name)
-        if value.startswith(("'", '"')):
-            if len(value) < 2 or value[-1] != value[0]:
-                raise Refusal("unclosed credential value")
-            value = value[1:-1]
-        if active == wanted and name in names and value:
-            result[name] = value
-    if wanted not in sections or not result:
-        raise Refusal("project credential missing")
+        active = canonical(header.removesuffix(":").rstrip()) == wanted
+        if active:
+            if selected:
+                raise Refusal("duplicate credential section")
+            selected = True
+    if not selected:
+        raise Refusal("credential section missing")
+    if not result:
+        raise Refusal("credential key missing")
     return result
+
 
 def capacity_fds(required_model_width=0):
     def descriptors(name):

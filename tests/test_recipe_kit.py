@@ -58,7 +58,7 @@ class RecipeKit(unittest.TestCase):
             with self.assertRaises(kit.Refusal):
                 kit.inventory(root, ["source"])
 
-    def test_credentials_exact_section_and_permissions(self):
+    def test_credentials_exact_section_and_os_access(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/".yek"
             p.write_text("[other]\nKEY=wrong\n[NIMFACTORY]\nkey='correct'\nUNUSED=x\n")
@@ -69,9 +69,78 @@ class RecipeKit(unittest.TestCase):
             p.write_text("[nimfactory]\nKEY=x\nkey=y\n")
             with self.assertRaises(kit.Refusal):
                 kit.project_keys(p,"nimfactory",["KEY"])
-            p.chmod(0o644)
-            with self.assertRaises(kit.Refusal):
-                kit.project_keys(p,"nimfactory",["KEY"])
+            p.write_text("[nimfactory]\nKEY=correct\n")
+            if os.geteuid() == 0:
+                os.chown(p, 65534, 65534)
+            for mode in (0o400, 0o600, 0o640, 0o644, 0o664):
+                p.chmod(mode)
+                before = p.stat()
+                self.assertEqual(kit.project_keys(p,"nimfactory",["KEY"]), {"KEY":"correct"})
+                after = p.stat()
+                self.assertEqual((before.st_uid, before.st_gid, before.st_mode),
+                                 (after.st_uid, after.st_gid, after.st_mode))
+
+    def test_nimagent_historical_layouts_for_any_bound_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/".yek"
+            for header in ("NimFactory", "[nimfactory]", "# NimFactory",
+                           "## NimFactory :", "NimFactory=", "NimFactory :"):
+                for key in ("OLLAMA_API_KEY=correct", "ollama_key correct",
+                            "ollama_api_key: correct", "export OLLAMA_API_KEY='correct' # note"):
+                    with self.subTest(header=header, key=key):
+                        p.write_text("OLLAMA_API_KEY=foreign-global\nNimAgent\n"
+                                     "OLLAMA_API_KEY=foreign-before\n\n"+header+"\n\n"+key+
+                                     "\n\nCompanion=\nOLLAMA_API_KEY=foreign-after\n")
+                        self.assertEqual(kit.project_keys(p,"nimfactory",["OLLAMA_API_KEY"]),
+                                         {"OLLAMA_API_KEY":"correct"})
+            p.write_text("## NimAgentLibrary :\nollama_key correct\n")
+            self.assertEqual(kit.project_keys(p,"nimagent",["OLLAMA_API_KEY"]),
+                             {"OLLAMA_API_KEY":"correct"})
+
+    def test_credentials_never_cross_boundary_or_echo_bad_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/".yek"
+            for boundary in ("other", "# other", "[other]", "other=",
+                             "# Other Project", "[nimfactory-prod]"):
+                p.write_text("NimFactory\nOPENAI_API_KEY=unused\n"+boundary+
+                             "\nOLLAMA_API_KEY=private-foreign\n")
+                with self.assertRaises(kit.Refusal) as failure:
+                    kit.project_keys(p,"nimfactory",["OLLAMA_API_KEY"])
+                self.assertNotIn("private-foreign",str(failure.exception))
+            for body in ("NimFactory\nollama_key a\nOLLAMA_API_KEY=b\n",
+                         "NimFactory\nOLLAMA_API_KEY=a\n[NIMFACTORY]\nOLLAMA_API_KEY=b\n",
+                         "NimFactory\nOLLAMA_API_KEY=\n",
+                         "NimFactory\nOLLAMA_API_KEY='private-unclosed\n",
+                         "NimFactory\nOther Project\nOLLAMA_API_KEY=private-foreign\n",
+                         "NimFactory\nOLLAMA_API_KEY=private\x00bad\n"):
+                p.write_text(body)
+                with self.assertRaises(kit.Refusal) as failure:
+                    kit.project_keys(p,"nimfactory",["OLLAMA_API_KEY"])
+                self.assertNotIn("private",str(failure.exception))
+            p.write_text("NimFactory\nOLLAMA_CLOUD_API_KEY=correct\n")
+            self.assertEqual(kit.project_keys(p,"nimfactory",
+                             ["OLLAMA_API_KEY","OLLAMA_CLOUD_API_KEY"]),
+                             {"OLLAMA_CLOUD_API_KEY":"correct"})
+            with patch.dict(os.environ, {"OLLAMA_API_KEY":"foreign"}):
+                p.write_text("NimAgent\nOLLAMA_API_KEY=foreign\n")
+                with self.assertRaises(kit.Refusal):
+                    kit.project_keys(p,"nimfactory",["OLLAMA_API_KEY"])
+
+    def test_credential_read_safety(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p = root/"keys"
+            p.write_text("NimFactory\nOLLAMA_API_KEY=correct\n")
+            link = root/"link"
+            link.symlink_to(p)
+            fifo = root/"fifo"
+            os.mkfifo(fifo)
+            for path in (link, fifo, root):
+                with self.assertRaises((kit.Refusal,OSError)):
+                    kit.project_keys(path,"nimfactory",["OLLAMA_API_KEY"])
+            with patch.object(kit,"MAX_CREDENTIAL_BYTES",4):
+                with self.assertRaises(kit.Refusal):
+                    kit.project_keys(p,"nimfactory",["OLLAMA_API_KEY"])
 
     def test_capacity_and_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
