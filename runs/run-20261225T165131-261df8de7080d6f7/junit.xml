@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimml" tests="9" failures="0" errors="0" skipped="0">
+    <properties><property name="source_sha" value="7d73409e91a7e66984091a9037e0f3985b9632de"/><property name="run_id" value="run-20261225T165131-261df8de7080d6f7"/></properties>
+    <testcase name="test-1" classname="nimml.test">
+    </testcase>
+    <testcase name="test-2" classname="nimml.test">
+    </testcase>
+    <testcase name="test-3" classname="nimml.test">
+    </testcase>
+    <testcase name="test-4" classname="nimml.test">
+    </testcase>
+    <testcase name="test-5" classname="nimml.test">
+    </testcase>
+    <testcase name="test-6" classname="nimml.test">
+    </testcase>
+    <testcase name="test-7" classname="nimml.test">
+    </testcase>
+    <testcase name="test-8" classname="nimml.test">
+    </testcase>
+    <testcase name="test-9" classname="nimml.test">
+    </testcase>
+  </testsuite>
+</testsuites>

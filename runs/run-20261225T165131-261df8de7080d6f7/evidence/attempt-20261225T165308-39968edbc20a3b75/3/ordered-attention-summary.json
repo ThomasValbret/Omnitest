@@ -1,0 +1,5990 @@
+{
+  "schema": 1,
+  "scope": "resident KV single query, same cache, alternating policies, no setup",
+  "groups": [
+    {
+      "phase": "ablation",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 45.691903,
+          "min_ms": 43.13718775,
+          "max_ms": 48.7116645,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 3.5355835,
+          "min_ms": 2.787286,
+          "max_ms": 4.7459355,
+          "scalar_over_mode": 12.923440501405215,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takScoreOnly": {
+          "median_ms": 6.09272425,
+          "min_ms": 5.848238,
+          "max_ms": 6.50340225,
+          "scalar_over_mode": 7.49942080506926,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takValuesOnly": {
+          "median_ms": 41.85083,
+          "min_ms": 40.82538825,
+          "max_ms": 45.7542265,
+          "scalar_over_mode": 1.0917800913386904,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 6291456.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 21.70452425,
+          "min_ms": 21.01205225,
+          "max_ms": 22.8023995,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.3727115,
+          "min_ms": 1.0500545,
+          "max_ms": 1.69807325,
+          "scalar_over_mode": 15.811424505440508,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takScoreOnly": {
+          "median_ms": 2.62354625,
+          "min_ms": 2.2799615,
+          "max_ms": 2.80100875,
+          "scalar_over_mode": 8.272971841071984,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takValuesOnly": {
+          "median_ms": 20.58203125,
+          "min_ms": 19.13697675,
+          "max_ms": 21.64155875,
+          "scalar_over_mode": 1.0545375228696146,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.76876,
+          "min_ms": 15.58106225,
+          "max_ms": 16.3101775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.777011,
+          "min_ms": 0.69267425,
+          "max_ms": 1.32807325,
+          "scalar_over_mode": 20.29412711016961,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takScoreOnly": {
+          "median_ms": 1.857628,
+          "min_ms": 1.702456,
+          "max_ms": 2.01022525,
+          "scalar_over_mode": 8.488653271806841,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takValuesOnly": {
+          "median_ms": 15.00752725,
+          "min_ms": 14.69060775,
+          "max_ms": 15.31829125,
+          "scalar_over_mode": 1.0507233961544198,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 6291456.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.23917625,
+          "min_ms": 7.58715475,
+          "max_ms": 8.26181425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.794961,
+          "min_ms": 0.45033375,
+          "max_ms": 1.23596225,
+          "scalar_over_mode": 10.364252145702745,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takScoreOnly": {
+          "median_ms": 1.1052,
+          "min_ms": 0.979306,
+          "max_ms": 1.86771575,
+          "scalar_over_mode": 7.4549187929786465,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takValuesOnly": {
+          "median_ms": 7.7529145,
+          "min_ms": 7.681306,
+          "max_ms": 7.89332625,
+          "scalar_over_mode": 1.062719864897259,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 48.6451015,
+          "min_ms": 42.174397,
+          "max_ms": 50.29126925,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 8.060701,
+          "min_ms": 7.0331595,
+          "max_ms": 8.2506965,
+          "scalar_over_mode": 6.0348475275289335,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takScoreOnly": {
+          "median_ms": 9.329441,
+          "min_ms": 8.49001725,
+          "max_ms": 10.1236375,
+          "scalar_over_mode": 5.214149647336856,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takValuesOnly": {
+          "median_ms": 48.6272785,
+          "min_ms": 43.20866125,
+          "max_ms": 50.399333,
+          "scalar_over_mode": 1.0003665226710148,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 6291456.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 26.298338,
+          "min_ms": 25.53514275,
+          "max_ms": 30.02358975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.64335175,
+          "min_ms": 4.14975475,
+          "max_ms": 4.90800275,
+          "scalar_over_mode": 5.663654061960738,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takScoreOnly": {
+          "median_ms": 5.783672,
+          "min_ms": 4.62153625,
+          "max_ms": 5.999673,
+          "scalar_over_mode": 4.546996786816403,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takValuesOnly": {
+          "median_ms": 26.306868,
+          "min_ms": 24.16536575,
+          "max_ms": 29.10179675,
+          "scalar_over_mode": 0.9996757500740872,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.62190025,
+          "min_ms": 15.2985585,
+          "max_ms": 15.75923975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 2.3769505,
+          "min_ms": 2.058831,
+          "max_ms": 2.4651665,
+          "scalar_over_mode": 6.572244668115722,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takScoreOnly": {
+          "median_ms": 2.91855025,
+          "min_ms": 2.65503175,
+          "max_ms": 3.25255475,
+          "scalar_over_mode": 5.352623361547399,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takValuesOnly": {
+          "median_ms": 14.817312,
+          "min_ms": 14.54730075,
+          "max_ms": 15.34381425,
+          "scalar_over_mode": 1.0543005539736223,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 6291456.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "ablation",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.05177375,
+          "min_ms": 7.95743975,
+          "max_ms": 8.81622425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.560434,
+          "min_ms": 1.4038045,
+          "max_ms": 1.656178,
+          "scalar_over_mode": 5.1599579027373155,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takScoreOnly": {
+          "median_ms": 1.8113225,
+          "min_ms": 1.3168735,
+          "max_ms": 2.0623185,
+          "scalar_over_mode": 4.4452458079662795,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takValuesOnly": {
+          "median_ms": 7.59307975,
+          "min_ms": 7.529204,
+          "max_ms": 7.9118515,
+          "scalar_over_mode": 1.0604094800927122,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 52.43805125,
+          "min_ms": 45.996127,
+          "max_ms": 61.80262275,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.5701355,
+          "min_ms": 4.15357725,
+          "max_ms": 5.728877,
+          "scalar_over_mode": 11.474069258996806,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 51.566729,
+          "min_ms": 49.1902085,
+          "max_ms": 52.88255975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.80610625,
+          "min_ms": 3.5044585,
+          "max_ms": 5.22947975,
+          "scalar_over_mode": 10.72941926741632,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 31.65914175,
+          "min_ms": 23.335787,
+          "max_ms": 31.72592775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 2.34127975,
+          "min_ms": 1.6493555,
+          "max_ms": 2.5031295,
+          "scalar_over_mode": 13.522152468110656,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 22.62506725,
+          "min_ms": 21.65589125,
+          "max_ms": 24.15075575,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.5527115,
+          "min_ms": 1.140141,
+          "max_ms": 1.76712175,
+          "scalar_over_mode": 14.57132715897319,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.737582,
+          "min_ms": 14.433284,
+          "max_ms": 16.24690175,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.8927035,
+          "min_ms": 1.2149465,
+          "max_ms": 2.0033575,
+          "scalar_over_mode": 8.314869180513481,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 16.05507675,
+          "min_ms": 15.15884675,
+          "max_ms": 16.36536075,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.2995705,
+          "min_ms": 0.69704225,
+          "max_ms": 1.64721,
+          "scalar_over_mode": 12.354140656470735,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.200081,
+          "min_ms": 7.7262465,
+          "max_ms": 8.262944,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.8163435,
+          "min_ms": 0.52843475,
+          "max_ms": 1.0413915,
+          "scalar_over_mode": 10.044890416840461,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.151115,
+          "min_ms": 7.43822,
+          "max_ms": 8.44041375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.475924,
+          "min_ms": 0.43061075,
+          "max_ms": 0.59797325,
+          "scalar_over_mode": 17.126925727637186,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 43.536931,
+          "min_ms": 41.5821265,
+          "max_ms": 50.673077,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 7.6563105,
+          "min_ms": 7.05971775,
+          "max_ms": 8.13257225,
+          "scalar_over_mode": 5.686411359622889,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 45.89047825,
+          "min_ms": 44.57124025,
+          "max_ms": 51.06127475,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 7.74612675,
+          "min_ms": 7.0148345,
+          "max_ms": 8.523363,
+          "scalar_over_mode": 5.924312850935469,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 22.24057475,
+          "min_ms": 20.84791,
+          "max_ms": 23.18700975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.07652625,
+          "min_ms": 3.29698075,
+          "max_ms": 4.98695625,
+          "scalar_over_mode": 5.455766352540966,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 23.757988,
+          "min_ms": 22.762854,
+          "max_ms": 25.63304625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 3.7951575,
+          "min_ms": 2.70383225,
+          "max_ms": 4.26711125,
+          "scalar_over_mode": 6.260079588264782,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.56055475,
+          "min_ms": 15.21367225,
+          "max_ms": 16.800142,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 2.69156225,
+          "min_ms": 2.5091945,
+          "max_ms": 2.932208,
+          "scalar_over_mode": 5.78123532160551,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 5242880.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.5331995,
+          "min_ms": 15.35641425,
+          "max_ms": 15.66046125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 2.562268,
+          "min_ms": 2.28886625,
+          "max_ms": 2.80231625,
+          "scalar_over_mode": 6.0622852488498475,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx2",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.9269095,
+          "min_ms": 7.4086925,
+          "max_ms": 8.25728875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.603257,
+          "min_ms": 1.52258125,
+          "max_ms": 1.8636955,
+          "scalar_over_mode": 4.944253790876946,
+          "isa": "isaAvx2Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 2621440.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "isa",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAvx512",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.98512025,
+          "min_ms": 6.9331705,
+          "max_ms": 8.300032,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.29520325,
+          "min_ms": 1.01701175,
+          "max_ms": 1.57162175,
+          "scalar_over_mode": 6.16514840431415,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.664285375,
+          "min_ms": 0.5868205,
+          "max_ms": 0.7530365,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 131072.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.034940375,
+          "min_ms": 0.029372875,
+          "max_ms": 0.03706925,
+          "scalar_over_mode": 19.01197039241851,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.369593875,
+          "min_ms": 0.358623625,
+          "max_ms": 0.401266875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.027959,
+          "min_ms": 0.021629,
+          "max_ms": 0.029132875,
+          "scalar_over_mode": 13.21913784470117,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.393538,
+          "min_ms": 0.332250875,
+          "max_ms": 0.4707715,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.029706625,
+          "min_ms": 0.021261625,
+          "max_ms": 0.031159125,
+          "scalar_over_mode": 13.247482674319281,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.330850875,
+          "min_ms": 0.315745625,
+          "max_ms": 0.3800515,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.028847875,
+          "min_ms": 0.023325375,
+          "max_ms": 0.030658,
+          "scalar_over_mode": 11.468812694175915,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 11.00400175,
+          "min_ms": 10.0650035,
+          "max_ms": 13.730352,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.626151,
+          "min_ms": 0.4508635,
+          "max_ms": 0.74725775,
+          "scalar_over_mode": 17.57403845078903,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 786432.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 5.42684475,
+          "min_ms": 4.87217225,
+          "max_ms": 5.63275525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.2600485,
+          "min_ms": 0.2469035,
+          "max_ms": 0.29643425,
+          "scalar_over_mode": 20.868587013576313,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 5.681606,
+          "min_ms": 5.2595225,
+          "max_ms": 6.312097,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.32314425,
+          "min_ms": 0.279154,
+          "max_ms": 0.40790075,
+          "scalar_over_mode": 17.58225931607943,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 5.684636,
+          "min_ms": 5.16105375,
+          "max_ms": 5.84161825,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.39848775,
+          "min_ms": 0.27603875,
+          "max_ms": 0.57127025,
+          "scalar_over_mode": 14.265522591346912,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.638113875,
+          "min_ms": 2.385545375,
+          "max_ms": 2.81200125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 524288.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.103284,
+          "min_ms": 0.097003875,
+          "max_ms": 0.120494125,
+          "scalar_over_mode": 25.542328676271254,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 196608.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.317544375,
+          "min_ms": 1.27893275,
+          "max_ms": 1.479012875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.0700335,
+          "min_ms": 0.066652125,
+          "max_ms": 0.0731035,
+          "scalar_over_mode": 18.81305910742716,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.587204375,
+          "min_ms": 1.21013175,
+          "max_ms": 1.7136275,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.08728375,
+          "min_ms": 0.06689475,
+          "max_ms": 0.09523125,
+          "scalar_over_mode": 18.184420066736365,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.3407885,
+          "min_ms": 1.29624525,
+          "max_ms": 1.508825875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.080166,
+          "min_ms": 0.0707935,
+          "max_ms": 0.09594125,
+          "scalar_over_mode": 16.725151560511936,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 50.9308555,
+          "min_ms": 44.87591925,
+          "max_ms": 54.663467,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.81072875,
+          "min_ms": 3.81716025,
+          "max_ms": 5.047387,
+          "scalar_over_mode": 10.586931449834914,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 22.92161875,
+          "min_ms": 22.22158425,
+          "max_ms": 25.935363,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.35893875,
+          "min_ms": 1.100723,
+          "max_ms": 1.81666225,
+          "scalar_over_mode": 16.86729350384629,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 24.68607075,
+          "min_ms": 21.527757,
+          "max_ms": 28.38564675,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.45857025,
+          "min_ms": 0.9985765,
+          "max_ms": 2.24363625,
+          "scalar_over_mode": 16.924841809984812,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 23.52223725,
+          "min_ms": 21.0456205,
+          "max_ms": 24.15872075,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 2.67220925,
+          "min_ms": 2.16181725,
+          "max_ms": 2.96790875,
+          "scalar_over_mode": 8.80254315787583,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.49110425,
+          "min_ms": 0.481816625,
+          "max_ms": 0.531369875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 131072.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.0386155,
+          "min_ms": 0.038431875,
+          "max_ms": 0.040835625,
+          "scalar_over_mode": 12.717801142028462,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.253609625,
+          "min_ms": 0.17948625,
+          "max_ms": 0.256861,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.023003,
+          "min_ms": 0.02153025,
+          "max_ms": 0.034588,
+          "scalar_over_mode": 11.025067382515324,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.257316125,
+          "min_ms": 0.244122125,
+          "max_ms": 0.289714,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.030045375,
+          "min_ms": 0.029194125,
+          "max_ms": 0.04108925,
+          "scalar_over_mode": 8.56425073742631,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.286049,
+          "min_ms": 0.280178875,
+          "max_ms": 0.310238,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.021286625,
+          "min_ms": 0.021164,
+          "max_ms": 0.0218565,
+          "scalar_over_mode": 13.437968677514636,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 6.3623155,
+          "min_ms": 5.9685925,
+          "max_ms": 6.51443525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.36770975,
+          "min_ms": 0.296714,
+          "max_ms": 0.46796375,
+          "scalar_over_mode": 17.302547729561155,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 786432.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.89510875,
+          "min_ms": 3.88218625,
+          "max_ms": 4.0556785,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.215943,
+          "min_ms": 0.20517525,
+          "max_ms": 0.22910575,
+          "scalar_over_mode": 18.037670820540605,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.6171775,
+          "min_ms": 3.37938425,
+          "max_ms": 4.18245025,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.21040575,
+          "min_ms": 0.18063975,
+          "max_ms": 0.2480285,
+          "scalar_over_mode": 17.19143844690556,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.49075575,
+          "min_ms": 3.39948675,
+          "max_ms": 3.76418475,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.27002875,
+          "min_ms": 0.2156205,
+          "max_ms": 0.317032,
+          "scalar_over_mode": 12.927348476782566,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.933110375,
+          "min_ms": 1.7720195,
+          "max_ms": 1.939103,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 524288.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.113269125,
+          "min_ms": 0.100006375,
+          "max_ms": 0.145626875,
+          "scalar_over_mode": 17.06652518945476,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 196608.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.9993425,
+          "min_ms": 0.992073625,
+          "max_ms": 1.101217625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.095653875,
+          "min_ms": 0.084394875,
+          "max_ms": 0.13818575,
+          "scalar_over_mode": 10.447485791871998,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.856251875,
+          "min_ms": 0.830484,
+          "max_ms": 1.054944625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.08211625,
+          "min_ms": 0.072861,
+          "max_ms": 0.09384,
+          "scalar_over_mode": 10.427313412387925,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.056799625,
+          "min_ms": 1.04924825,
+          "max_ms": 1.113187875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.098350125,
+          "min_ms": 0.079061125,
+          "max_ms": 0.1130715,
+          "scalar_over_mode": 10.745279937366629,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 25.9546705,
+          "min_ms": 23.4338035,
+          "max_ms": 28.872056,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 2.0008925,
+          "min_ms": 1.569084,
+          "max_ms": 2.62238375,
+          "scalar_over_mode": 12.971546697286335,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 14.126555,
+          "min_ms": 13.58380725,
+          "max_ms": 15.84603825,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.20447425,
+          "min_ms": 0.6702245,
+          "max_ms": 1.32998575,
+          "scalar_over_mode": 11.72839934104029,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 13.852184,
+          "min_ms": 11.900807,
+          "max_ms": 14.654357,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.09439525,
+          "min_ms": 0.6847245,
+          "max_ms": 1.250527,
+          "scalar_over_mode": 12.657386807919716,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 14.0110485,
+          "min_ms": 12.958129,
+          "max_ms": 16.3536355,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 1.48006775,
+          "min_ms": 0.7286425,
+          "max_ms": 1.65466775,
+          "scalar_over_mode": 9.466491314333416,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.378309125,
+          "min_ms": 0.3446985,
+          "max_ms": 0.631446125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 131072.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.041773,
+          "min_ms": 0.040683,
+          "max_ms": 0.042884125,
+          "scalar_over_mode": 9.056307303760804,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.172471125,
+          "min_ms": 0.15981475,
+          "max_ms": 0.25490225,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.025245375,
+          "min_ms": 0.02145775,
+          "max_ms": 0.029252875,
+          "scalar_over_mode": 6.8317909716136125,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.194134,
+          "min_ms": 0.186002625,
+          "max_ms": 0.19807775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.031331625,
+          "min_ms": 0.029651625,
+          "max_ms": 0.031672875,
+          "scalar_over_mode": 6.196103776934646,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.184542625,
+          "min_ms": 0.163871,
+          "max_ms": 0.234202,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.025702875,
+          "min_ms": 0.022575375,
+          "max_ms": 0.027107875,
+          "scalar_over_mode": 7.179843694528335,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 4.011478,
+          "min_ms": 4.00260525,
+          "max_ms": 4.0199525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.3314295,
+          "min_ms": 0.2603085,
+          "max_ms": 0.490782,
+          "scalar_over_mode": 12.103563502947084,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 786432.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.14135475,
+          "min_ms": 2.11873675,
+          "max_ms": 3.323183,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.264101,
+          "min_ms": 0.15539475,
+          "max_ms": 0.4313635,
+          "scalar_over_mode": 8.108090276068626,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.2321385,
+          "min_ms": 2.03351575,
+          "max_ms": 2.55608275,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.26804375,
+          "min_ms": 0.254851,
+          "max_ms": 0.58480325,
+          "scalar_over_mode": 8.32751556415697,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.18148525,
+          "min_ms": 2.095719,
+          "max_ms": 2.30641175,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.189368,
+          "min_ms": 0.14533225,
+          "max_ms": 0.24609075,
+          "scalar_over_mode": 11.519819874530016,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.234282,
+          "min_ms": 1.0521695,
+          "max_ms": 1.308585625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 524288.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.081609875,
+          "min_ms": 0.063977125,
+          "max_ms": 0.18572775,
+          "scalar_over_mode": 15.124174617348698,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 196608.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.831134,
+          "min_ms": 0.64960275,
+          "max_ms": 0.97656975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.1371595,
+          "min_ms": 0.071292375,
+          "max_ms": 0.15653475,
+          "scalar_over_mode": 6.059616723595523,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.5852905,
+          "min_ms": 0.54548375,
+          "max_ms": 0.639611375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.1438445,
+          "min_ms": 0.096796375,
+          "max_ms": 0.202177875,
+          "scalar_over_mode": 4.068911220102264,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.85717175,
+          "min_ms": 0.57008775,
+          "max_ms": 0.863235625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.094281375,
+          "min_ms": 0.062977125,
+          "max_ms": 0.35666125,
+          "scalar_over_mode": 9.09163395209287,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 16.094102,
+          "min_ms": 14.564846,
+          "max_ms": 16.99994475,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.06906225,
+          "min_ms": 0.89410725,
+          "max_ms": 1.3862515,
+          "scalar_over_mode": 15.05441053596271,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.24067125,
+          "min_ms": 7.7548495,
+          "max_ms": 8.77601375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.85382675,
+          "min_ms": 0.44370875,
+          "max_ms": 1.43771,
+          "scalar_over_mode": 9.651455930608874,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.09221675,
+          "min_ms": 7.51709125,
+          "max_ms": 8.27582425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.62770625,
+          "min_ms": 0.4504965,
+          "max_ms": 0.92214025,
+          "scalar_over_mode": 12.891725628030628,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.1595825,
+          "min_ms": 7.5801145,
+          "max_ms": 8.36112025,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.85074425,
+          "min_ms": 0.50974925,
+          "max_ms": 0.899335,
+          "scalar_over_mode": 9.591110959609779,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.323134375,
+          "min_ms": 0.2571735,
+          "max_ms": 0.4241095,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 131072.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.040290625,
+          "min_ms": 0.033993,
+          "max_ms": 0.042176875,
+          "scalar_over_mode": 8.020088420072907,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.14840825,
+          "min_ms": 0.1472495,
+          "max_ms": 0.420864625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.02255025,
+          "min_ms": 0.02138675,
+          "max_ms": 0.025742875,
+          "scalar_over_mode": 6.581224154942849,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 65536,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.18458125,
+          "min_ms": 0.1736875,
+          "max_ms": 0.280270125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.022365375,
+          "min_ms": 0.021169125,
+          "max_ms": 0.026269,
+          "scalar_over_mode": 8.252991510314493,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.157594875,
+          "min_ms": 0.150547,
+          "max_ms": 0.170999875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.029289125,
+          "min_ms": 0.0287655,
+          "max_ms": 0.031152875,
+          "scalar_over_mode": 5.380661764392074,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.86611075,
+          "min_ms": 3.74186675,
+          "max_ms": 4.1231845,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.265456,
+          "min_ms": 0.22160775,
+          "max_ms": 0.34280475,
+          "scalar_over_mode": 14.564036036103909,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 786432.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.09511425,
+          "min_ms": 2.08104125,
+          "max_ms": 2.65884675,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.1562445,
+          "min_ms": 0.14865725,
+          "max_ms": 0.492597,
+          "scalar_over_mode": 13.409203203952778,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.10211875,
+          "min_ms": 1.82406525,
+          "max_ms": 2.1809425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.1756825,
+          "min_ms": 0.14732175,
+          "max_ms": 0.23865625,
+          "scalar_over_mode": 11.965441919371592,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.08262875,
+          "min_ms": 2.042933,
+          "max_ms": 2.098794,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.141832,
+          "min_ms": 0.12608925,
+          "max_ms": 0.23035075,
+          "scalar_over_mode": 14.683771997856617,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.079972375,
+          "min_ms": 1.043025625,
+          "max_ms": 1.140812,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 524288.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.1874975,
+          "min_ms": 0.12367925,
+          "max_ms": 0.289626625,
+          "scalar_over_mode": 5.75992946572621,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 196608.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.570016625,
+          "min_ms": 0.555518875,
+          "max_ms": 0.58652425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.156711,
+          "min_ms": 0.07260975,
+          "max_ms": 0.3648075,
+          "scalar_over_mode": 3.637374689715464,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.581479125,
+          "min_ms": 0.563229,
+          "max_ms": 0.970925875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.167631125,
+          "min_ms": 0.093433875,
+          "max_ms": 0.222660625,
+          "scalar_over_mode": 3.4688016619825226,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.4995695,
+          "min_ms": 0.43200475,
+          "max_ms": 0.5217835,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.062199625,
+          "min_ms": 0.0571895,
+          "max_ms": 0.083273625,
+          "scalar_over_mode": 8.031712409841699,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.89491175,
+          "min_ms": 15.045415,
+          "max_ms": 16.13158525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.40342925,
+          "min_ms": 0.943908,
+          "max_ms": 1.56952175,
+          "scalar_over_mode": 11.325766332716807,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.95239725,
+          "min_ms": 6.66157175,
+          "max_ms": 8.25294875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.78680825,
+          "min_ms": 0.5250445,
+          "max_ms": 1.1037,
+          "scalar_over_mode": 10.107160480333041,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.07534625,
+          "min_ms": 6.70258025,
+          "max_ms": 8.4522515,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.739868,
+          "min_ms": 0.55135525,
+          "max_ms": 0.95154075,
+          "scalar_over_mode": 10.914576992112108,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f32",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 6.71241725,
+          "min_ms": 6.225921,
+          "max_ms": 8.33100225,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        },
+        "takAuto": {
+          "median_ms": 0.745723,
+          "min_ms": 0.49368175,
+          "max_ms": 0.79943125,
+          "scalar_over_mode": 9.001220627498414,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 3288
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.8793985,
+          "min_ms": 0.59775325,
+          "max_ms": 0.938207875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 131072.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.051390625,
+          "min_ms": 0.04699825,
+          "max_ms": 0.05778575,
+          "scalar_over_mode": 17.112041349954392,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.4529,
+          "min_ms": 0.403356875,
+          "max_ms": 0.462161375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.03426925,
+          "min_ms": 0.027665375,
+          "max_ms": 0.039241875,
+          "scalar_over_mode": 13.215929732923831,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.41690575,
+          "min_ms": 0.348332375,
+          "max_ms": 0.569534125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.035318,
+          "min_ms": 0.0322155,
+          "max_ms": 0.038265375,
+          "scalar_over_mode": 11.804341978594485,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.467860125,
+          "min_ms": 0.334280875,
+          "max_ms": 0.4788865,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 65536.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.04008925,
+          "min_ms": 0.027881625,
+          "max_ms": 0.041954375,
+          "scalar_over_mode": 11.670463403530873,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 11.93285,
+          "min_ms": 11.03634475,
+          "max_ms": 13.42778025,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.93629275,
+          "min_ms": 0.6704565,
+          "max_ms": 1.53935875,
+          "scalar_over_mode": 12.744785218084836,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 786432.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.56000675,
+          "min_ms": 6.39487825,
+          "max_ms": 7.664798,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.52584475,
+          "min_ms": 0.48210925,
+          "max_ms": 0.5403575,
+          "scalar_over_mode": 14.376879772974819,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 6.804784,
+          "min_ms": 5.20068925,
+          "max_ms": 7.5873295,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.59931575,
+          "min_ms": 0.538905,
+          "max_ms": 0.86545475,
+          "scalar_over_mode": 11.354255248589745,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 6.7332705,
+          "min_ms": 5.3088505,
+          "max_ms": 7.3604115,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.07371,
+          "min_ms": 0.62311375,
+          "max_ms": 1.291075,
+          "scalar_over_mode": 6.271032681077759,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 1,
+          "estimated_work": 393216.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.592717125,
+          "min_ms": 3.10843925,
+          "max_ms": 3.65605425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 524288.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.20336025,
+          "min_ms": 0.169632375,
+          "max_ms": 0.218221875,
+          "scalar_over_mode": 17.666761940939786,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 196608.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.53506375,
+          "min_ms": 1.31903825,
+          "max_ms": 1.8300815,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.10584275,
+          "min_ms": 0.09076125,
+          "max_ms": 0.1448045,
+          "scalar_over_mode": 14.503248923520978,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.36019525,
+          "min_ms": 1.239347,
+          "max_ms": 1.883827375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.10706025,
+          "min_ms": 0.09391125,
+          "max_ms": 0.135491875,
+          "scalar_over_mode": 12.704951184029555,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.35097875,
+          "min_ms": 1.279695125,
+          "max_ms": 1.800465,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 262144.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.138900625,
+          "min_ms": 0.098787625,
+          "max_ms": 0.152992125,
+          "scalar_over_mode": 9.726225133976179,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 1,
+          "estimated_work": 98304.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 43.5401185,
+          "min_ms": 41.9015635,
+          "max_ms": 47.0635295,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 7.23689,
+          "min_ms": 7.080835,
+          "max_ms": 8.0070005,
+          "scalar_over_mode": 6.016412920467217,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 28.18610875,
+          "min_ms": 25.93549275,
+          "max_ms": 29.76814575,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 2.441336,
+          "min_ms": 2.17138975,
+          "max_ms": 2.80571625,
+          "scalar_over_mode": 11.545362354874543,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 22.04269175,
+          "min_ms": 21.7900935,
+          "max_ms": 23.09338375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 3.581377,
+          "min_ms": 2.77743825,
+          "max_ms": 3.944472,
+          "scalar_over_mode": 6.154809099963506,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "1",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 24.3498435,
+          "min_ms": 19.924945,
+          "max_ms": 28.30155775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 1,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 4.55260775,
+          "min_ms": 4.10802425,
+          "max_ms": 4.73671275,
+          "scalar_over_mode": 5.348548532431769,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 1,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.497260625,
+          "min_ms": 0.464585125,
+          "max_ms": 0.84030525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 131072.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.059992,
+          "min_ms": 0.05522575,
+          "max_ms": 0.075782375,
+          "scalar_over_mode": 8.288782254300575,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.24097075,
+          "min_ms": 0.192945125,
+          "max_ms": 0.282202625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.028771625,
+          "min_ms": 0.027279125,
+          "max_ms": 0.03165675,
+          "scalar_over_mode": 8.37529162847076,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.23133325,
+          "min_ms": 0.210292875,
+          "max_ms": 0.282940125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.0352405,
+          "min_ms": 0.0339155,
+          "max_ms": 0.046928125,
+          "scalar_over_mode": 6.564414523062952,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.258988625,
+          "min_ms": 0.253037125,
+          "max_ms": 0.28873775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 65536.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.03983675,
+          "min_ms": 0.036108,
+          "max_ms": 0.042365625,
+          "scalar_over_mode": 6.501248846856232,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.35110675,
+          "min_ms": 6.968346,
+          "max_ms": 7.4881535,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.53169,
+          "min_ms": 0.45076875,
+          "max_ms": 0.78670075,
+          "scalar_over_mode": 13.825926291636103,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 786432.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.25598,
+          "min_ms": 2.7483555,
+          "max_ms": 3.3513735,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.266951,
+          "min_ms": 0.2231505,
+          "max_ms": 0.29866175,
+          "scalar_over_mode": 12.196920034013733,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.1056775,
+          "min_ms": 2.97795625,
+          "max_ms": 3.42215475,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.34903975,
+          "min_ms": 0.3141345,
+          "max_ms": 0.491272,
+          "scalar_over_mode": 8.897775969642426,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.9795125,
+          "min_ms": 3.82589775,
+          "max_ms": 4.04205575,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.4287235,
+          "min_ms": 0.30051175,
+          "max_ms": 0.692402,
+          "scalar_over_mode": 9.282235520096286,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 2,
+          "estimated_work": 393216.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.886621,
+          "min_ms": 1.84354025,
+          "max_ms": 1.936873125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 524288.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.154242125,
+          "min_ms": 0.147905875,
+          "max_ms": 0.168212375,
+          "scalar_over_mode": 12.231554771434846,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 196608.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.954729625,
+          "min_ms": 0.761734125,
+          "max_ms": 1.01866775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.099841375,
+          "min_ms": 0.095720125,
+          "max_ms": 0.12673175,
+          "scalar_over_mode": 9.562464709645676,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.914462625,
+          "min_ms": 0.748762875,
+          "max_ms": 0.955236875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.090422625,
+          "min_ms": 0.084828625,
+          "max_ms": 0.161838375,
+          "scalar_over_mode": 10.113205903942735,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.863986875,
+          "min_ms": 0.8289615,
+          "max_ms": 1.02374525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 262144.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.096696375,
+          "min_ms": 0.0833285,
+          "max_ms": 0.126776875,
+          "scalar_over_mode": 8.935049271495442,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 2,
+          "estimated_work": 98304.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 28.10505025,
+          "min_ms": 23.73993,
+          "max_ms": 31.13595725,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 4.7822385,
+          "min_ms": 3.670478,
+          "max_ms": 5.45862525,
+          "scalar_over_mode": 5.876965410654446,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 15.76971,
+          "min_ms": 11.697639,
+          "max_ms": 15.9074775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.3347585,
+          "min_ms": 1.094645,
+          "max_ms": 2.1592745,
+          "scalar_over_mode": 11.814654111586478,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 13.0377725,
+          "min_ms": 12.4222815,
+          "max_ms": 13.54373425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 2.01795525,
+          "min_ms": 1.1105105,
+          "max_ms": 2.3567975,
+          "scalar_over_mode": 6.460882866456033,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "2",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 14.25513425,
+          "min_ms": 12.5783135,
+          "max_ms": 16.0010685,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 2,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 2.7874785,
+          "min_ms": 2.0900465,
+          "max_ms": 2.98264825,
+          "scalar_over_mode": 5.113988950946168,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 2,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.27405125,
+          "min_ms": 0.27097875,
+          "max_ms": 0.287200375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 131072.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.043498125,
+          "min_ms": 0.041913,
+          "max_ms": 0.061797,
+          "scalar_over_mode": 6.300300300300301,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.27144625,
+          "min_ms": 0.16106725,
+          "max_ms": 0.356195,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.0369955,
+          "min_ms": 0.03644425,
+          "max_ms": 0.038413,
+          "scalar_over_mode": 7.33727750672379,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.20320525,
+          "min_ms": 0.17957375,
+          "max_ms": 0.30721425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.03781925,
+          "min_ms": 0.037533125,
+          "max_ms": 0.039018,
+          "scalar_over_mode": 5.3730639819668555,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.190125125,
+          "min_ms": 0.184178875,
+          "max_ms": 0.31896075,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.030802875,
+          "min_ms": 0.027821625,
+          "max_ms": 0.0380055,
+          "scalar_over_mode": 6.17231751906275,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 4.040916,
+          "min_ms": 3.72633125,
+          "max_ms": 4.3344525,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.57873075,
+          "min_ms": 0.45678625,
+          "max_ms": 0.67722425,
+          "scalar_over_mode": 6.982376519650979,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 786432.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.0387305,
+          "min_ms": 1.93971425,
+          "max_ms": 2.30653175,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.2434805,
+          "min_ms": 0.2105755,
+          "max_ms": 0.42400825,
+          "scalar_over_mode": 8.373280406439118,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.051971,
+          "min_ms": 2.035833,
+          "max_ms": 2.14738225,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.2997715,
+          "min_ms": 0.20667775,
+          "max_ms": 0.44727875,
+          "scalar_over_mode": 6.845117030805129,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.01626275,
+          "min_ms": 1.962672,
+          "max_ms": 3.5508715,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.41447325,
+          "min_ms": 0.40124825,
+          "max_ms": 0.75776775,
+          "scalar_over_mode": 4.864639032796447,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.030439125,
+          "min_ms": 0.980904875,
+          "max_ms": 1.426903375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 524288.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.159016125,
+          "min_ms": 0.1064575,
+          "max_ms": 0.19655525,
+          "scalar_over_mode": 6.48009203469145,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 196608.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.665081875,
+          "min_ms": 0.575866625,
+          "max_ms": 0.874915875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.149583375,
+          "min_ms": 0.09801875,
+          "max_ms": 0.21801425,
+          "scalar_over_mode": 4.4462285665101495,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.7349175,
+          "min_ms": 0.59892325,
+          "max_ms": 0.7970385,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.193753875,
+          "min_ms": 0.0923325,
+          "max_ms": 0.392020375,
+          "scalar_over_mode": 3.7930467197107673,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.99772375,
+          "min_ms": 0.901031375,
+          "max_ms": 1.184292625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.4442875,
+          "min_ms": 0.1556495,
+          "max_ms": 0.646939,
+          "scalar_over_mode": 2.2456714402273303,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 14.88871075,
+          "min_ms": 12.9731815,
+          "max_ms": 15.93047975,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 2.42087325,
+          "min_ms": 2.13493925,
+          "max_ms": 2.8571895,
+          "scalar_over_mode": 6.150140553620475,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.6930435,
+          "min_ms": 7.581267,
+          "max_ms": 7.86428625,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.331641,
+          "min_ms": 1.0187215,
+          "max_ms": 1.8470455,
+          "scalar_over_mode": 5.777115228503778,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.9539825,
+          "min_ms": 7.9155695,
+          "max_ms": 8.065436,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.0520045,
+          "min_ms": 0.71849725,
+          "max_ms": 1.3113005,
+          "scalar_over_mode": 7.560787525148419,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "4",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.9313045,
+          "min_ms": 7.5230815,
+          "max_ms": 8.01341325,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.4329745,
+          "min_ms": 1.213664,
+          "max_ms": 1.69927575,
+          "scalar_over_mode": 5.534853900051955,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "128",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.322977125,
+          "min_ms": 0.30787425,
+          "max_ms": 0.389622875,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 131072.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.05030575,
+          "min_ms": 0.043870625,
+          "max_ms": 0.0601595,
+          "scalar_over_mode": 6.420282472679563,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 49152.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.206485375,
+          "min_ms": 0.1570635,
+          "max_ms": 0.39210675,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.03547425,
+          "min_ms": 0.034091875,
+          "max_ms": 0.036461875,
+          "scalar_over_mode": 5.820711502004976,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 131072,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.2776375,
+          "min_ms": 0.27298375,
+          "max_ms": 0.40496425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.0336805,
+          "min_ms": 0.03191425,
+          "max_ms": 0.039290625,
+          "scalar_over_mode": 8.243271329107346,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 262144,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "128",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.18931025,
+          "min_ms": 0.17690375,
+          "max_ms": 0.262375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 65536.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.04380925,
+          "min_ms": 0.038467875,
+          "max_ms": 0.048442,
+          "scalar_over_mode": 4.321239236006095,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 512,
+          "value_vector_tiles": 8,
+          "worker_chunks": 1,
+          "estimated_work": 24576.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 3.57157675,
+          "min_ms": 3.42511,
+          "max_ms": 3.82045275,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 2097152.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.46067625,
+          "min_ms": 0.4051605,
+          "max_ms": 0.796381,
+          "scalar_over_mode": 7.752899677376466,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 786432.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.03222075,
+          "min_ms": 1.9617145,
+          "max_ms": 2.050673,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.20301525,
+          "min_ms": 0.19928275,
+          "max_ms": 0.3889655,
+          "scalar_over_mode": 10.010187658316308,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.09446625,
+          "min_ms": 2.043843,
+          "max_ms": 2.29653425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.30067425,
+          "min_ms": 0.20812,
+          "max_ms": 0.5635305,
+          "scalar_over_mode": 6.9658983102144605,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 4194304,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "2048",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 2.02912575,
+          "min_ms": 1.97711225,
+          "max_ms": 2.235331,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 1048576.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.278094,
+          "min_ms": 0.20060525,
+          "max_ms": 0.37233975,
+          "scalar_over_mode": 7.296546311678784,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 8192,
+          "value_vector_tiles": 128,
+          "worker_chunks": 4,
+          "estimated_work": 393216.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "512",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 1.015885375,
+          "min_ms": 0.848350375,
+          "max_ms": 1.062607125,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 524288.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 0.12106025,
+          "min_ms": 0.108140125,
+          "max_ms": 0.138279375,
+          "scalar_over_mode": 8.391568454550525,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 196608.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.523101,
+          "min_ms": 0.469499,
+          "max_ms": 0.734696375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.087413625,
+          "min_ms": 0.080221125,
+          "max_ms": 0.102765125,
+          "scalar_over_mode": 5.984204407493684,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 524288,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.795648625,
+          "min_ms": 0.577896625,
+          "max_ms": 1.115855375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.169011,
+          "min_ms": 0.094435125,
+          "max_ms": 0.225328125,
+          "scalar_over_mode": 4.707673612960103,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 1048576,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "512",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 0.86111825,
+          "min_ms": 0.539333625,
+          "max_ms": 1.001896375,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 262144.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.194215125,
+          "min_ms": 0.101973875,
+          "max_ms": 0.386170375,
+          "scalar_over_mode": 4.43383722045335,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 2048,
+          "value_vector_tiles": 32,
+          "worker_chunks": 4,
+          "estimated_work": 98304.0,
+          "kv_bytes": 2097152,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "128",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 14.8797255,
+          "min_ms": 14.6886205,
+          "max_ms": 15.22676775,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 8388608.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        },
+        "takAuto": {
+          "median_ms": 2.50860975,
+          "min_ms": 2.23784575,
+          "max_ms": 3.9149415,
+          "scalar_over_mode": 5.931462835142054,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 3145728.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 12504
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "1",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.903499,
+          "min_ms": 7.896079,
+          "max_ms": 7.93322425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 0.69413225,
+          "min_ms": 0.6590665,
+          "max_ms": 0.71985725,
+          "scalar_over_mode": 11.386157320885177,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 8388608,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "2",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 7.44398275,
+          "min_ms": 6.5914985,
+          "max_ms": 8.0095855,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.43735975,
+          "min_ms": 1.0839075,
+          "max_ms": 1.6259875,
+          "scalar_over_mode": 5.178928065851294,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 16777216,
+          "context_peak_bytes": 6360
+        }
+      }
+    },
+    {
+      "phase": "paired",
+      "dtype": "f64",
+      "threads": "8",
+      "context": "8192",
+      "head_width": "64",
+      "heads": "4",
+      "kv_heads": "4",
+      "backend": "backendAuto",
+      "modes": {
+        "takScalar": {
+          "median_ms": 8.10353675,
+          "min_ms": 7.636738,
+          "max_ms": 8.64304425,
+          "scalar_over_mode": 1.0,
+          "isa": "isaScalar",
+          "score_vector_keys": 0,
+          "value_vector_tiles": 0,
+          "worker_chunks": 4,
+          "estimated_work": 4194304.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        },
+        "takAuto": {
+          "median_ms": 1.5782645,
+          "min_ms": 1.231227,
+          "max_ms": 1.65216275,
+          "scalar_over_mode": 5.134460510263014,
+          "isa": "isaAvx512Fma",
+          "score_vector_keys": 32768,
+          "value_vector_tiles": 512,
+          "worker_chunks": 4,
+          "estimated_work": 1572864.0,
+          "kv_bytes": 33554432,
+          "context_peak_bytes": 6360
+        }
+      }
+    }
+  ]
+}

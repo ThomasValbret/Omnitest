@@ -1,0 +1,15 @@
+FP32 coefficients checked: 3429 max abs: 8.182244015664253e-8
+FP64 coefficients checked: 3429 max abs: 2.220446049250313e-16
+Typed attention: Decimal, autograd, views, KV lifecycle, allocation rollback and worker repeatability PASS
+wide wide64_gqa_window FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide128_mqa_tail FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide64_mha_offset FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+score overflow replay/rejection FP32 PASS
+compensated cancellation and adaptive launch FP32 PASS
+wide wide64_gqa_window FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide128_mqa_tail FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide64_mha_offset FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+score overflow replay/rejection FP64 PASS
+compensated cancellation and adaptive launch FP64 PASS
+Wide FP32 Decimal coefficients checked: 47664 max abs: 0.00000017066038593416266
+Wide FP64 Decimal coefficients checked: 47664 max abs: 3.885780586188048e-16
