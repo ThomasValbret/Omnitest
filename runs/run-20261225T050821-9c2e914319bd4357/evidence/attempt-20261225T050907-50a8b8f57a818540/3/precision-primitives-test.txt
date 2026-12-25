@@ -1,0 +1,17 @@
+PASS 64384 adjacent boundaries, signed midpoint neighbors, 22 oracle cases x 2 contexts, raw storage/stride/precision semantics
+PASS typed GEMM/GEMV: 16 exact integer oracle shape/context pairs, products, strides, destination/alias, budget, analytic derivatives
+PASS ordered SIMD backend=isaScalar storage=F64 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F32 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F64 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F32 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx2Fma storage=F64 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx2Fma storage=F32 product=F32 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx2Fma storage=F32 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx512Fma storage=F64 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx512Fma storage=F32 product=F32 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaAvx512Fma storage=F32 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F64 product=F64 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F32 finite SIMD cells=0 replay=0
+PASS ordered SIMD backend=isaScalar storage=F32 product=F64 finite SIMD cells=0 replay=0
