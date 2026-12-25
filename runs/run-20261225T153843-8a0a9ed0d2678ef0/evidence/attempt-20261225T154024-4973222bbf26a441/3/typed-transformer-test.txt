@@ -1,0 +1,8 @@
+gqa_tied_rope_window dtFloat32 transactional cache peak=2080 bytes, checkpoint verified
+mha_untied_relu dtFloat32 transactional cache peak=2256 bytes, checkpoint verified
+gqa_multi_pair_rope dtFloat32 transactional cache peak=4944 bytes, checkpoint verified
+gqa_tied_rope_window dtFloat64 transactional cache peak=2576 bytes, checkpoint verified
+mha_untied_relu dtFloat64 transactional cache peak=3072 bytes, checkpoint verified
+gqa_multi_pair_rope dtFloat64 transactional cache peak=8304 bytes, checkpoint verified
+FP32 values: 8315, max abs error: 0.000004452879576621882
+FP64 values: 8315, max abs error: 9.769962616701378e-15

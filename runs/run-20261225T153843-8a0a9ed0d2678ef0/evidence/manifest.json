@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T153910-1a5d13a480705be2/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T153910-1a5d13a480705be2/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T153910-1a5d13a480705be2/3/provenance.txt",
+      "bytes": 617,
+      "sha256": "3e069dba5bf9b41d7d8de26ca14c4bf18217badf291d363f8aacd2c4171eb72a"
+    },
+    {
+      "path": "attempt-20261225T153910-1a5d13a480705be2/3/typed-transformer-observations.json",
+      "bytes": 83831,
+      "sha256": "fb18fd7a12226fe14e7584f4a39c06aace680404a7bd3f50dd72af75ca4ea5fb"
+    },
+    {
+      "path": "attempt-20261225T153910-1a5d13a480705be2/3/typed-transformer-test.txt",
+      "bytes": 630,
+      "sha256": "223b4091b3bd0c5d1da45c43d6fbeba4670b1849b9a4d8f456e4a01388faeef1"
+    },
+    {
+      "path": "attempt-20261225T153921-f355b7d8aaa2b7a3/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T153921-f355b7d8aaa2b7a3/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T153921-f355b7d8aaa2b7a3/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "03c352a312bbcf2223323fd2d2394eef883f803168493e385ff77a932b854e4b"
+    },
+    {
+      "path": "attempt-20261225T153921-f355b7d8aaa2b7a3/3/typed-transformer-test.txt",
+      "bytes": 630,
+      "sha256": "223b4091b3bd0c5d1da45c43d6fbeba4670b1849b9a4d8f456e4a01388faeef1"
+    },
+    {
+      "path": "attempt-20261225T153933-48ca1899f67f0f92/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T153933-48ca1899f67f0f92/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T153933-48ca1899f67f0f92/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "6e06452e692baca6cf49acfd566b35e1aa48fca6dd70581182862c41a3d4461b"
+    },
+    {
+      "path": "attempt-20261225T153933-48ca1899f67f0f92/3/typed-transformer-test.txt",
+      "bytes": 630,
+      "sha256": "223b4091b3bd0c5d1da45c43d6fbeba4670b1849b9a4d8f456e4a01388faeef1"
+    },
+    {
+      "path": "attempt-20261225T154012-10107314547f45e4/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T154012-10107314547f45e4/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T154012-10107314547f45e4/3/provenance.txt",
+      "bytes": 613,
+      "sha256": "5f55ef4dca8e6266c5866e5b5bb5452ebe7a691b03abd21f2f0f55edeec18a32"
+    },
+    {
+      "path": "attempt-20261225T154012-10107314547f45e4/3/typed-transformer-test.txt",
+      "bytes": 630,
+      "sha256": "223b4091b3bd0c5d1da45c43d6fbeba4670b1849b9a4d8f456e4a01388faeef1"
+    },
+    {
+      "path": "attempt-20261225T154024-4973222bbf26a441/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261225T154024-4973222bbf26a441/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261225T154024-4973222bbf26a441/3/provenance.txt",
+      "bytes": 610,
+      "sha256": "c8ceba2641769a7f4f51dd656210845a7cbea52d43b1823886c8f21b3e860e26"
+    },
+    {
+      "path": "attempt-20261225T154024-4973222bbf26a441/3/typed-transformer-test.txt",
+      "bytes": 630,
+      "sha256": "820ae0e703d20ee07ae1547d93b647fa3baa398d591b5388be3bb09ca215f425"
+    },
+    {
+      "path": "attempt-20261225T154035-d1d15aac27e0d2ad/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261225T154035-d1d15aac27e0d2ad/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261225T154035-d1d15aac27e0d2ad/3/provenance.txt",
+      "bytes": 617,
+      "sha256": "ffddd4784483a30c64a748eedcf1f71bf14fb16e7408dbd9b3457c67c0c9bc14"
+    },
+    {
+      "path": "attempt-20261225T154035-d1d15aac27e0d2ad/3/typed-attention-observations.json",
+      "bytes": 39044,
+      "sha256": "bffca1b67085eb316ec0f35379ea14e5c08a5a80ffc2264d4341a9213eb51f5a"
+    },
+    {
+      "path": "attempt-20261225T154035-d1d15aac27e0d2ad/3/typed-attention-test.txt",
+      "bytes": 232,
+      "sha256": "55a3bdd3a224cde3943c75ac6aac1107cfb3b7ed6f0cde5f82c8addd3c0b74b9"
+    },
+    {
+      "path": "attempt-20261225T154040-7c50f4492ee8dc60/2/status.json",
+      "bytes": 54,
+      "sha256": "1923c4d4b76589dedc29a76ec727d0e497ab662c0c3a984a6d3e4d95550d13b2"
+    },
+    {
+      "path": "attempt-20261225T154040-7c50f4492ee8dc60/2/typed-norm-logits-fixture.sha256",
+      "bytes": 104,
+      "sha256": "37aba46b154f575e5d1d1201546c4349cede012a53db661361aadfbf7be74a12"
+    },
+    {
+      "path": "attempt-20261225T154040-7c50f4492ee8dc60/3/provenance.txt",
+      "bytes": 617,
+      "sha256": "9496999d8dfbbc9bef4427849c5c6a434de604ea58c62dfe469d58d62e06f82a"
+    },
+    {
+      "path": "attempt-20261225T154040-7c50f4492ee8dc60/3/typed-norm-logits-observations.json",
+      "bytes": 85634,
+      "sha256": "775fc10162047cc17a101a3f0ecfdee927bac301f49b3176ea4a6d72fb84c886"
+    },
+    {
+      "path": "attempt-20261225T154040-7c50f4492ee8dc60/3/typed-norm-logits-test.txt",
+      "bytes": 235,
+      "sha256": "d03ea33e1851dd91bcdae2c0a5fa909411d72959093bfec19bdf9361de1c5220"
+    },
+    {
+      "path": "attempt-20261225T154050-cf59ec07206ef899/3/typed-transformer-cpu.csv",
+      "bytes": 14860,
+      "sha256": "daed034a11c15b7d98a901a303e231dea067fbae16835aefd35d368227601bdf"
+    }
+  ],
+  "total_bytes": 232390,
+  "levels": {
+    "2": {
+      "files": 14,
+      "status": "collected"
+    },
+    "3": {
+      "files": 18,
+      "status": "collected"
+    }
+  }
+}
