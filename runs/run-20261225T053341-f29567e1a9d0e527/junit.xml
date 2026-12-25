@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimagentlibrary-nimagentlibrary" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="54e0df96d961222bf98f58bfb2cdcfbc588e88b7"/><property name="run_id" value="run-20261225T053341-f29567e1a9d0e527"/></properties>
+    <testcase name="test-1" classname="nimagentlibrary-nimagentlibrary.test">
+      <failure message="Unit failed"/>
+      <system-out>{&quot;code&quot;:&quot;execution_unqualified&quot;}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
