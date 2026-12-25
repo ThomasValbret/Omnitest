@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimfactory" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="9e3fc3639a627e9361f03a0184f2fe500621cff1"/><property name="run_id" value="run-20261225T195526-2041438b0a1481b4"/></properties>
+    <testcase name="test-1" classname="nimfactory.test">
+      <failure message="Unit failed"/>
+      <system-out>{&quot;code&quot;:&quot;interrupted&quot;,&quot;phase&quot;:&quot;execution&quot;}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>

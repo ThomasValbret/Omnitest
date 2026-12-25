@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "depth": 2,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261225T195526-4d280d817114ec04/2/nimfactory-summary.json",
+      "bytes": 1857,
+      "sha256": "39072edad10fdf38665b24f9fb5da5d728ce5ceb6b0afc966165e89867380c5e"
+    }
+  ],
+  "total_bytes": 1857,
+  "levels": {
+    "2": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
