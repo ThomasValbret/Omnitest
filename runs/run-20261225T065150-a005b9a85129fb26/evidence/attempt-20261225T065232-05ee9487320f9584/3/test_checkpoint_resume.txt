@@ -1,5 +1,0 @@
-OK mlp BN/dropout mid-epoch bit-exact
-OK tinyVision resume bit-exact
-OK GRU resume bit-exact
-OK LM resume bit-exact
-test_checkpoint_resume: OK

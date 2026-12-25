@@ -1,0 +1,220 @@
+[
+  {
+    "card": {
+      "budget_usd": 8,
+      "number": 512,
+      "recipe": {
+        "budget_required": true,
+        "generator": "scripts/qa/catalogue_omnicard.py",
+        "key_file": true,
+        "parameters": {
+          "architectures": [
+            "review",
+            "metacognition"
+          ],
+          "catalogue-ranking": "reactive_paired",
+          "catalogue-tokens": 2048,
+          "context-limit": 131072,
+          "corpus-profile": "long",
+          "max-steps": 8,
+          "models": [
+            "gpt-oss:120b",
+            "deepseek-v4.1-flash:1017",
+            "gemma4:31b"
+          ],
+          "placements": [
+            "omit",
+            "before_history"
+          ],
+          "repetitions": 10
+        },
+        "providers": [
+          "ollama"
+        ],
+        "resumable": true,
+        "runner": "scripts/qa/campaign_catalogue.py"
+      },
+      "version": "82b19ea4f5496a807839cde76e2f60dea4de5188"
+    },
+    "card_commit": "7a68c021875dbe475fb392ac1dc20fce73244672",
+    "match": "no_published_run"
+  },
+  {
+    "card": {
+      "budget_usd": 15,
+      "number": 528,
+      "recipe": {
+        "budget_required": true,
+        "generator": "scripts/qa/catalogue_omnicard.py",
+        "independent": true,
+        "key_file": true,
+        "parameters": {
+          "architectures": [
+            "react",
+            "review",
+            "metacognition"
+          ],
+          "arms": [
+            "omit=stable",
+            "before_history=progressive",
+            "before_history=handoff",
+            "before_history=recovery_only"
+          ],
+          "cases": [
+            "catalogue-code-repair-python-affine",
+            "catalogue-code-repair-python-clamp",
+            "catalogue-code-repair-typescript-affine"
+          ],
+          "catalogue-tokens": 2048,
+          "context-limit": 131072,
+          "editor-modes": [
+            "exact",
+            "hashline",
+            "patch",
+            "declared"
+          ],
+          "max-steps": 16,
+          "models": [
+            "gpt-oss:120b",
+            "deepseek-v4.1-flash:1017",
+            "gemma4:31b",
+            "glm-5.3-flash"
+          ],
+          "parallelism": 8,
+          "repetitions": 2
+        },
+        "providers": [
+          "ollama"
+        ],
+        "required_parallelism": 8,
+        "resumable": true,
+        "runner": "scripts/qa/campaign_catalogue.py"
+      },
+      "version": "6fa713611eba9b9c781657580831cd053f58512d"
+    },
+    "card_commit": "829fd086815ad2642c6e30e445f60448533acf4e",
+    "match": "no_published_run"
+  },
+  {
+    "card": {
+      "budget_usd": 20,
+      "number": 532,
+      "recipe": {
+        "budget_required": true,
+        "generator": "scripts/qa/catalogue_omnicard.py",
+        "independent": true,
+        "key_file": true,
+        "parameters": {
+          "architectures": [
+            "react"
+          ],
+          "arms": [
+            "omit=stable",
+            "before_history=handoff",
+            "before_history=recovery_only"
+          ],
+          "cases": [
+            "catalogue-code-repair-python-clamp",
+            "catalogue-code-repair-python-threshold",
+            "catalogue-code-repair-typescript-affine",
+            "catalogue-code-repair-python-floor"
+          ],
+          "catalogue-tokens": 2048,
+          "context-limit": 131072,
+          "editor-modes": [
+            "hashline",
+            "declared"
+          ],
+          "effort-modes": [
+            "standard",
+            "budget_hints",
+            "read_guidance",
+            "reserve_report",
+            "guarded_report",
+            "budget_aware"
+          ],
+          "inference-pool": "inference-ollama",
+          "inference-wait-seconds": 60,
+          "max-steps": 16,
+          "models": [
+            "deepseek-v4.1-flash:1017",
+            "gpt-oss:120b",
+            "gemma4:31b",
+            "mimo-v2.6-pro"
+          ],
+          "parallelism": 10,
+          "repetitions": 2
+        },
+        "providers": [
+          "ollama"
+        ],
+        "required_model_parallelism": 10,
+        "resumable": true,
+        "runner": "scripts/qa/campaign_catalogue.py"
+      },
+      "version": "e6688bef66e18251bd1df83b5d26f11b1232a354"
+    },
+    "card_commit": "bae1823f8d53c7c47972cf8d0c99dc1c4975aeee",
+    "match": "no_published_run"
+  },
+  {
+    "card": {
+      "budget_usd": 20,
+      "number": 534,
+      "recipe": {
+        "budget_required": true,
+        "generator": "scripts/qa/catalogue_omnicard.py",
+        "independent": true,
+        "key_file": true,
+        "parameters": {
+          "architectures": [
+            "react",
+            "review"
+          ],
+          "arms": [
+            "omit=stable",
+            "before_history=handoff",
+            "before_history=recovery_only",
+            "before_history=action_silent"
+          ],
+          "cases": [
+            "catalogue-code-repair-python-clamp",
+            "catalogue-code-repair-python-threshold",
+            "catalogue-code-repair-typescript-affine",
+            "catalogue-code-repair-python-floor"
+          ],
+          "catalogue-tokens": 2048,
+          "context-limit": 131072,
+          "editor-modes": [
+            "hashline",
+            "declared"
+          ],
+          "effort-modes": [
+            "standard",
+            "budget_hints"
+          ],
+          "inference-pool": "inference-ollama",
+          "inference-wait-seconds": 60,
+          "max-steps": 16,
+          "models": [
+            "deepseek-v4.1-flash:1017",
+            "gpt-oss:120b",
+            "gemma4:31b",
+            "mimo-v2.6-pro"
+          ],
+          "parallelism": 10,
+          "repetitions": 2
+        },
+        "providers": [
+          "ollama"
+        ],
+        "required_model_parallelism": 10,
+        "resumable": true,
+        "runner": "scripts/qa/campaign_catalogue.py"
+      },
+      "version": "80e3aecdb9a82fed99fba2693950d7bc8080b482"
+    },
+    "card_commit": "c687de56d89dc50c7643ef6787b64b2cc17da16b",
+    "match": "no_published_run"
+  }
+]

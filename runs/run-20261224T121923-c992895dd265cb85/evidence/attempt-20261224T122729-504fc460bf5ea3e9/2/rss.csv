@@ -1,9 +1,0 @@
-workload,layout,threads,max_rss_kib
-0,dense,1,5216
-0,csr,1,3660
-0,dense,4,5584
-0,csr,4,3764
-1,dense,1,16808
-1,csr,1,5284
-1,dense,4,17188
-1,csr,4,5644

@@ -1,2 +1,0 @@
-PASS precision contracts, raw forward and storage reservation
-cpu=avx512+fma f16c=true avx512fp16=false avx512bf16=true armfp16=false armbf16=false dotprod=false sve=false

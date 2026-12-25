@@ -1,0 +1,25 @@
+{
+  "counts": {
+    "all_attempted_stages_traced": 11936,
+    "at_least_one_traced_stage": 11936,
+    "comparison_cells": 12152,
+    "credential_pattern_exclusions": 0,
+    "harness_case_configurations": 1577,
+    "legacy_files": 8485,
+    "legacy_receipts_and_plan_jobs": 3257,
+    "original_run_files": 243,
+    "published_cards": 28,
+    "published_runs": 28,
+    "source_objects": 604,
+    "source_path_versions": 6354,
+    "source_revisions_indexed": 35,
+    "source_revisions_unavailable": [],
+    "trajectory_rows": 12152
+  },
+  "snapshot": {
+    "nimagent_legacy": "6b36b3e86d09b2011dbe2c81043484321ed6217b",
+    "nimagent_main": "e75c0e1b00b0beead0ddd0da1b9c8f1806c4cc83",
+    "nimagent_omnicards": "c687de56d89dc50c7643ef6787b64b2cc17da16b",
+    "omnitest_results": "16e2bc5a5b0d6580644fd187541f1b795171c5fc"
+  }
+}

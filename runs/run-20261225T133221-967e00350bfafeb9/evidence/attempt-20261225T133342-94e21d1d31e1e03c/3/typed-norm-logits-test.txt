@@ -1,1 +1,0 @@
-PASS typed norm/logits: FP32 values=2787 max_abs=0.0000006357828770120477; FP64 values=2787 max_abs=1.7763568394002505e-15; stable offsets/extremes, strided, running-state rollback, manual/autograd, SGD/AdamW, microbatches, FD, memory
