@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 4,
+  "run_id": "run-20261225T175345-00179199e6735868",
+  "source_sha": "27281e4401aed88be3795318e9814f788fb0cba1",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 12601,
+      "runner_reported_diagnostic": "execution_unqualified",
+      "runner_diagnostics": {
+        "code": "execution_unqualified",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 12601,
+        "p50": 12601,
+        "p90": 12601,
+        "max": 12601
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 4,
+        "p50": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 12520,
+        "p50": 12520,
+        "p90": 12520,
+        "max": 12520
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 966,
+        "p50": 966,
+        "p90": 966,
+        "max": 966
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 637,
+        "p50": 637,
+        "p90": 637,
+        "max": 637
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 67424256,
+        "p90": 67424256,
+        "max": 67424256
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 32,
+        "p50": 32,
+        "p90": 32,
+        "max": 32
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 13640,
+        "p50": 13640,
+        "p90": 13640,
+        "max": 13640
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
