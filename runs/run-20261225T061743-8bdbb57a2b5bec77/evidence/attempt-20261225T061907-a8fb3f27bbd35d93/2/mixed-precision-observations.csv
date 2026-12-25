@@ -1,0 +1,11 @@
+case,value
+payload_bytes_saved,2048
+independent_encode_inputs,13378
+fp16_non_nan_roundtrips,63490
+bf16_non_nan_roundtrips,65282
+gemm_strided_and_empty,1
+dense_precision_and_diff_modes,4
+native_dense_forward_dx_dw_parity,2
+nonfinite_gradient_skip,2
+mixed_tied_graph_unique_update,2
+checkpoint_precision_master_roundtrip,1

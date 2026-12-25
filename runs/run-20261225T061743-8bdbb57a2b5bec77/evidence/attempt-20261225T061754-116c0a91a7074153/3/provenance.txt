@@ -1,0 +1,18 @@
+cache_miss	319
+cache_size_kibibyte	4728
+direct_cache_hit	15
+local_storage_hit	86
+local_storage_miss	319
+preprocessed_cache_hit	71
+source_sha=399b72e5e0aa3431d261e5d7d5366b0095adda01
+architecture=x86_64
+os=Linux
+CPU(s):                                  8
+Model name:                              AMD EPYC 9354P 32-Core Processor
+Thread(s) per core:                      1
+Core(s) per socket:                      8
+Socket(s):                               1
+Nim Compiler Version 2.4.2 [Linux: amd64]
+git hash: b27dcb4f70883978e984e427cc24b64eeb7c875f
+active boot switches: -d:release
+cc (Debian 16.2.0-5) 16.2.0
