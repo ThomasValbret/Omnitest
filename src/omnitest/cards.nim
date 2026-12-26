@@ -610,7 +610,24 @@ proc configureProject*(root: string, store: Store, project: JsonNode, key, value
   if scan.cards.len == 0:
     result["hint"] = %"Ajouter les sources et une fiche omnicard.json ou testcard.md à la racine du projet."
 
-type PlanLauncher* = proc(card: Card, previous: string): JsonNode {.closure.}
+type
+  ConsentReader* = proc(prompt: string): string {.closure.}
+  PlanLauncher* = proc(card: Card, previous: string, consent: ConsentReader): JsonNode {.closure.}
+
+proc submissionUnchanged(before, after: seq[JsonNode]): bool =
+  ## Workers in an already admitted cohort may progress while consent waits.
+  ## A new submission, changed dependencies or a revived inactive run must
+  ## instead invalidate the old batch's scheduling decisions.
+  if before.len != after.len: return false
+  for i, old in before:
+    let current = after[i]
+    if common.getStr(old, "id") != common.getStr(current, "id") or
+        old{"card"} != current{"card"} or old{"project_record"} != current{"project_record"}:
+      return false
+    if common.getStr(old, "status") notin ["queued", "running", "prepared"] and
+        common.getStr(current, "status") in ["queued", "running", "prepared"]:
+      return false
+  true
 
 proc independentRecipe(card: Card): bool =
   card.fields{"recipe"} != nil and card.fields["recipe"].kind == JObject and
@@ -625,10 +642,44 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
     stderr.writeLine(label & " — " & message)
     result.failed = true
   if scan.cards.len == 0: return
-  let lock = acquireLock(root / "locks" / ("project-" & digest(name) & ".lock"))
+  let ownerPath = root / "locks" / ("project-" & digest(name) & ".lock")
+  let workerPath = root / "locks" / ("worker-" & digest(name) & ".lock")
+  var lock = acquireLock(ownerPath)
   defer: releaseLock(lock)
-  let worker = acquireLock(root / "locks" / ("worker-" & digest(name) & ".lock"))
+  var worker = acquireLock(workerPath)
   defer: releaseLock(worker)
+  var staleBatch = false
+  let consent: ConsentReader = proc(prompt: string): string =
+    # The receipt is already durable. Release both kernel leases *before*
+    # displaying the prompt. Never remove lock files or hold test capacity.
+    let beforeRuns = listRuns(store, name)
+    let beforeProject = getProject(store, name)
+    let beforeConfig = loadConfig(root)
+    staleBatch = true
+    releaseLock(worker)
+    worker = -1
+    releaseLock(lock)
+    lock = -1
+    stderr.write(prompt)
+    stderr.flushFile()
+    var answer: string
+    if not stdin.readLine(answer): answer = ""
+    # Only continue the same batch if its scheduling assumptions are intact.
+    # On a failed reacquisition the catch below stops the entire stale batch.
+    lock = acquireLock(ownerPath)
+    worker = acquireLock(workerPath)
+    if getProject(store, name) != beforeProject or loadConfig(root) != beforeConfig or
+        not submissionUnchanged(beforeRuns, listRuns(store, name)):
+      raise newException(OmniError, "La file ou la configuration a changé pendant l’attente. " &
+        "Consultez omnitest config et reprenez le plan explicitement.")
+    let current = scanCards(root, project, offline = offline, fetch = false)
+    if current.errors != scan.errors or current.cards.len != scan.cards.len:
+      raise newException(OmniError, "Les fiches ont changé pendant l’attente. Préparer ou reprendre explicitement.")
+    for i, old in scan.cards:
+      if old.fields != current.cards[i].fields:
+        raise newException(OmniError, "Les fiches ont changé pendant l’attente. Préparer ou reprendre explicitement.")
+    staleBatch = false
+    return answer
   let existing = listRuns(store, name)
   var activeNumbers: seq[int]
   var activeCohort: seq[string]
@@ -686,7 +737,7 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
       if card.fields.hasKey("recipe"):
         if launchPlan == nil or offline or provider.len > 0:
           raise newException(OmniError, "Confirmation interactive requise. Utilisez omnitest run " & label & " dans un terminal.")
-        run = launchPlan(card, previous)
+        run = launchPlan(card, previous, consent)
       else:
         run = prepareCard(root, store, project, card, previous, provider, offline, publish)
       if deps.len > 1:
@@ -717,3 +768,4 @@ proc queueCards*(root: string, store: Store, project: JsonNode, scan: CardScan,
     except CatchableError as error:
       result.failed = true
       stderr.writeLine(label & " — fiche " & $getInt(card.fields, "number") & " — " & error.msg)
+      if staleBatch: break
