@@ -1195,22 +1195,30 @@ proc main(): int =
               project = candidate
         if project == nil:
           raise newException(OmniError, "Aucun plan préparé avec ce numéro.")
+      var approved: JsonNode
       try:
         if flag(args, "cancel"):
           let cancelled = cancelPrepared(root, store, project, number)
           if flag(args, "json"): echo pretty(cancelled)
           else: echo "Fiche " & $number & " annulée avant autorisation. Plan et preuves conservés."
           return 0
-        let approved = approvePrepared(root, store, project, number, not flag(args, "no-publish"))
-        dispatchRun(root, store, approved)
-        let id = common.getStr(approved, "id")
-        if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
-        showRun(getRun(store, id), flag(args, "json"))
-        return 0
+        approved = approvePrepared(root, store, project, number, not flag(args, "no-publish"))
       except LockBusyError:
         raise newException(OmniError, "Projet réellement verrouillé. Si une ancienne commande attend " &
           "encore l’autorisation, interrompez-la dans son terminal (Ctrl+C), puis reprenez ce plan. " &
           "Sinon consultez omnitest ps. Ne supprimez pas les fichiers .lock.")
+      # Submission is already durable: never suggest a second approval if
+      # starting the controller races another legitimate project operation.
+      let id = common.getStr(approved, "id")
+      try: dispatchRun(root, store, approved)
+      except LockBusyError:
+        stderr.writeLine("Plan autorisé et soumis; démarrage différé. Reprise : omnitest resume " & id)
+        if not flag(args, "wait"):
+          showRun(getRun(store, id), flag(args, "json"))
+          return 0
+      if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
+      showRun(getRun(store, id), flag(args, "json"))
+      return 0
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     let id = common.getStr(run, "id")
     if run.hasKey("native"):
