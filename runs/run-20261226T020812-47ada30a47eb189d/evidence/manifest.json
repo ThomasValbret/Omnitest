@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/3/provenance.txt",
+      "bytes": 619,
+      "sha256": "26879618702cb24e8e41d20082bcbc66ceb1de3509b43c03db1c27487fb0730b"
+    },
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/3/typed-attention-observations.json",
+      "bytes": 71165,
+      "sha256": "aa3100730fdde5ef42e808a98c734e6c03500fc0507ff715ab88d65efbcf2c98"
+    },
+    {
+      "path": "attempt-20261226T020812-8565959b372dddde/3/typed-attention-test.txt",
+      "bytes": 3369,
+      "sha256": "c1f7a0e849afab1231dfa34322c518ac3223d6c28f77430396fa5f70240568b6"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/3/lot60-bias-trace.json",
+      "bytes": 330053,
+      "sha256": "a08a557157470de67a1cd34f4342373d366567fc30e7cc74ea7d3ec45639f38e"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/3/lot60-stage-trace.json",
+      "bytes": 286814,
+      "sha256": "8a9e6ec428ae0d70a9769abacc112acfb7246db31bdf2d32b63e80f672e75a3c"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/3/provenance.txt",
+      "bytes": 619,
+      "sha256": "d830c17f3c95ef898d63d616f3027bd7678d4ca64373cc66e2232a36cdef8367"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/3/typed-transformer-observations.json",
+      "bytes": 650176,
+      "sha256": "638b4f69150b6a34e3eef7e04d0340e702ce63834ef29e9089b12a7a587e01cb"
+    },
+    {
+      "path": "attempt-20261226T020838-b95f9bfad0c71b3a/3/typed-transformer-test.txt",
+      "bytes": 1536,
+      "sha256": "7de032663b735dde91c9ba581d478b205a8c51f93fc52f3477d50e551e654c41"
+    },
+    {
+      "path": "attempt-20261226T020857-59be578451de6aef/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261226T020857-59be578451de6aef/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261226T020857-59be578451de6aef/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261226T020857-59be578451de6aef/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "d1907bc135fa9e4a1616f9d53654d3b966c759f37faa55f6a91bffc5110a7924"
+    },
+    {
+      "path": "attempt-20261226T020857-59be578451de6aef/3/typed-attention-test.txt",
+      "bytes": 3369,
+      "sha256": "c1f7a0e849afab1231dfa34322c518ac3223d6c28f77430396fa5f70240568b6"
+    },
+    {
+      "path": "attempt-20261226T020923-086ff0ee22beb1a1/2/status.json",
+      "bytes": 54,
+      "sha256": "b7016c504748bfcf15eccf267004c0414e60dd51b7c838e213ef4190c1e27c1f"
+    },
+    {
+      "path": "attempt-20261226T020923-086ff0ee22beb1a1/2/typed-transformer-fixture.sha256",
+      "bytes": 104,
+      "sha256": "41f1e6d0a8dffeef87fd7e980861f841861238ca26c60dd04ec06adc2243b707"
+    },
+    {
+      "path": "attempt-20261226T020923-086ff0ee22beb1a1/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "41d97ce681947116c44adfe35482d0732fe14c1365b54c614d9cf2a22a5d9130"
+    },
+    {
+      "path": "attempt-20261226T020923-086ff0ee22beb1a1/3/typed-transformer-test.txt",
+      "bytes": 1537,
+      "sha256": "bf5820c0bf21a4806eb0b6cf7b666143ccc9a42a9cadbb5f3964680bb87b5fe2"
+    },
+    {
+      "path": "attempt-20261226T020940-01ed83804a26b0ec/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261226T020940-01ed83804a26b0ec/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261226T020940-01ed83804a26b0ec/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261226T020940-01ed83804a26b0ec/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "e127c31fdace2511290452223f777e8a23cf1033f67a257f55eeaedece0128ec"
+    },
+    {
+      "path": "attempt-20261226T020940-01ed83804a26b0ec/3/typed-attention-test.txt",
+      "bytes": 3369,
+      "sha256": "c1f7a0e849afab1231dfa34322c518ac3223d6c28f77430396fa5f70240568b6"
+    },
+    {
+      "path": "attempt-20261226T021007-2f044c4a14bdaf13/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261226T021007-2f044c4a14bdaf13/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261226T021007-2f044c4a14bdaf13/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261226T021007-2f044c4a14bdaf13/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "45e5c7a63d9b479547a3fd9431ce49a5e65ab092f35fc77b9d4855f1511e4ad2"
+    },
+    {
+      "path": "attempt-20261226T021007-2f044c4a14bdaf13/3/typed-attention-test.txt",
+      "bytes": 3369,
+      "sha256": "c1f7a0e849afab1231dfa34322c518ac3223d6c28f77430396fa5f70240568b6"
+    },
+    {
+      "path": "attempt-20261226T021039-f587b110527b2ec8/2/status.json",
+      "bytes": 52,
+      "sha256": "c7a0a6b36dd1d6fdee9db789547673a8f6a3958f2c27b7b9ab0d5eac021f0423"
+    },
+    {
+      "path": "attempt-20261226T021039-f587b110527b2ec8/2/typed-attention-fixture.sha256",
+      "bytes": 102,
+      "sha256": "590b477541d7674326372a72de5b86cf2dfcc5c8c72dc54c73e26017f187ee2f"
+    },
+    {
+      "path": "attempt-20261226T021039-f587b110527b2ec8/2/typed-attention-wide-fixture.sha256",
+      "bytes": 107,
+      "sha256": "0e60cb670423972af96e071bb9b8689d3b5b67a9824c318b26b99ea4d2dbc4cf"
+    },
+    {
+      "path": "attempt-20261226T021039-f587b110527b2ec8/3/provenance.txt",
+      "bytes": 614,
+      "sha256": "42e4c01d0f7715a4ccee486b81a65a3d8e52805fb8ca0f85f3184c28aac511cb"
+    },
+    {
+      "path": "attempt-20261226T021039-f587b110527b2ec8/3/typed-attention-test.txt",
+      "bytes": 3369,
+      "sha256": "c1f7a0e849afab1231dfa34322c518ac3223d6c28f77430396fa5f70240568b6"
+    },
+    {
+      "path": "attempt-20261226T021308-2541b09b24f9abbb/3/lot60-cpu-summary.json",
+      "bytes": 107456,
+      "sha256": "834bbf7e2fa4e8bec80eca25672ea3c9cbb1343ff969d835c496bb982ee490e8"
+    },
+    {
+      "path": "attempt-20261226T021308-2541b09b24f9abbb/3/lot60-cpu.csv",
+      "bytes": 851182,
+      "sha256": "a67bd40c86c2fdf38921113668140235239d6a49c27264eb323c49f869a6f0bf"
+    }
+  ],
+  "total_bytes": 2322693,
+  "levels": {
+    "2": {
+      "files": 19,
+      "status": "collected"
+    },
+    "3": {
+      "files": 20,
+      "status": "collected"
+    }
+  }
+}

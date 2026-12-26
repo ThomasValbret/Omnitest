@@ -1,0 +1,18 @@
+gqa_tied_rope_window dtFloat32 transactional cache peak=2080 bytes, checkpoint verified
+mha_untied_relu dtFloat32 transactional cache peak=2256 bytes, checkpoint verified
+gqa_multi_pair_rope dtFloat32 transactional cache peak=4944 bytes, checkpoint verified
+gqa_tied_rope_window dtFloat64 transactional cache peak=2576 bytes, checkpoint verified
+mha_untied_relu dtFloat64 transactional cache peak=3072 bytes, checkpoint verified
+gqa_multi_pair_rope dtFloat64 transactional cache peak=8304 bytes, checkpoint verified
+Ordered bias overflow replay and compensated tied embedding scatter dtFloat32 PASS
+Ordered bias overflow replay and compensated tied embedding scatter dtFloat64 PASS
+LM gradient policy FP32 n=1950 native MAE=8.473171735051462e-8 compensated MAE=8.412510746097809e-8 native max=0.0000014048203325067732 compensated max=0.0000015240296220575544
+LM gradient policy FP64 n=1950 native MAE=2.1326587379702411e-16 compensated MAE=2.073529409489009e-16 native max=3.3306690738754696e-15 compensated max=3.3306690738754696e-15
+FP32 values: 18065, max abs error: 0.000004452879576621882
+FP64 values: 18065, max abs error: 9.769962616701378e-15
+product residual witness f32 = -1.4901161e-8
+product residual witness f64 = -5.551115123125783e-17
+accurate contraction complete-cell parallel parity f32
+accurate contraction complete-cell parallel parity f64
+Real contraction tuning: independent rounded/accurate policies and failure cleanup PASS
+Real contraction tuning: independent rounded/accurate policies and failure cleanup PASS
