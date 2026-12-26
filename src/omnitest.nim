@@ -41,6 +41,8 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest <project> [--wait] [--new] [--offline] [--suite id] [--no-publish]
   omnitest run <project> [same manifest options, or --campaign id]
   omnitest resume <project-or-run-id> [--wait]
+  omnitest resume [project] <card-number> --approve [--wait] [--no-publish]
+  omnitest resume [project] <card-number> --cancel
   omnitest status [project-or-run-id] [--json]
   omnitest logs <project-or-run-id> [--follow]
   omnitest stop <project-or-run-id>
@@ -72,7 +74,8 @@ type Arguments = object
 
 proc parseArguments(values: seq[string]): Arguments =
   let booleans = ["wait", "new", "offline", "no-publish", "json", "declared", "follow",
-    "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all", "guide"]
+    "latest", "pending", "once", "enable", "linger", "help", "version", "check", "all", "guide",
+    "approve", "cancel"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
     "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
     "recipe", "budget-usd", "number", "approve-plan", "wait-seconds"]
@@ -160,7 +163,13 @@ proc validateArguments(args: Arguments) =
       allowed.add @["latest", "provider", "new", "offline", "suite", "campaign"]
   of "resume":
     minimum = 2; maximum = 2
-    allowed.add "wait"
+    if flag(args, "approve") or flag(args, "cancel"):
+      maximum = 3
+      if flag(args, "approve") and flag(args, "cancel"):
+        raise newException(OmniError, "Choisissez --approve ou --cancel, pas les deux.")
+      if flag(args, "approve"): allowed.add @["approve", "wait", "no-publish"]
+      else: allowed.add "cancel"
+    else: allowed.add "wait"
   of "logs", "view":
     minimum = 2; maximum = 2
     allowed.add "follow"
@@ -642,7 +651,7 @@ proc runCards(root: string, store: Store, args: Arguments): int =
       if allowManifest and not awaiting and pendingManifest(store, name, beforeScan = true).kind != JNull:
         return startProject(root, store, name, args)
       let approvalHint = "Plan en attente. Consulter omnitest config " & label &
-        " puis utiliser --approve-plan SHA256 pour approuver son lancement."
+        " puis utiliser omnitest resume " & label & " NUMERO --approve ou --cancel."
       let scan = scanCards(root, project, flag(args, "offline"))
       var hasRecipe = false
       for card in scan.cards:
@@ -1168,6 +1177,48 @@ proc main(): int =
     if flag(args, "json"): echo pretty(active)
   of "run": return runCards(root, store, args)
   of "resume":
+    if flag(args, "approve") or flag(args, "cancel"):
+      let raw = args.positional[^1]
+      if raw.len notin 1..9 or not raw.allCharsInSet(Digits) or parseInt(raw) < 1:
+        raise newException(OmniError, "Numéro de fiche attendu entre 1 et 999999999.")
+      let number = parseInt(raw)
+      var project: JsonNode
+      if args.positional.len == 3:
+        project = projectByName(root, store, args.positional[1], refresh = false)
+      else:
+        # A card number is not globally unique. Never guess a project.
+        for candidate in listProjects(store):
+          for draft in listPlans(root, store, common.getStr(candidate, "name")):
+            if getInt(draft, "number") == number:
+              if project != nil:
+                raise newException(OmniError, "Numéro ambigu. Précisez omnitest resume PROJET NUMERO.")
+              project = candidate
+        if project == nil:
+          raise newException(OmniError, "Aucun plan préparé avec ce numéro.")
+      var approved: JsonNode
+      try:
+        if flag(args, "cancel"):
+          let cancelled = cancelPrepared(root, store, project, number)
+          if flag(args, "json"): echo pretty(cancelled)
+          else: echo "Fiche " & $number & " annulée avant autorisation. Plan et preuves conservés."
+          return 0
+        approved = approvePrepared(root, store, project, number, not flag(args, "no-publish"))
+      except LockBusyError:
+        raise newException(OmniError, "Projet réellement verrouillé. Si une ancienne commande attend " &
+          "encore l’autorisation, interrompez-la dans son terminal (Ctrl+C), puis reprenez ce plan. " &
+          "Sinon consultez omnitest ps. Ne supprimez pas les fichiers .lock.")
+      # Submission is already durable: never suggest a second approval if
+      # starting the controller races another legitimate project operation.
+      let id = common.getStr(approved, "id")
+      try: dispatchRun(root, store, approved)
+      except LockBusyError:
+        stderr.writeLine("Plan autorisé et soumis; démarrage différé. Reprise : omnitest resume " & id)
+        if not flag(args, "wait"):
+          showRun(getRun(store, id), flag(args, "json"))
+          return 0
+      if flag(args, "wait"): return waitCampaign(root, store, id, flag(args, "json"))
+      showRun(getRun(store, id), flag(args, "json"))
+      return 0
     let run = selectRun(root, store, at(args, 1, "Campaign or project required"))
     let id = common.getStr(run, "id")
     if run.hasKey("native"):

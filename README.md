@@ -116,6 +116,40 @@ possible sans créer de commit de fusion. En cas de divergence, de changements l
 à préserver ou de campagne active, Omnitest conserve le dossier et affiche le motif.
 Avec `--all`, les autres projets continuent et le code de sortie vaut 2 en cas de blocage.
 
+## Reprendre une autorisation interrompue
+
+Le plan préparé est durable, mais son attente de consentement ne doit immobiliser
+ni le projet ni les workers. Une fois la question financière affichée, les
+verrous système sont libérés. Depuis un autre terminal :
+
+```bash
+omnitest config nimagent
+omnitest resume nimagent 542 --approve
+# ou, pour annuler seulement cette préparation :
+omnitest resume nimagent 542 --cancel
+```
+
+Le numéro seul est accepté s'il identifie un unique plan enregistré. En cas de
+doute, préciser le projet. L'approbation reprend le reçu existant sans
+préparation ni changement de plafond, et revalide l'empreinte, la révision,
+les ressources et la fiche générée. `--approve-plan SHA256` reste disponible
+pour une autorisation explicitement liée à l'empreinte. Une soumission déjà
+enregistrée ne peut pas être approuvée ou annulée une deuxième fois par ce
+parcours : utiliser son ID d'exécution.
+
+`--cancel` conserve le plan et ses preuves, enregistre l'annulation, sans
+créer d'exécution ni marquer la fiche terminée. Un nouveau `run` interactif
+sur une fiche publiée peut préparer une nouvelle tentative distincte.
+Une ancienne réponse interactive ne peut pas approuver une préparation
+annulée ou remplacée. Les changements de file ou de configuration pendant
+l'attente exigent une reprise explicite.
+
+Après mise à jour, les reçus historiques restent utilisables. Si un ancien
+processus garde effectivement le verrou en attendant `oui/N`, interrompre
+ce processus dans son terminal (Ctrl+C) avant de reprendre le plan. Un verrou
+détenu par un worker actif ne peut pas être forcé. Ne jamais effacer les
+fichiers .lock : cela ne libère pas un verrou flock détenu.
+
 ## Gérer les projets et les fiches
 
 ```bash
@@ -218,6 +252,8 @@ omnitest setup --root /home/work \
 | Exécuter les fiches numérotées des projets enregistrés | `omnitest run` |
 | Préparer la recette du projet, puis examiner le plan | `omnitest prepare NOM` puis `omnitest config NOM` |
 | Approuver et démarrer un plan précis | `omnitest run NOM --approve-plan EMPREINTE_SHA256` |
+| Reprendre le plan préparé d’une fiche | `omnitest resume NOM NUMERO --approve` |
+| Annuler une préparation jamais soumise | `omnitest resume NOM NUMERO --cancel` |
 | Reprendre la campagne en attente d’un projet, sinon lancer ses fiches ou, à défaut, son manifeste | `omnitest run NOM` |
 | Utiliser le manifeste même si le projet contient des fiches | `omnitest NOM` |
 | Sélectionner une suite classique ou une campagne native | `omnitest run NOM --suite ID` ou `omnitest run NOM --campaign ID` |

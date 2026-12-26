@@ -136,6 +136,22 @@ proc receipts(root, name: string): seq[JsonNode] =
     result.add record
   result.sort(proc(a, b: JsonNode): int = cmp(getInt(a, "number"), getInt(b, "number")))
 
+proc cancellationPath(record: JsonNode): string =
+  let output = common.getStr(record, "output")
+  safePath(parentDir(output), output.lastPathPart & "-cancelled.json")
+
+proc cancellation(record: JsonNode): JsonNode =
+  let path = cancellationPath(record)
+  if symlinkExists(path) or dirExists(path):
+    refuse("Marqueur d’annulation invalide. Conservez les preuves.")
+  if not fileExists(path): return nil
+  result = readProtocolJson(path)
+  for key in ["project", "number", "plan_sha256", "output"]:
+    if result{key} != record{key}:
+      refuse("Marqueur d’annulation incompatible avec le plan préparé.")
+  if common.getStr(result, "cancelled_at").len == 0:
+    refuse("Marqueur d’annulation incomplet.")
+
 proc summary(record: JsonNode): JsonNode =
   result = newJObject()
   for key in ["project", "number", "source_sha", "plan_sha256", "output",
@@ -151,7 +167,9 @@ proc listPlans*(root: string, store: Store, name: string): JsonNode =
   let runs = listRuns(store, name)
   for record in records:
     let item = summary(record)
-    item["status"] = %"awaiting_approval"
+    let cancelled = cancellation(record)
+    item["status"] = %(if cancelled == nil: "awaiting_approval" else: "cancelled")
+    if cancelled != nil: item["cancelled_at"] = cancelled["cancelled_at"]
     for run in runs:
       if run.hasKey("card") and common.getStr(run["card"], "plan_sha256") == common.getStr(record, "plan_sha256"):
         item["status"] = run["status"]
@@ -260,7 +278,7 @@ proc prepareLocked(root: string, store: Store, project: JsonNode,
   for old in receipts(root, name):
     let sameCard = if binding == nil: not old.hasKey("card_fields")
       else: old.hasKey("card_fields") and old["card_fields"] == binding
-    if sameCard and old["recipe"] == recipe and common.getStr(old, "path") == path and
+    if cancellation(old) == nil and sameCard and old["recipe"] == recipe and common.getStr(old, "path") == path and
         common.getStr(old, "source_ref") == reference and
         common.getStr(old, "source_sha") == sha and common.getStr(old, "budget_usd") == budget and
         common.getStr(old, "key_file") == key and (n == 0 or n == getInt(old, "number")):
@@ -425,6 +443,8 @@ proc approveLocked(root: string, store: Store, project: JsonNode, fingerprint: s
       if selected != nil: refuse("Plusieurs dossiers correspondent au même plan. Lancement refusé.")
       selected = record
   if selected == nil: refuse("Aucun plan préparé avec cette empreinte pour ce projet.")
+  if cancellation(selected) != nil:
+    refuse("Ce plan a été annulé avant autorisation. Préparez une nouvelle tentative.")
   requireRecipeCapacity(root, project, selected["recipe"])
   let sha = common.getStr(selected, "source_sha")
   let reference = common.getStr(selected, "source_ref")
@@ -472,9 +492,42 @@ proc approvePlan*(root: string, store: Store, project: JsonNode, fingerprint: st
   withProjectLocks(root, name):
     return approveLocked(root, store, project, fingerprint, publish)
 
+proc numberedPlan(root, name: string, number: int): JsonNode =
+  for record in receipts(root, name):
+    if getInt(record, "number") == number:
+      return record
+  refuse("Aucun plan préparé pour cette fiche. Consultez omnitest config.")
+
+proc approvePrepared*(root: string, store: Store, project: JsonNode, number: int,
+                      publish: bool): JsonNode =
+  let name = common.getStr(project, "name")
+  withProjectLocks(root, name):
+    let selected = numberedPlan(root, name, number)
+    return approveLocked(root, store, project, common.getStr(selected, "plan_sha256"), publish)
+
+proc cancelPrepared*(root: string, store: Store, project: JsonNode, number: int): JsonNode =
+  ## Only a never-submitted plan can be cancelled by this command. Preserve
+  ## the frozen receipt, plan, artifacts and lock inode; do not make a run.
+  let name = common.getStr(project, "name")
+  withProjectLocks(root, name):
+    let selected = numberedPlan(root, name, number)
+    let fingerprint = common.getStr(selected, "plan_sha256")
+    for run in listRuns(store, name):
+      if run.hasKey("card") and common.getStr(run["card"], "plan_sha256") == fingerprint:
+        refuse("Ce plan a déjà été soumis. Utilisez status, stop ou resume avec son ID.")
+    var marker = cancellation(selected)
+    if marker == nil:
+      marker = %*{"project": name, "number": number, "plan_sha256": fingerprint,
+                  "output": selected["output"], "cancelled_at": nowIso()}
+      writeJson(cancellationPath(selected), marker)
+    result = summary(selected)
+    result["status"] = %"cancelled"
+    result["cancelled_at"] = marker["cancelled_at"]
+
 proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bool): PlanLauncher =
-  ## queueCards keeps both project locks from selection through submission.
-  return proc(card: Card, previous: string): JsonNode =
+  ## Preparation and submission hold both project locks. ConsentReader drops
+  ## them only during human input and revalidates the batch on return.
+  return proc(card: Card, previous: string, consent: ConsentReader): JsonNode =
     let fields = card.fields
     let number = $getInt(fields, "number")
     let budget = common.getStr(fields, "budget_usd")
@@ -511,13 +564,12 @@ proc interactivePlan*(root: string, store: Store, project: JsonNode, publish: bo
     if prepared.hasKey("jobs"): stderr.writeLine("Essais  " & $getInt(prepared, "jobs"))
     if prepared.hasKey("max_posts"): stderr.writeLine("Requêtes au maximum  " & $getInt(prepared, "max_posts"))
     stderr.writeLine("Plan  " & $(%(output / "plan.json")))
-    if budget.len > 0:
-      stderr.writeLine("Plafond  " & budget & " USD")
-      stderr.write("Autoriser les tests payants de ce plan ? [oui/N] ")
-    else:
-      stderr.write("Aucun plafond déclaré. Autoriser l’exécution de ce plan ? [oui/N] ")
-    stderr.flushFile()
-    var answer: string
-    if not stdin.readLine(answer) or answer.strip.toLowerAscii notin ["oui", "o", "yes", "y"]:
+    if budget.len > 0: stderr.writeLine("Plafond  " & budget & " USD")
+    stderr.writeLine("Plan conservé sans verrou pendant l’attente. Reprise : omnitest resume " &
+      projectLabel(project) & " " & number & " --approve | --cancel")
+    let prompt = if budget.len > 0: "Autoriser les tests payants de ce plan ? [oui/N] "
+      else: "Aucun plafond déclaré. Autoriser l’exécution de ce plan ? [oui/N] "
+    let answer = consent(prompt)
+    if answer.strip.toLowerAscii notin ["oui", "o", "yes", "y"]:
       refuse("Lancement annulé. Le plan est conservé sans autorisation.")
     return approveLocked(root, store, project, sha, publish, previous, fields, prepared)

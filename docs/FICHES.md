@@ -324,6 +324,25 @@ la soumission. Une publication peut être reprise sans rejouer les tests.
 
 ## Campagnes avec approbation
 
+Une préparation déjà enregistrée peut être reprise depuis un autre terminal,
+sans refaire la préparation :
+
+```bash
+omnitest resume PROJET NUMERO --approve
+omnitest resume PROJET NUMERO --cancel
+```
+
+Utiliser le numéro seul uniquement si le plan est unique parmi les projets.
+L'attente interactive ne conserve plus les verrous projet/worker. La reprise
+approbatrice passe par la même validation de l'empreinte, du budget, de la
+source et de la fiche générée que `--approve-plan SHA256`. L'annulation est
+réservée aux plans jamais soumis ; elle conserve leurs fichiers et interdit
+leur soumission ultérieure sans nouvelle préparation. Une fiche publiée
+peut être préparée de nouveau lors d'un nouveau `run` interactif, sans
+réutiliser le dossier annulé. Les campagnes déjà soumises conservent leur
+parcours historique `resume ID`, `stop ID` et, lorsque permis, `abandon ID`.
+
+
 Pour des essais payants ou une opération qui exige une validation humaine, une recette
 sépare la préparation locale du lancement. `omnitest plan NOM` conserve sa fonction de
 consultation des manifestes. `omnitest prepare NOM` exécute du code du projet et peut

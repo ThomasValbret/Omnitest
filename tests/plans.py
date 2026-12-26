@@ -1,5 +1,6 @@
 """Approval boundaries with a local, scripted runner. No network or live key."""
 import hashlib
+import fcntl
 import json
 import os
 import pty
@@ -397,6 +398,96 @@ class Plans(unittest.TestCase):
         self.assertEqual(json.loads(self.cli('run','demo','--json').stdout),[])
         done,=json.loads(self.cli('status','--json').stdout)
         self.assertEqual((done['card_number'],done['status']), (22,'passed'))
+
+    def test_pending_prompt_holds_no_project_or_worker_lock_and_can_cancel(self):
+        self.install_card()
+        frozen = []
+        def cancel_from_other_terminal():
+            draft, = json.loads(self.cli('config','demo').stdout)['plans']
+            self.assertEqual(draft['status'], 'awaiting_approval')
+            folder = Path(draft['output'])
+            frozen.append((folder, (folder/'plan.json').read_bytes(), draft['plan_sha256']))
+            locks = list((self.state/'locks').glob('project-*.lock')) + list((self.state/'locks').glob('worker-*.lock'))
+            self.assertGreaterEqual(len(locks), 2)
+            for path in locks:
+                with path.open('rb') as fd:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            cancelled = json.loads(self.cli('resume','demo','22','--cancel','--json').stdout)
+            self.assertEqual(cancelled['status'], 'cancelled')
+            self.assertEqual(cancelled['plan_sha256'], draft['plan_sha256'])
+            again = json.loads(self.cli('resume','22','--cancel','--json').stdout)
+            self.assertEqual(again['cancelled_at'], cancelled['cancelled_at'])
+        # An answer on a stale terminal must not authorize the cancelled plan.
+        self.terminal_run('oui',code=2,change=cancel_from_other_terminal)
+        folder, original, fingerprint = frozen[0]
+        self.assertEqual((folder/'plan.json').read_bytes(), original)
+        self.assertFalse((folder/'generated').exists())
+        self.assertFalse((folder/'launched').exists())
+        self.assertEqual(json.loads(self.cli('status','--json').stdout), [])
+        self.cli('resume','demo','22','--approve',code=2)
+        self.cli('run','demo','--approve-plan',fingerprint,code=2)
+        self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['status'], 'cancelled')
+        # A fresh explicit run can prepare a new attempt; the old bytes survive.
+        self.terminal_run('non',code=2)
+        new, = json.loads(self.cli('config','demo').stdout)['plans']
+        self.assertEqual(new['status'], 'awaiting_approval')
+        self.assertNotEqual(new['output'], str(folder))
+        self.assertEqual((folder/'plan.json').read_bytes(), original)
+
+    def test_pending_prompt_can_be_approved_once_from_another_terminal(self):
+        self.install_card()
+        def approve_from_other_terminal():
+            draft, = json.loads(self.cli('config','demo').stdout)['plans']
+            self.assertEqual(draft['status'], 'awaiting_approval')
+            self.cli('resume','22','--approve','--cancel',code=2)
+            self.cli('resume','22','--cancel','--wait',code=2)
+            self.cli('resume','demo','23','--approve',code=2)
+            approved = json.loads(self.cli('resume','22','--approve','--wait','--no-publish','--json').stdout)
+            self.assertEqual(approved['status'],'passed')
+        self.terminal_run('oui',code=2,change=approve_from_other_terminal)
+        draft, = json.loads(self.cli('config','demo').stdout)['plans']
+        out = Path(draft['output'])
+        self.assertEqual((out/'launched').read_text().splitlines(), ['started'])
+        self.cli('resume','22','--approve',code=2)
+        self.cli('resume','demo','22','--cancel',code=2)
+        self.assertEqual(len(json.loads(self.cli('status','--json').stdout)), 1)
+
+    def test_legacy_lock_holder_is_not_forcibly_unlocked(self):
+        draft = self.prepare()
+        number = str(draft['number'])
+        original = (self.output/'plan.json').read_bytes()
+        owner, = list((self.state/'locks').glob('project-*.lock'))
+        inode = owner.stat().st_ino
+        with owner.open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for action in ('--approve', '--cancel'):
+                refused = self.cli('resume','demo',number,action,code=2)
+                self.assertIn('réellement verrouillé', refused.stderr)
+                self.assertIn('Ctrl+C', refused.stderr)
+            self.assertEqual(owner.stat().st_ino, inode)
+            self.assertFalse((self.output/'generated').exists())
+            self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['status'],
+                             'awaiting_approval')
+        self.assertEqual((self.output/'plan.json').read_bytes(), original)
+        cancelled = json.loads(self.cli('resume','demo',number,'--cancel','--json').stdout)
+        self.assertEqual(cancelled['status'], 'cancelled')
+        self.assertEqual(owner.stat().st_ino, inode)
+        self.assertEqual(json.loads(self.cli('status','--json').stdout), [])
+
+    def test_numbered_approval_of_existing_receipt_and_tamper_refusal(self):
+        draft = self.prepare()
+        number = str(draft['number'])
+        path = self.output/'plan.json'
+        original = path.read_bytes()
+        modified = json.loads(original)
+        modified['budget_usd_micros'] += 1
+        path.write_text(json.dumps(modified))
+        self.cli('resume','demo',number,'--approve',code=2)
+        self.assertFalse((self.output/'generated').exists())
+        path.write_bytes(original)
+        approved = json.loads(self.cli('resume','demo',number,'--approve','--wait','--no-publish','--json').stdout)
+        self.assertEqual(approved['status'],'passed')
+        self.assertEqual((self.output/'launched').read_text().splitlines(), ['started'])
 
     def test_changed_budget_after_refusal_replaces_only_the_unsubmitted_draft(self):
         self.options.pop('generator')
