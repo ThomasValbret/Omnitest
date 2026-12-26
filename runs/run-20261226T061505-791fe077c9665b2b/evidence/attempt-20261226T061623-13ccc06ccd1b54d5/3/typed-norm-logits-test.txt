@@ -1,0 +1,3 @@
+Frozen normalization projection FP32: rounded=0.0 precise=-3.973643e-8 exact=-3.973643e-8
+Frozen normalization projection FP64: rounded=0.0 precise=-7.401486830834377e-17 exact=-7.401486830834377e-17
+PASS typed norm/logits: FP32 values=3315 max_abs=0.0000006357828770120477; FP64 values=3315 max_abs=1.7763568394002505e-15; stable offsets/extremes, strided, running-state rollback, manual/autograd, SGD/AdamW, microbatches, FD, memory

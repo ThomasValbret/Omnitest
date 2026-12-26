@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "mode": "lm-bench",
+  "scope": "Paired alternating order; raw timing, no speed gate. Context peak is cumulative high-water, not RSS or marginal allocation.",
+  "geometries": [
+    {
+      "dtype": "f32",
+      "threads": "1",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        10.301737500000002,
+        14.3631155,
+        9.290593000000001,
+        14.365351
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.4335889741983132,
+        0.9330593796997246,
+        1.3940944819078762
+      ],
+      "cumulative_peak_bytes": 459760
+    },
+    {
+      "dtype": "f32",
+      "threads": "1",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        43.138848,
+        47.356202999999994,
+        42.876894500000006,
+        46.9053525
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.1106200176910215,
+        0.9773869240712456,
+        1.077888200734999
+      ],
+      "cumulative_peak_bytes": 4390256
+    },
+    {
+      "dtype": "f32",
+      "threads": "4",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        7.2048585,
+        8.869917000000001,
+        6.4742225,
+        8.055781
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.2726402685387723,
+        0.9228429772547696,
+        1.1776643704979293
+      ],
+      "cumulative_peak_bytes": 459760
+    },
+    {
+      "dtype": "f32",
+      "threads": "4",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        30.432806499999998,
+        31.180231499999998,
+        27.4385285,
+        31.1979465
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.0525592902632037,
+        0.9278487015221242,
+        1.0310841622978084
+      ],
+      "cumulative_peak_bytes": 4390256
+    },
+    {
+      "dtype": "f32",
+      "threads": "8",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        5.8438835000000005,
+        7.0512265,
+        5.910499,
+        6.857433
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.1933873951447949,
+        0.9348931360087683,
+        1.201265476907298
+      ],
+      "cumulative_peak_bytes": 459760
+    },
+    {
+      "dtype": "f32",
+      "threads": "8",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        27.718697,
+        30.0468895,
+        29.328995,
+        29.5127935
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.0537701077755532,
+        1.010656617715369,
+        1.0954323656330935
+      ],
+      "cumulative_peak_bytes": 4390256
+    },
+    {
+      "dtype": "f64",
+      "threads": "1",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        13.7139965,
+        16.2597165,
+        15.157092,
+        18.1805305
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.1417397170005348,
+        1.0230020445104766,
+        1.212020168182741
+      ],
+      "cumulative_peak_bytes": 918512
+    },
+    {
+      "dtype": "f64",
+      "threads": "1",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        49.2672705,
+        52.1416015,
+        49.509794,
+        52.069666
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.0560620428813068,
+        1.0129022408253714,
+        1.0242779857427105
+      ],
+      "cumulative_peak_bytes": 8774896
+    },
+    {
+      "dtype": "f64",
+      "threads": "4",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        7.893268,
+        8.8154015,
+        7.648688999999999,
+        8.578292999999999
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.1038622716127668,
+        0.9860974604927553,
+        1.0459456894121786
+      ],
+      "cumulative_peak_bytes": 918512
+    },
+    {
+      "dtype": "f64",
+      "threads": "4",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        31.165397,
+        31.306728,
+        29.704541499999998,
+        29.7637465
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.0358006477284716,
+        1.0026378544130854,
+        0.9754245442602207
+      ],
+      "cumulative_peak_bytes": 8774896
+    },
+    {
+      "dtype": "f64",
+      "threads": "8",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "predict",
+      "median_ms": [
+        10.573086499999999,
+        10.19647,
+        9.188396000000001,
+        10.1276045
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.0393076826363883,
+        0.9268773940007957,
+        0.9980585537121571
+      ],
+      "cumulative_peak_bytes": 918512
+    },
+    {
+      "dtype": "f64",
+      "threads": "8",
+      "d": "256",
+      "hidden": "384",
+      "context": "32",
+      "layers": "2",
+      "heads": "4",
+      "kv_heads": "2",
+      "vocab": "128",
+      "mode": "train",
+      "median_ms": [
+        30.7428305,
+        32.202431000000004,
+        31.373479,
+        34.021307
+      ],
+      "paired_slowdown": [
+        1.0,
+        1.050460853155919,
+        1.0173900173345594,
+        1.1306769976559379
+      ],
+      "cumulative_peak_bytes": 8774896
+    }
+  ]
+}
