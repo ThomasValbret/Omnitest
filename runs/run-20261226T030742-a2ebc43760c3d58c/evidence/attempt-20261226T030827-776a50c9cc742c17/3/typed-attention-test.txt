@@ -1,0 +1,37 @@
+FP32 coefficients checked: 3429 max abs: 9.309939402735168e-8
+FP64 coefficients checked: 3429 max abs: 2.220446049250313e-16
+Attention gradient policy FP32 n=823 native MAE=4.4452267222540624e-9 compensated MAE=4.053870654473009e-9 native max=8.182244015664253e-8 compensated max=8.866997891487927e-8
+Attention gradient policy FP64 n=823 native MAE=8.7816959021891e-18 compensated MAE=7.706410732686598e-18 native max=2.220446049250313e-16 compensated max=2.220446049250313e-16
+Typed attention: Decimal, autograd, views, KV lifecycle, allocation rollback and worker repeatability PASS
+wide wide64_gqa_window FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide128_mqa_tail FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide64_mha_offset FP32: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+score overflow replay/rejection FP32 PASS
+compensated cancellation and adaptive launch FP32 PASS
+wide wide64_gqa_window FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide128_mqa_tail FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+wide wide64_mha_offset FP64: ordered ISA, full VJP parity, oracle, strides, pages and tails PASS
+score overflow replay/rejection FP64 PASS
+compensated cancellation and adaptive launch FP64 PASS
+Exact cancellation dQ/dK/dV, bounded correction, strided fallback, overflow and budget FP32 PASS
+Exact cancellation dQ/dK/dV, bounded correction, strided fallback, overflow and budget FP64 PASS
+Wide FP32 Decimal coefficients checked: 47664 max abs: 0.00000017066038593416266
+Wide FP64 Decimal coefficients checked: 47664 max abs: 3.885780586188048e-16
+Real backward tuning: isolated window keys, completed trials, stable selection and explicit bypass PASS
+Real backward tuning: isolated window keys, completed trials, stable selection and explicit bypass PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/4/1 65x129 64/67 FP32 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 2/4/2 37x137 65/64 FP32 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/4/2 33x131 128/64 FP32 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/3/3 7x19 3/5 FP32 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/2/1 5x7 5/3 FP32 PASS
+Automatic split, accounted fallback/rollback, zero-probability overflow and retry PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/4/1 65x129 64/67 FP64 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 2/4/2 37x137 65/64 FP64 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/4/2 33x131 128/64 FP64 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/3/3 7x19 3/5 FP64 PASS
+Split schedule bitwise, multi-wave, both accumulations, masks, KV/head strides, cap: 1/2/1 5x7 5/3 FP64 PASS
+Automatic split, accounted fallback/rollback, zero-probability overflow and retry PASS
+Joint ISA/layout tuning, bounded recheck, native score tails and retry PASS
+Joint ISA/layout tuning, bounded recheck, native score tails and retry PASS
+Sparse masked staging, dense control, delta native parity and exact writes PASS
+Sparse masked staging, dense control, delta native parity and exact writes PASS
