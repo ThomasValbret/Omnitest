@@ -4,6 +4,7 @@ import std/[json, os, strutils, algorithm]
 
 const FrozenRecipeKit = staticRead("adapters/recipe_kit.py")
 const RecipeKitFile = "omnitest-recipe-kit.py"
+const LegacyApprovalLock = staticRead("adapters/legacy_approval_lock.py")
 import ./[common, cards, cardspec, campaign_protocol, storage, projects, selfupdate]
 import ./updates, ./capacity
 import ./backends/tmux
@@ -497,6 +498,34 @@ proc numberedPlan(root, name: string, number: int): JsonNode =
     if getInt(record, "number") == number:
       return record
   refuse("Aucun plan préparé pour cette fiche. Consultez omnitest config.")
+
+proc unlockPrepared*(root: string, store: Store, project: JsonNode, number: int,
+                     selector, terminatePid: string): tuple[report: JsonNode, code: int] =
+  ## The historical launcher may itself own both locks, so a normal
+  ## withProjectLocks would fail here. The fixed Linux helper authenticates
+  ## the existing kernel lock inodes and rechecks the read-only run registry.
+  ## Only an explicit PID can authorize termination; no runner is launched.
+  let name = common.getStr(project, "name")
+  let selected = numberedPlan(root, name, number)
+  if cancellation(selected) != nil:
+    refuse("Ce plan est déjà annulé. Aucune intervention sur un processus.")
+  verify(selected)
+  let aliases = if project.hasKey("index_aliases"): strings(project["index_aliases"]) else: newSeq[string]()
+  let selectors = @[name, projectLabel(project), common.getStr(project,"path"), selector] & aliases
+  let checked = runCmd(@["python3", "-I", "-S", "-c", LegacyApprovalLock,
+    root, name, $(%aliases), $(%selectors), $number, common.getStr(selected,"plan_sha256"),
+    getAppFilename(), terminatePid], env = nativeProtocolEnvironment(), timeoutSec = 20)
+  if checked.code notin [0,2]:
+    refuse("Inspection des verrous indisponible. Aucun déverrouillage confirmé.")
+  try: result.report = parseJson(checked.output)
+  except CatchableError: refuse("Diagnostic des verrous invalide. Aucun déverrouillage confirmé.")
+  if result.report.kind != JObject or common.getStr(result.report,"project") != name or
+      getInt(result.report,"number") != number or
+      common.getStr(result.report,"plan_sha256") != common.getStr(selected,"plan_sha256"):
+    refuse("Diagnostic des verrous incompatible avec le plan préparé.")
+  if (checked.code == 0) != (common.getStr(result.report,"status") == "unlocked"):
+    refuse("État des verrous non confirmé.")
+  result.code = checked.code
 
 proc approvePrepared*(root: string, store: Store, project: JsonNode, number: int,
                       publish: bool): JsonNode =
