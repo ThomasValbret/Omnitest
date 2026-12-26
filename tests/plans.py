@@ -452,6 +452,28 @@ class Plans(unittest.TestCase):
         self.cli('resume','demo','22','--cancel',code=2)
         self.assertEqual(len(json.loads(self.cli('status','--json').stdout)), 1)
 
+    def test_legacy_lock_holder_is_not_forcibly_unlocked(self):
+        draft = self.prepare()
+        number = str(draft['number'])
+        original = (self.output/'plan.json').read_bytes()
+        owner, = list((self.state/'locks').glob('project-*.lock'))
+        inode = owner.stat().st_ino
+        with owner.open('rb') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            for action in ('--approve', '--cancel'):
+                refused = self.cli('resume','demo',number,action,code=2)
+                self.assertIn('réellement verrouillé', refused.stderr)
+                self.assertIn('Ctrl+C', refused.stderr)
+            self.assertEqual(owner.stat().st_ino, inode)
+            self.assertFalse((self.output/'generated').exists())
+            self.assertEqual(json.loads(self.cli('config','demo').stdout)['plans'][0]['status'],
+                             'awaiting_approval')
+        self.assertEqual((self.output/'plan.json').read_bytes(), original)
+        cancelled = json.loads(self.cli('resume','demo',number,'--cancel','--json').stdout)
+        self.assertEqual(cancelled['status'], 'cancelled')
+        self.assertEqual(owner.stat().st_ino, inode)
+        self.assertEqual(json.loads(self.cli('status','--json').stdout), [])
+
     def test_numbered_approval_of_existing_receipt_and_tamper_refusal(self):
         draft = self.prepare()
         number = str(draft['number'])
