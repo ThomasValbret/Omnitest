@@ -1,0 +1,1089 @@
+{
+  "schema": 1,
+  "mode": "decode66",
+  "seed": 43,
+  "samples": 2880,
+  "scope": "Decode precise default vs opt-in AVX2 FP32 policy, two replicas each, FP64 unchanged control; no prefill timing or PyTorch comparison.",
+  "geometries": [
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.20337650000000002,
+        0.202469125,
+        0.20201924999999998,
+        0.201812875
+      ],
+      "speedup": 1.0023862689353256,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.01241349663017231,
+      "small_aa_abs_log": 0.010848925181816455,
+      "cumulative_peak_bytes": 36400
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.249972375,
+        0.2493785,
+        0.253576125,
+        0.25205737500000003
+      ],
+      "speedup": 0.9867198988177048,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.011713745647542115,
+      "small_aa_abs_log": 0.02348085947984499,
+      "cumulative_peak_bytes": 135568
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.36753775,
+        0.39142937499999997,
+        0.362715125,
+        0.381520125
+      ],
+      "speedup": 1.0316170883655063,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.0691338732450553,
+      "small_aa_abs_log": 0.05630129194206984,
+      "cumulative_peak_bytes": 532240
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.169734875,
+        0.186069875,
+        0.18354275,
+        0.170709875
+      ],
+      "speedup": 1.013195533450767,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.028994051231940272,
+      "small_aa_abs_log": 0.031263607915828814,
+      "cumulative_peak_bytes": 36400
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.224764375,
+        0.209926625,
+        0.23536325,
+        0.220733
+      ],
+      "speedup": 0.9757037930742107,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.07706810664888072,
+      "small_aa_abs_log": 0.03911726723433011,
+      "cumulative_peak_bytes": 135568
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.37873049999999997,
+        0.379700375,
+        0.40793575000000004,
+        0.38493675
+      ],
+      "speedup": 0.9501661981612288,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.03197525208310512,
+      "small_aa_abs_log": 0.096822877546559,
+      "cumulative_peak_bytes": 532240
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.2155405,
+        0.21675675,
+        0.21040912499999997,
+        0.210353
+      ],
+      "speedup": 0.9828043031410835,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.03970289774286286,
+      "small_aa_abs_log": 0.05682137587973314,
+      "cumulative_peak_bytes": 36400
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.235369625,
+        0.239233375,
+        0.228010875,
+        0.23617475
+      ],
+      "speedup": 1.0206780730861245,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.0585632273715834,
+      "small_aa_abs_log": 0.05419050596117421,
+      "cumulative_peak_bytes": 135568
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.40543575,
+        0.392570375,
+        0.37899150000000004,
+        0.37207775
+      ],
+      "speedup": 1.035209410412751,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.08945880797924327,
+      "small_aa_abs_log": 0.08211235395730664,
+      "cumulative_peak_bytes": 532240
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.09606775,
+        0.096086375,
+        0.089563875,
+        0.096158875
+      ],
+      "speedup": 1.0253482649946872,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.04077914923908808,
+      "small_aa_abs_log": 0.07026530263346814,
+      "cumulative_peak_bytes": 71216
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.137199625,
+        0.13866062499999998,
+        0.14122825,
+        0.143772
+      ],
+      "speedup": 0.9638201306643605,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.047872567472695485,
+      "small_aa_abs_log": 0.04318438353431285,
+      "cumulative_peak_bytes": 268688
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.30982937499999996,
+        0.319786875,
+        0.333314625,
+        0.327997
+      ],
+      "speedup": 0.9918336489333215,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.07791068891910682,
+      "small_aa_abs_log": 0.09695697279315774,
+      "cumulative_peak_bytes": 1058576
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.08929862499999999,
+        0.09509524999999999,
+        0.096772625,
+        0.09088125
+      ],
+      "speedup": 0.9734727275727261,
+      "wins": 3,
+      "legacy_aa_abs_log": 0.131200876171077,
+      "small_aa_abs_log": 0.056512981755227204,
+      "cumulative_peak_bytes": 71216
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.1328145,
+        0.11986325,
+        0.14460574999999998,
+        0.135202
+      ],
+      "speedup": 0.9542163140823436,
+      "wins": 2,
+      "legacy_aa_abs_log": 0.0745328726398922,
+      "small_aa_abs_log": 0.09944972753007017,
+      "cumulative_peak_bytes": 268688
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.273730125,
+        0.253111125,
+        0.317822,
+        0.283285125
+      ],
+      "speedup": 0.9022076624690059,
+      "wins": 3,
+      "legacy_aa_abs_log": 0.05577487604596526,
+      "small_aa_abs_log": 0.06580616954317187,
+      "cumulative_peak_bytes": 1058576
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "8",
+      "median_ms": [
+        0.08381125,
+        0.08625237499999999,
+        0.083486125,
+        0.080643625
+      ],
+      "speedup": 1.0131626519585286,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.05302661384152797,
+      "small_aa_abs_log": 0.061425001743502745,
+      "cumulative_peak_bytes": 71216
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "32",
+      "median_ms": [
+        0.137608125,
+        0.144478375,
+        0.139023125,
+        0.136422125
+      ],
+      "speedup": 1.0122940718373488,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.06196741585599122,
+      "small_aa_abs_log": 0.028464280747297448,
+      "cumulative_peak_bytes": 268688
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "64",
+      "prefix": "128",
+      "median_ms": [
+        0.29454025,
+        0.31750212499999997,
+        0.30468300000000004,
+        0.302560625
+      ],
+      "speedup": 1.0151729687000663,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.14323773632770026,
+      "small_aa_abs_log": 0.14373274918032425,
+      "cumulative_peak_bytes": 1058576
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.229572,
+        0.234035875,
+        0.236815875,
+        0.2326495
+      ],
+      "speedup": 1.0101960908690852,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.09867187374544223,
+      "small_aa_abs_log": 0.06134574541637611,
+      "cumulative_peak_bytes": 69168
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.274122625,
+        0.266899875,
+        0.291652875,
+        0.282184
+      ],
+      "speedup": 0.9554476237761125,
+      "wins": 3,
+      "legacy_aa_abs_log": 0.0933096639380701,
+      "small_aa_abs_log": 0.05773655489829343,
+      "cumulative_peak_bytes": 266640
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.67356825,
+        0.619335125,
+        0.643919,
+        0.5936245
+      ],
+      "speedup": 1.0033344198568779,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.0916430003742287,
+      "small_aa_abs_log": 0.06798900336736076,
+      "cumulative_peak_bytes": 1056528
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.204941875,
+        0.2217955,
+        0.21118437499999998,
+        0.204085375
+      ],
+      "speedup": 1.0343302874060558,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.06631251921715768,
+      "small_aa_abs_log": 0.05784276897122553,
+      "cumulative_peak_bytes": 69168
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.31970075,
+        0.29971675,
+        0.287159,
+        0.29275425
+      ],
+      "speedup": 1.0717773805129704,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.14029390041054707,
+      "small_aa_abs_log": 0.10942782107512661,
+      "cumulative_peak_bytes": 266640
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.6325114999999999,
+        0.690259625,
+        0.632634125,
+        0.67946575
+      ],
+      "speedup": 0.8929716175933752,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.053332784415529536,
+      "small_aa_abs_log": 0.21858983713678196,
+      "cumulative_peak_bytes": 1056528
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.2152955,
+        0.225492,
+        0.26208224999999996,
+        0.233434375
+      ],
+      "speedup": 0.8823220935784157,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.04476798875712548,
+      "small_aa_abs_log": 0.08932261842954316,
+      "cumulative_peak_bytes": 69168
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.29633912500000004,
+        0.283595375,
+        0.299930625,
+        0.27235
+      ],
+      "speedup": 0.9951149141271304,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.07956047230744676,
+      "small_aa_abs_log": 0.1004562077746857,
+      "cumulative_peak_bytes": 266640
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.5975596249999999,
+        0.66089675,
+        0.597634625,
+        0.618827375
+      ],
+      "speedup": 1.0360112423170844,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.11043682742370545,
+      "small_aa_abs_log": 0.11807320019350098,
+      "cumulative_peak_bytes": 1056528
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.2013015,
+        0.196165375,
+        0.212498,
+        0.2003215
+      ],
+      "speedup": 0.9366648840949167,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.05511143651315976,
+      "small_aa_abs_log": 0.08741453127701354,
+      "cumulative_peak_bytes": 136752
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.333987125,
+        0.28556400000000004,
+        0.33823000000000003,
+        0.316763375
+      ],
+      "speedup": 0.962451328521623,
+      "wins": 3,
+      "legacy_aa_abs_log": 0.14048677853263736,
+      "small_aa_abs_log": 0.11045642377330575,
+      "cumulative_peak_bytes": 530832
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.722487875,
+        0.7810835,
+        0.7608870000000001,
+        0.7160475
+      ],
+      "speedup": 1.0154382782697293,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.1259306680159616,
+      "small_aa_abs_log": 0.10731554616364594,
+      "cumulative_peak_bytes": 2107152
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.2349195,
+        0.20455537499999998,
+        0.213328,
+        0.21573799999999999
+      ],
+      "speedup": 1.0744437045881692,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.12000014133859593,
+      "small_aa_abs_log": 0.11802212242478138,
+      "cumulative_peak_bytes": 136752
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.409824375,
+        0.35656625,
+        0.372634,
+        0.338577
+      ],
+      "speedup": 1.0435350213976053,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.1445775711011822,
+      "small_aa_abs_log": 0.12175713171604494,
+      "cumulative_peak_bytes": 530832
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.60824225,
+        0.6522805,
+        0.589226875,
+        0.6093875
+      ],
+      "speedup": 1.058805101642892,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.13945159570990212,
+      "small_aa_abs_log": 0.15156180504584305,
+      "cumulative_peak_bytes": 2107152
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "8",
+      "median_ms": [
+        0.23213575,
+        0.229315625,
+        0.23536687499999998,
+        0.23119825
+      ],
+      "speedup": 1.0060059083783253,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.06951287243716434,
+      "small_aa_abs_log": 0.023126757923237696,
+      "cumulative_peak_bytes": 136752
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "32",
+      "median_ms": [
+        0.346771,
+        0.298469125,
+        0.37794649999999996,
+        0.350583625
+      ],
+      "speedup": 0.9172148079704587,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.16180778282804242,
+      "small_aa_abs_log": 0.12639243932032165,
+      "cumulative_peak_bytes": 530832
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "128",
+      "prefix": "128",
+      "median_ms": [
+        0.700189875,
+        0.6401652499999999,
+        0.5993809999999999,
+        0.621209875
+      ],
+      "speedup": 1.111325794091508,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.09458111382276216,
+      "small_aa_abs_log": 0.08629031145559848,
+      "cumulative_peak_bytes": 2107152
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.5370738749999999,
+        0.512066125,
+        0.5324275,
+        0.5307388749999999
+      ],
+      "speedup": 1.022572837130404,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.10375327159977071,
+      "small_aa_abs_log": 0.139345248689573,
+      "cumulative_peak_bytes": 134704
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.7768483749999999,
+        0.733039,
+        0.77273725,
+        0.75628575
+      ],
+      "speedup": 1.0125212250127622,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.1312049159344707,
+      "small_aa_abs_log": 0.08225634698285406,
+      "cumulative_peak_bytes": 528784
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.566481625,
+        0.45553537499999996,
+        0.531312375,
+        0.434449875
+      ],
+      "speedup": 1.0167089114780705,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.1474335792248555,
+      "small_aa_abs_log": 0.21186367804506515,
+      "cumulative_peak_bytes": 134704
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.524991125,
+        0.5468189999999999,
+        0.5799468750000001,
+        0.539021375
+      ],
+      "speedup": 1.0336526306882017,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.09511916885538968,
+      "small_aa_abs_log": 0.13649648737345493,
+      "cumulative_peak_bytes": 528784
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.449583875,
+        0.44797125000000004,
+        0.475321875,
+        0.44423500000000005
+      ],
+      "speedup": 0.9722890181153412,
+      "wins": 3,
+      "legacy_aa_abs_log": 0.08549448267488186,
+      "small_aa_abs_log": 0.13501390512916242,
+      "cumulative_peak_bytes": 134704
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.5309925,
+        0.512428625,
+        0.542691375,
+        0.5636490000000001
+      ],
+      "speedup": 0.9663187231233675,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.08414040817481133,
+      "small_aa_abs_log": 0.028394733571361158,
+      "cumulative_peak_bytes": 528784
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.5916685,
+        0.56394925,
+        0.6157925,
+        0.5775045
+      ],
+      "speedup": 0.9399471282088436,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.09568307360454123,
+      "small_aa_abs_log": 0.13787100316514037,
+      "cumulative_peak_bytes": 267824
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.76789325,
+        0.725880375,
+        0.747090375,
+        0.75901825
+      ],
+      "speedup": 0.9952370391669818,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.06369901419073436,
+      "small_aa_abs_log": 0.156883885831208,
+      "cumulative_peak_bytes": 1055120
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.720671125,
+        0.6713295,
+        0.7228065,
+        0.688857
+      ],
+      "speedup": 0.9132027644129384,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.20145242924244536,
+      "small_aa_abs_log": 0.250584851846229,
+      "cumulative_peak_bytes": 267824
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.86965225,
+        0.7425554999999999,
+        0.781733625,
+        0.7425606250000001
+      ],
+      "speedup": 1.0488935694103847,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.10557711138212955,
+      "small_aa_abs_log": 0.1428869927204059,
+      "cumulative_peak_bytes": 1055120
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "256",
+      "prefix": "8",
+      "median_ms": [
+        0.7146051250000001,
+        0.7733058749999999,
+        0.8095451250000001,
+        0.7134024999999999
+      ],
+      "speedup": 0.9722012479336648,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.13538637438491535,
+      "small_aa_abs_log": 0.255433169361735,
+      "cumulative_peak_bytes": 267824
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "256",
+      "prefix": "32",
+      "median_ms": [
+        0.9909265,
+        0.9255743750000001,
+        0.97359125,
+        0.97983625
+      ],
+      "speedup": 0.9499596797428791,
+      "wins": 4,
+      "legacy_aa_abs_log": 0.14232849973490524,
+      "small_aa_abs_log": 0.11227918884823998,
+      "cumulative_peak_bytes": 1055120
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        1.3274012499999999,
+        1.2337548749999998,
+        1.22093725,
+        1.22301225
+      ],
+      "speedup": 1.0308016354136917,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.05905171426740076,
+      "small_aa_abs_log": 0.09494336551984445,
+      "cumulative_peak_bytes": 265776
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "1",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        1.52726275,
+        1.575277375,
+        1.58932725,
+        1.6060750000000001
+      ],
+      "speedup": 1.019314328151717,
+      "wins": 7,
+      "legacy_aa_abs_log": 0.09904950801934599,
+      "small_aa_abs_log": 0.08596368631061142,
+      "cumulative_peak_bytes": 1053072
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        1.5629421250000002,
+        1.537280375,
+        1.5354155,
+        1.457581875
+      ],
+      "speedup": 1.042940158794365,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.151752066969275,
+      "small_aa_abs_log": 0.1622667622694241,
+      "cumulative_peak_bytes": 265776
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "4",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        1.8527412499999998,
+        2.178943125,
+        2.003725625,
+        1.797895375
+      ],
+      "speedup": 1.071200856071185,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.2581835422389961,
+      "small_aa_abs_log": 0.15843449042939964,
+      "cumulative_peak_bytes": 1053072
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        1.661267,
+        1.610484,
+        1.6869875,
+        1.712192875
+      ],
+      "speedup": 1.003903881115371,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.1372629256764199,
+      "small_aa_abs_log": 0.17685834332507294,
+      "cumulative_peak_bytes": 265776
+    },
+    {
+      "dtype": "f32",
+      "seed": "43",
+      "threads": "8",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        2.14907775,
+        1.960591125,
+        1.892444125,
+        1.906920625
+      ],
+      "speedup": 1.047678638926723,
+      "wins": 9,
+      "legacy_aa_abs_log": 0.1363298871263634,
+      "small_aa_abs_log": 0.0974842447581186,
+      "cumulative_peak_bytes": 1053072
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        2.74503375,
+        2.74269125,
+        2.652322375,
+        2.7670651250000002
+      ],
+      "speedup": 0.9749575686267156,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.0769209303550639,
+      "small_aa_abs_log": 0.0902259570885158,
+      "cumulative_peak_bytes": 529968
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "1",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        2.735934875,
+        2.4938339999999997,
+        2.545336,
+        2.8270237500000004
+      ],
+      "speedup": 0.9244849905224459,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.18380585518034015,
+      "small_aa_abs_log": 0.11980796594910963,
+      "cumulative_peak_bytes": 2103696
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        2.6209355,
+        2.3984412500000003,
+        2.401908875,
+        2.5201453750000002
+      ],
+      "speedup": 1.0446615165184219,
+      "wins": 8,
+      "legacy_aa_abs_log": 0.08668584215450911,
+      "small_aa_abs_log": 0.09731386088394149,
+      "cumulative_peak_bytes": 529968
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "4",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        2.5498323750000003,
+        2.49478,
+        2.52444175,
+        2.494125
+      ],
+      "speedup": 0.9981383873772387,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.06836938935574775,
+      "small_aa_abs_log": 0.05597598094836846,
+      "cumulative_peak_bytes": 2103696
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "512",
+      "prefix": "8",
+      "median_ms": [
+        5.208776,
+        5.168292625,
+        5.43825675,
+        5.079906749999999
+      ],
+      "speedup": 0.9950272961131095,
+      "wins": 6,
+      "legacy_aa_abs_log": 0.0525108756326715,
+      "small_aa_abs_log": 0.07062636448216134,
+      "cumulative_peak_bytes": 529968
+    },
+    {
+      "dtype": "f64",
+      "seed": "43",
+      "threads": "8",
+      "width": "512",
+      "prefix": "32",
+      "median_ms": [
+        5.15082125,
+        4.75030825,
+        4.734147999999999,
+        4.906884
+      ],
+      "speedup": 0.9830385413706064,
+      "wins": 5,
+      "legacy_aa_abs_log": 0.09301900044965283,
+      "small_aa_abs_log": 0.043413070794607087,
+      "cumulative_peak_bytes": 2103696
+    }
+  ]
+}
