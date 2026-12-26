@@ -43,6 +43,7 @@ Omnitest — durable test campaigns for Nim and Python
   omnitest resume <project-or-run-id> [--wait]
   omnitest resume [project] <card-number> --approve [--wait] [--no-publish]
   omnitest resume [project] <card-number> --cancel
+  omnitest unlock <project> <card-number> [--terminate-pid PID] [--json]
   omnitest status [project-or-run-id] [--json]
   omnitest logs <project-or-run-id> [--follow]
   omnitest stop <project-or-run-id>
@@ -78,7 +79,7 @@ proc parseArguments(values: seq[string]): Arguments =
     "approve", "cancel"]
   let valued = ["state", "name", "root", "results-repo", "results-branch", "suite", "interval", "secrets-file",
     "campaign", "bindings", "context-parent", "key-file", "parent", "dest", "installation", "card-results", "provider",
-    "recipe", "budget-usd", "number", "approve-plan", "wait-seconds"]
+    "recipe", "budget-usd", "number", "approve-plan", "wait-seconds", "terminate-pid"]
   var i = 0
   while i < values.len:
     let item = values[i]
@@ -170,6 +171,9 @@ proc validateArguments(args: Arguments) =
       if flag(args, "approve"): allowed.add @["approve", "wait", "no-publish"]
       else: allowed.add "cancel"
     else: allowed.add "wait"
+  of "unlock":
+    minimum = 3; maximum = 3
+    allowed.add "terminate-pid"
   of "logs", "view":
     minimum = 2; maximum = 2
     allowed.add "follow"
@@ -183,7 +187,7 @@ proc validateArguments(args: Arguments) =
   for argument in args.positional:
     if argument.strip.len == 0:
       raise newException(OmniError, "Project or campaign selector must be non-empty")
-  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file", "recipe", "budget-usd", "number", "approve-plan", "wait-seconds"]:
+  for option in ["root", "name", "parent", "dest", "provider", "installation", "card-results", "suite", "campaign", "bindings", "context-parent", "key-file", "recipe", "budget-usd", "number", "approve-plan", "wait-seconds", "terminate-pid"]:
     if flag(args, option) and opt(args, option).strip.len == 0:
       raise newException(OmniError, "Option --" & option & " requires a non-empty value")
   for option in args.options.keys:
@@ -1176,6 +1180,30 @@ proc main(): int =
       else: showRun(record)
     if flag(args, "json"): echo pretty(active)
   of "run": return runCards(root, store, args)
+  of "unlock":
+    let selector = args.positional[1]
+    let raw = args.positional[2]
+    if raw.len notin 1..9 or not raw.allCharsInSet(Digits) or parseInt(raw) < 1:
+      raise newException(OmniError, "Numéro de fiche attendu entre 1 et 999999999.")
+    let pid = opt(args, "terminate-pid")
+    if flag(args, "terminate-pid") and (pid.len notin 1..10 or
+        not pid.allCharsInSet(Digits) or parseBiggestInt(pid) notin 2..int64(high(int32))):
+      raise newException(OmniError, "PID Linux positif supérieur à 1 attendu.")
+    let project = projectByName(root, store, selector, refresh = false)
+    let recovered = unlockPrepared(root, store, project, parseInt(raw), selector, pid)
+    echo pretty(recovered.report)
+    if not flag(args, "json"):
+      case common.getStr(recovered.report,"status")
+      of "legacy_waiter":
+        echo "Ancien lanceur candidat; aucune campagne soumise pour ce plan."
+        echo "Vérifiez son PID, puis pour l’arrêter explicitement : omnitest unlock " &
+          projectLabel(project) & " " & raw & " --terminate-pid " & $getInt(recovered.report,"pid")
+      of "unlocked":
+        echo "Verrous disponibles au moment du contrôle; plan conservé. Aucun lancement."
+        echo "Pour poursuivre : omnitest resume " & projectLabel(project) & " " & raw & " --approve | --cancel"
+      else:
+        echo "Déverrouillage non confirmé. Aucun autre processus ne sera arrêté; inspectez les PID et le motif."
+    return recovered.code
   of "resume":
     if flag(args, "approve") or flag(args, "cancel"):
       let raw = args.positional[^1]
@@ -1204,9 +1232,10 @@ proc main(): int =
           return 0
         approved = approvePrepared(root, store, project, number, not flag(args, "no-publish"))
       except LockBusyError:
-        raise newException(OmniError, "Projet réellement verrouillé. Si une ancienne commande attend " &
-          "encore l’autorisation, interrompez-la dans son terminal (Ctrl+C), puis reprenez ce plan. " &
-          "Sinon consultez omnitest ps. Ne supprimez pas les fichiers .lock.")
+        raise newException(OmniError, "Projet réellement verrouillé. Diagnostiquer avec omnitest unlock " &
+          projectLabel(project) & " " & $number & ". Si une ancienne commande attend " &
+          "encore l’autorisation, interrompez-la dans son terminal (Ctrl+C) ou identifiez son PID " &
+          "avec unlock. Sinon consultez omnitest ps. Ne supprimez pas les fichiers .lock.")
       # Submission is already durable: never suggest a second approval if
       # starting the controller races another legitimate project operation.
       let id = common.getStr(approved, "id")
