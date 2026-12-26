@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimagentlibrary-nimagentlibrary" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="1e418fa46b3a781c6901a2e930c1c3b8bdb7633e"/><property name="run_id" value="run-20261226T061458-ffe6657220943706"/></properties>
+    <testcase name="test-1" classname="nimagentlibrary-nimagentlibrary.test">
+      <failure message="Unit failed"/>
+      <system-out>{&quot;code&quot;:&quot;reporting&quot;,&quot;phase&quot;:&quot;reporting&quot;,&quot;authorization&quot;:&quot;verified&quot;,&quot;ledger&quot;:&quot;verified&quot;,&quot;credentials&quot;:&quot;configured&quot;,&quot;availability&quot;:&quot;verified&quot;,&quot;reserved_posts&quot;:6781}</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
