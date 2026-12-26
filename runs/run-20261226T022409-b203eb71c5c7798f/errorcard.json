@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 8,
+  "run_id": "run-20261226T022409-b203eb71c5c7798f",
+  "source_sha": "a6e93fc7ad1658a391b36fbfb3077f0ffeae2558",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 57424,
+      "runner_reported_diagnostic": "execution_unqualified",
+      "runner_diagnostics": {
+        "code": "execution_unqualified",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 57424,
+        "p50": 57424,
+        "p90": 57424,
+        "max": 57424
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 4,
+        "p50": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 57342,
+        "p50": 57342,
+        "p90": 57342,
+        "max": 57342
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 3417,
+        "p50": 3417,
+        "p90": 3417,
+        "max": 3417
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 2254,
+        "p50": 2254,
+        "p90": 2254,
+        "max": 2254
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 70471680,
+        "p90": 70471680,
+        "max": 70471680
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 0,
+        "p50": 0,
+        "p90": 0,
+        "max": 0
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 54792,
+        "p50": 54792,
+        "p90": 54792,
+        "max": 54792
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
