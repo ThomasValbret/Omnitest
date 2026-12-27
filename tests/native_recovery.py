@@ -302,6 +302,30 @@ class NativeRecovery(NativeFixture):
     def setUpClass(cls):
         require_real_tmux()
 
+    def test_native_launch_survives_executable_replacement(self):
+        # Replace a private installation on the version check immediately
+        # before pane creation. All tmux commands still go to the real server.
+        installed = self.base / "omnitest"
+        shutil.copy2(BINARY, installed)
+        candidate = self.base / "candidate"
+        shutil.copy2("/bin/false", candidate)
+        proxy = self.base / "tmux"
+        proxy.write_text(f"""#!{sys.executable}
+import os, sys
+if sys.argv[1:] == ["-V"] and os.path.exists({str(candidate)!r}):
+    os.replace({str(candidate)!r}, {str(installed)!r})
+os.execv({TMUX!r}, [{TMUX!r}, *sys.argv[1:]])
+""")
+        proxy.chmod(0o700)
+        self.env["PATH"] = str(self.base) + os.pathsep + self.env["PATH"]
+        (self.control / "release").touch()
+        result = subprocess.run([installed, "nativefixture", "--offline", "--wait"],
+                                cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertFalse(candidate.exists())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.latest()["status"], "passed")
+        self.assertEqual(self.ledger()["start"], 1)
+
     def test_plan_is_not_submitted_and_terminal_request_never_restarts(self):
         self.cli("plan","nativefixture","--offline","--json")
         planned=self.latest()

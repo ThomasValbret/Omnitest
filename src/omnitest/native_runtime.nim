@@ -373,7 +373,7 @@ proc startNativeDetached*(root, runId: string, explicitResume = false): int =
     save(store, run, "native_launch_reserved")
     writeJson(launchPath(root, runId), %*{"run_id": runId, "generation": generation, "allowed": false})
   finally: releaseLock(gate)
-  let created = createTmux(root, runId, generation, getAppFilename(), field(run, "path"))
+  let created = createTmux(root, runId, generation, liveExecutablePath(), field(run, "path"))
   handoff(root, store, run, created)
 
 proc grantPaidPermit(root: string, store: Store, run: JsonNode, operation: string): bool =

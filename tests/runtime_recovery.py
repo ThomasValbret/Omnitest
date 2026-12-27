@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -128,6 +129,57 @@ class RuntimeRecovery(unittest.TestCase):
     def resume_direct(self, run_id):
         # The internal entry point exercises runtime independently of CLI polling.
         return self.cli("__run", run_id, expected=None)
+
+    def replace_during_run(self, card):
+        # Never replace the build under test. Have the first task atomically
+        # replace a private installation before returning to the controller.
+        installed = self.base / "omnitest"
+        shutil.copy2(BINARY, installed)
+        candidate = self.base / "candidate"
+        shutil.copy2(BINARY, candidate)
+        original = installed.stat().st_ino
+        marker = self.base / "executions"
+        self.cli("set", "resource_limit", "upgrade=1")
+        probe = self.base / "probe.py"
+        probe.write_text("""import os, subprocess, sys
+from pathlib import Path
+base = Path(__file__).parent
+step, original = sys.argv[1:]
+if step == "first":
+    os.replace(base / "candidate", base / "omnitest")
+exe = os.environ["OMNITEST_LEASE_EXE"]
+assert os.stat(exe).st_ino == int(original)
+assert os.stat(f"/proc/{os.getppid()}/exe").st_ino == int(original)
+lease = subprocess.run([exe, "--state", os.environ["OMNITEST_LEASE_STATE"], "lease", "upgrade"],
+                       input="", text=True, capture_output=True, check=True, timeout=5)
+assert lease.stdout.strip() == "granted"
+with (base / "executions").open("a") as out:
+    print(step, file=out)
+""")
+        steps = ["first", "second", "third"]
+        tests = [{"id": step, "argv": [sys.executable, str(probe), step, str(original)]}
+                 for step in steps]
+        if card:
+            (self.repo / "omnicard.json").write_text(json.dumps({
+                "number": 1, "test_dir": True, "stop_on_error": False,
+                "commands": [test["argv"] for test in tests]}))
+        self.setup_manifest(tests)
+        args = ["run", "fixture"] if card else ["fixture"]
+        result = subprocess.run([installed, *args, "--offline", "--no-publish", "--wait"],
+                                env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotEqual(installed.stat().st_ino, original)
+        run = self.latest()
+        self.assertEqual("card" in run, card)
+        self.assertEqual([(u["status"], len(u["attempts"])) for u in run["units"]],
+                         [("passed", 1)] * len(steps))
+        self.assertEqual(marker.read_text().splitlines(), steps)
+
+    def test_card_workers_survive_executable_replacement(self):
+        self.replace_during_run(card=True)
+
+    def test_detached_workers_survive_executable_replacement(self):
+        self.replace_during_run(card=False)
 
     def test_child_crash_continues_independent_test(self):
         marker = self.base / "continued"

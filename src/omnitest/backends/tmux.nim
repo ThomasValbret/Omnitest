@@ -134,7 +134,8 @@ proc attachTmux*(root, runId: string, expected: JsonNode): int =
 proc startCardWorker*(root, session, spec: string): int =
   ## The controller retains Git authentication outside tmux. Only the worker
   ## reads card secrets, after it has claimed the existing launch permit.
-  let executable = getAppFilename()
+  # The controller waits for handoff. /proc/self/exe here would name tmux.
+  let executable = liveExecutablePath()
   var args = @["new-session", "-d", "-E", "-P", "-F", "#{pane_pid}",
     "-s", session, "-c", root, "-e", "OMNITEST_HOME=" & root]
   for key, value in nativeProtocolEnvironment():
