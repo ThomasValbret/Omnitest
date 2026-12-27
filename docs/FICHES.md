@@ -339,7 +339,12 @@ source et de la fiche générée que `--approve-plan SHA256`. L'annulation est
 réservée aux plans jamais soumis ; elle conserve leurs fichiers et interdit
 leur soumission ultérieure sans nouvelle préparation. Une fiche publiée
 peut être préparée de nouveau lors d'un nouveau `run` interactif, sans
-réutiliser le dossier annulé. Les campagnes déjà soumises conservent leur
+réutiliser le dossier annulé. Pour un ancien lanceur orphelin qui détient
+encore les deux verrous, `omnitest unlock PROJET NUMERO` inspecte les
+propriétaires noyau. La récupération exige ensuite un PID explicitement
+confirmé avec `--terminate-pid PID`, et refuse les campagnes soumises,
+les processus non vérifiables ou les enfants actifs. Elle ne vaut jamais
+approbation financière. Les campagnes déjà soumises conservent leur
 parcours historique `resume ID`, `stop ID` et, lorsque permis, `abandon ID`.
 
 

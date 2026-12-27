@@ -145,10 +145,26 @@ annulée ou remplacée. Les changements de file ou de configuration pendant
 l'attente exigent une reprise explicite.
 
 Après mise à jour, les reçus historiques restent utilisables. Si un ancien
-processus garde effectivement le verrou en attendant `oui/N`, interrompre
-ce processus dans son terminal (Ctrl+C) avant de reprendre le plan. Un verrou
-détenu par un worker actif ne peut pas être forcé. Ne jamais effacer les
-fichiers .lock : cela ne libère pas un verrou flock détenu.
+processus garde effectivement le verrou en attendant `oui/N`, même après
+déconnexion SSH, diagnostiquer le détenteur sans le modifier :
+
+```bash
+omnitest unlock nimagent 542
+# Après vérification du PID indiqué par ce diagnostic :
+omnitest unlock nimagent 542 --terminate-pid PID
+omnitest resume nimagent 542 --approve
+```
+
+Le diagnostic confronte les inodes des deux fichiers flock aux propriétaires
+du noyau. Il exige un plan intact, jamais soumis, sans campagne active,
+un même lanceur de cette installation, et aucun enfant actif. La seconde
+commande demande un PID explicite ; sous Linux avec pidfd et Python 3.9+
+elle arrête ce seul processus, après l’avoir figé et avoir revérifié le
+registre. Elle ne signale jamais un groupe, ne lance pas de test et ne
+supprime aucun fichier. Si le propriétaire est inconnu, non vérifiable ou
+actif, le déverrouillage est refusé. Un arrêt précédent par Ctrl+C reste
+possible dans le terminal d’origine. Ne jamais effacer les fichiers .lock :
+cela ne libère pas un verrou flock détenu.
 
 ## Gérer les projets et les fiches
 
