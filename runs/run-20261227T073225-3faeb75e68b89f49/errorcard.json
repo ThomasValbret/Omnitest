@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 543,
+  "run_id": "run-20261227T073225-3faeb75e68b89f49",
+  "source_sha": "a28636a71c02c7cfe022a9efd3dea43a7c82a68f",
+  "status": "blocked",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "plan_runner_refused",
+      "exit_code": 2,
+      "signal": 0,
+      "duration_ms": 745931,
+      "runner_reported_diagnostic": "inference_pool_unavailable",
+      "runner_diagnostics": {
+        "code": "inference_pool_unavailable",
+        "phase": "inference_resource",
+        "authorization": "verified",
+        "ledger": "verified",
+        "credentials": "not_checked",
+        "availability": "not_checked",
+        "reserved_posts": 0
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 745931,
+        "p50": 745931,
+        "p90": 745931,
+        "max": 745931
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 742670,
+        "p50": 742670,
+        "p90": 742670,
+        "max": 742670
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 3188,
+        "p50": 3188,
+        "p90": 3188,
+        "max": 3188
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 3020,
+        "p50": 3020,
+        "p90": 3020,
+        "max": 3020
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 116,
+        "p50": 116,
+        "p90": 116,
+        "max": 116
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 39428096,
+        "p90": 39428096,
+        "max": 39428096
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 0,
+        "p50": 0,
+        "p90": 0,
+        "max": 0
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 424,
+        "p50": 424,
+        "p90": 424,
+        "max": 424
+      }
+    }
+  },
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}
