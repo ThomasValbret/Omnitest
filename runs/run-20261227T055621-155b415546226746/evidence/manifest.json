@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261227T055621-3f4b93da3cd99e8a/2/precision-primitives-fixture.sha256",
+      "bytes": 107,
+      "sha256": "d003e9664dd2d9e3a48fbd85097dc7a5e0e564425efc5490da87372bad3dd54e"
+    },
+    {
+      "path": "attempt-20261227T055621-3f4b93da3cd99e8a/2/status.json",
+      "bytes": 57,
+      "sha256": "8f691ad6d69720910881e3e9fd02ae562bfa2a55dad7c7383e3a4e0a471f9035"
+    },
+    {
+      "path": "attempt-20261227T055621-3f4b93da3cd99e8a/3/precision-primitives-test.txt",
+      "bytes": 5651,
+      "sha256": "85ce4803a53306960f723169a671ebfd7b8978c1d517cbc8bf009bbc5625f1c9"
+    },
+    {
+      "path": "attempt-20261227T055621-3f4b93da3cd99e8a/3/provenance.txt",
+      "bytes": 619,
+      "sha256": "e54e210930d8cdf591fd31b8476b451c8e049a8f99820163927e2fa6c5313bbf"
+    },
+    {
+      "path": "attempt-20261227T055641-cadea16f5f794bb6/2/precision-primitives-fixture.sha256",
+      "bytes": 107,
+      "sha256": "d003e9664dd2d9e3a48fbd85097dc7a5e0e564425efc5490da87372bad3dd54e"
+    },
+    {
+      "path": "attempt-20261227T055641-cadea16f5f794bb6/2/status.json",
+      "bytes": 57,
+      "sha256": "8f691ad6d69720910881e3e9fd02ae562bfa2a55dad7c7383e3a4e0a471f9035"
+    },
+    {
+      "path": "attempt-20261227T055641-cadea16f5f794bb6/3/precision-primitives-test.txt",
+      "bytes": 5106,
+      "sha256": "fd35f3af7157afc0629bd2cae1d90d8ea77c3daa2638e6ea8d4153b7b950baf8"
+    },
+    {
+      "path": "attempt-20261227T055641-cadea16f5f794bb6/3/provenance.txt",
+      "bytes": 615,
+      "sha256": "19e329e9712f77c54b491a5c40c6e4a4769be07c0e10da108186f3b233a7b048"
+    },
+    {
+      "path": "attempt-20261227T055701-ff0387f516669951/2/precision-primitives-fixture.sha256",
+      "bytes": 107,
+      "sha256": "d003e9664dd2d9e3a48fbd85097dc7a5e0e564425efc5490da87372bad3dd54e"
+    },
+    {
+      "path": "attempt-20261227T055701-ff0387f516669951/2/status.json",
+      "bytes": 57,
+      "sha256": "8f691ad6d69720910881e3e9fd02ae562bfa2a55dad7c7383e3a4e0a471f9035"
+    },
+    {
+      "path": "attempt-20261227T055701-ff0387f516669951/3/precision-primitives-test.txt",
+      "bytes": 5651,
+      "sha256": "85ce4803a53306960f723169a671ebfd7b8978c1d517cbc8bf009bbc5625f1c9"
+    },
+    {
+      "path": "attempt-20261227T055701-ff0387f516669951/3/provenance.txt",
+      "bytes": 617,
+      "sha256": "d0a748440eed70ed94f73fff9c21f40cdccfce17b2333dbc998c7d0523177ec4"
+    }
+  ],
+  "total_bytes": 18751,
+  "levels": {
+    "2": {
+      "files": 6,
+      "status": "collected"
+    },
+    "3": {
+      "files": 6,
+      "status": "collected"
+    }
+  }
+}

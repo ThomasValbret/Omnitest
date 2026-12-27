@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 15,
+    "active_attempts": 0,
+    "completed_attempts": 15,
+    "measurements": {
+      "duration_ms": {
+        "samples": 3,
+        "total": 100429,
+        "p50": 20011,
+        "p90": 61530,
+        "max": 61530
+      },
+      "capacity_wait_ms": {
+        "samples": 3,
+        "total": 8,
+        "p50": 3,
+        "p90": 3,
+        "max": 3
+      },
+      "execution_wall_ms": {
+        "samples": 3,
+        "total": 100345,
+        "p50": 19989,
+        "p90": 61486,
+        "max": 61486
+      },
+      "cpu_user_ms": {
+        "samples": 3,
+        "total": 182926,
+        "p50": 32697,
+        "p90": 118022,
+        "max": 118022
+      },
+      "cpu_system_ms": {
+        "samples": 3,
+        "total": 9625,
+        "p50": 2860,
+        "p90": 4335,
+        "max": 4335
+      },
+      "peak_rss_bytes": {
+        "samples": 3,
+        "total": null,
+        "p50": 336969728,
+        "p90": 468324352,
+        "max": 468324352
+      },
+      "fs_input_blocks": {
+        "samples": 3,
+        "total": 2496,
+        "p50": 888,
+        "p90": 1368,
+        "max": 1368
+      },
+      "fs_output_blocks": {
+        "samples": 3,
+        "total": 217096,
+        "p50": 47496,
+        "p90": 124560,
+        "max": 124560
+      }
+    }
+  },
+  "id": "run-20261227T055621-155b415546226746",
+  "project": "nimml",
+  "source_sha": "d66c138201049520d695bdbfae8b8220815657a3",
+  "status": "interrupted",
+  "created_at": "2026-12-27T05:56:21.757Z",
+  "omnitest_version": "0.7.1",
+  "manifest_digest": "c41d322b33e735854656d15942f1e71886c9a757",
+  "profile": "nimml",
+  "profile_version": "absent",
+  "parallelism": 1,
+  "model_parallelism": 0,
+  "card_number": 1562,
+  "session": "nimml-1562-a1e9c761dd",
+  "stop_on_error": false,
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/nimML",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 18888,
+          "started_at": "2026-12-27T05:56:21.926Z",
+          "finished_at": "2026-12-27T05:56:40.815Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 3,
+          "execution_wall_ms": 18870,
+          "cpu_user_ms": 32207,
+          "cpu_system_ms": 2860,
+          "peak_rss_bytes": 335319040,
+          "fs_input_blocks": 240,
+          "fs_output_blocks": 47496,
+          "id": "attempt-20261227T055621-3f4b93da3cd99e8a"
+        }
+      ]
+    },
+    {
+      "id": "test-2",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 20011,
+          "started_at": "2026-12-27T05:56:41.038Z",
+          "finished_at": "2026-12-27T05:57:01.050Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 2,
+          "execution_wall_ms": 19989,
+          "cpu_user_ms": 32697,
+          "cpu_system_ms": 2430,
+          "peak_rss_bytes": 336969728,
+          "fs_input_blocks": 888,
+          "fs_output_blocks": 45040,
+          "id": "attempt-20261227T055641-cadea16f5f794bb6"
+        }
+      ]
+    },
+    {
+      "id": "test-3",
+      "kind": "test",
+      "status": "passed",
+      "optional": false,
+      "attempts": [
+        {
+          "status": "passed",
+          "exit_code": 0,
+          "signal": 0,
+          "duration_ms": 61530,
+          "started_at": "2026-12-27T05:57:01.295Z",
+          "finished_at": "2026-12-27T05:58:02.826Z",
+          "parallelism": 1,
+          "model_parallelism": 0,
+          "capacity_wait_ms": 3,
+          "execution_wall_ms": 61486,
+          "cpu_user_ms": 118022,
+          "cpu_system_ms": 4335,
+          "peak_rss_bytes": 468324352,
+          "fs_input_blocks": 1368,
+          "fs_output_blocks": 124560,
+          "id": "attempt-20261227T055701-ff0387f516669951"
+        }
+      ]
+    },
+    {
+      "id": "test-4",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:02.947Z",
+          "finished_at": "2026-12-27T05:58:02.977Z",
+          "id": "attempt-20261227T055802-ddcf60ba05b9226b"
+        }
+      ]
+    },
+    {
+      "id": "test-5",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.093Z",
+          "finished_at": "2026-12-27T05:58:03.134Z",
+          "id": "attempt-20261227T055803-2caf106ad0594ab5"
+        }
+      ]
+    },
+    {
+      "id": "test-6",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.251Z",
+          "finished_at": "2026-12-27T05:58:03.282Z",
+          "id": "attempt-20261227T055803-8c3651cc9ed8c92d"
+        }
+      ]
+    },
+    {
+      "id": "test-7",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.404Z",
+          "finished_at": "2026-12-27T05:58:03.435Z",
+          "id": "attempt-20261227T055803-18b458f08976f9d9"
+        }
+      ]
+    },
+    {
+      "id": "test-8",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.555Z",
+          "finished_at": "2026-12-27T05:58:03.587Z",
+          "id": "attempt-20261227T055803-c9a22a04bc32987f"
+        }
+      ]
+    },
+    {
+      "id": "test-9",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.703Z",
+          "finished_at": "2026-12-27T05:58:03.733Z",
+          "id": "attempt-20261227T055803-5e9b9dfbe8a4e70d"
+        }
+      ]
+    },
+    {
+      "id": "test-10",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.849Z",
+          "finished_at": "2026-12-27T05:58:03.879Z",
+          "id": "attempt-20261227T055803-b176f616b7681247"
+        }
+      ]
+    },
+    {
+      "id": "test-11",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:03.998Z",
+          "finished_at": "2026-12-27T05:58:04.028Z",
+          "id": "attempt-20261227T055803-c15ddeec008c1342"
+        }
+      ]
+    },
+    {
+      "id": "test-12",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:04.147Z",
+          "finished_at": "2026-12-27T05:58:04.180Z",
+          "id": "attempt-20261227T055804-14d3b31bb7296e1c"
+        }
+      ]
+    },
+    {
+      "id": "test-13",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:04.299Z",
+          "finished_at": "2026-12-27T05:58:04.331Z",
+          "id": "attempt-20261227T055804-3cc813f00fe00333"
+        }
+      ]
+    },
+    {
+      "id": "test-14",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:04.448Z",
+          "finished_at": "2026-12-27T05:58:04.492Z",
+          "id": "attempt-20261227T055804-5a0f01c3d821fcfd"
+        }
+      ]
+    },
+    {
+      "id": "test-15",
+      "kind": "test",
+      "status": "interrupted",
+      "optional": false,
+      "cause": "interrupted",
+      "attempts": [
+        {
+          "status": "interrupted",
+          "exit_code": -1,
+          "signal": 0,
+          "started_at": "2026-12-27T05:58:04.608Z",
+          "finished_at": "2026-12-27T05:58:04.637Z",
+          "id": "attempt-20261227T055804-84c28329846bb159"
+        }
+      ]
+    }
+  ]
+}
