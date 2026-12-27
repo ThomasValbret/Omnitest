@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 13,
+  "run_id": "run-20261227T211734-35d2ac87b4e9e627",
+  "source_sha": "014d79873927cb3e47ab0b3c013842df5f746965",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 712710,
+      "runner_reported_diagnostic": "interrupted",
+      "runner_diagnostics": {
+        "code": "interrupted",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 712710,
+        "p50": 712710,
+        "p90": 712710,
+        "max": 712710
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 216164,
+        "p50": 216164,
+        "p90": 216164,
+        "max": 216164
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 496453,
+        "p50": 496453,
+        "p90": 496453,
+        "max": 496453
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 33951,
+        "p50": 33951,
+        "p90": 33951,
+        "max": 33951
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 29716,
+        "p50": 29716,
+        "p90": 29716,
+        "max": 29716
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 80134144,
+        "p90": 80134144,
+        "max": 80134144
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 584,
+        "p50": 584,
+        "p90": 584,
+        "max": 584
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 878896,
+        "p50": 878896,
+        "p90": 878896,
+        "max": 878896
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
