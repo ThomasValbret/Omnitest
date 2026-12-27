@@ -6,7 +6,7 @@ type
   OmniError* = object of CatchableError
   LockBusyError* = object of OmniError
 
-const OmnitestVersion* = "0.7.1"
+const OmnitestVersion* = "0.7.2"
 # Fixed, project-independent self-reported refusal categories. A process may
 # claim a category, but never publish arbitrary diagnostic text from its log.
 const RunnerDiagnosticPrefix* = "OMNITEST_DIAGNOSTIC_V1="
@@ -166,6 +166,12 @@ proc readJson*(path: string): JsonNode =
 proc installationRoot*(): string =
   let directory = getAppDir()
   if directory.lastPathPart == "bin": parentDir(directory) else: directory
+
+proc liveExecutablePath*(): string =
+  ## A different process (tmux or a test) must exec our running Linux image.
+  ## Resolving this link to text would yield a stale " (deleted)" pathname
+  ## after an atomic update. Only use it while this process is alive.
+  "/proc/" & $getpid() & "/exe"
 
 proc defaultWorkRoot*(): string = parentDir(installationRoot())
 

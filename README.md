@@ -90,8 +90,17 @@ de confiance, car la compilation exécute du code provenant de cette branche.
 Une modification locale de fichier suivi, une branche divergente ou une erreur de
 compilation bloque la mise à jour. Omnitest conserve alors l’exécutable en place.
 Les paramètres, les profils, les projets enregistrés, les fiches et l’historique sont
-préservés. Les processus déjà lancés continuent avec leur version. Pour un service
-permanent, le redémarrer au moment souhaité pour charger la nouvelle version.
+préservés.
+
+Depuis la version 0.7.2, sous Linux, un contrôleur actif continue de lancer les
+tests suivants avec son propre exécutable après une mise à jour. Cela couvre les
+fiches tmux, les tests détachés et la réservation de ressources. Les nouvelles
+invocations du CLI utilisent le binaire installé. Redémarrer un service permanent
+au moment souhaité pour charger la nouvelle version.
+
+Pour la première mise à jour depuis une version antérieure à 0.7.2, attendre la
+fin des campagnes actives (`omnitest ps`). Un remplacement du binaire ne corrige
+pas les contrôleurs déjà lancés avec une ancienne version.
 
 Si `omnitest --help` ne mentionne pas encore `update`, il faut d’abord compiler une fois
 une révision qui contient la commande. Pour une installation standard, depuis le clone Omnitest,

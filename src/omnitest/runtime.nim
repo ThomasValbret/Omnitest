@@ -97,8 +97,9 @@ proc redirectToFile(path: string) =
   if output > 2: discard posix.close(output)
 
 proc spawnDetached(root: string, arguments: seq[string], logPath: string): int =
-  let executable = getAppFilename()
-  let argv = @[executable] & arguments
+  # The forked child still runs this image, even if its parent exits before
+  # exec or the installed binary has been replaced in the meantime.
+  let argv = @["omnitest"] & arguments
   let child = posix.fork()
   if child < 0:
     raise newException(OmniError, "Cannot start detached process")
@@ -110,7 +111,7 @@ proc spawnDetached(root: string, arguments: seq[string], logPath: string): int =
     redirectToFile(logPath)
     closeDescriptorsExcept(@[])
     let cargs = allocCStringArray(argv)
-    discard posix.execv(executable.cstring, cargs)
+    discard posix.execv("/proc/self/exe", cargs)
     immediateExit(127)
   int(child)
 
@@ -317,7 +318,8 @@ proc workerMain*(root: string, specPath: string): int =
     env["OMNITEST_PARALLELISM"] = $(if modelWidth > 0: modelWidth else: width)
     env["OMNITEST_TEST_PARALLELISM"] = $width
     env["OMNITEST_MODEL_PARALLELISM"] = $modelWidth
-    env["OMNITEST_LEASE_EXE"] = getAppFilename()
+    # This worker remains alive for the lifetime of the test.
+    env["OMNITEST_LEASE_EXE"] = liveExecutablePath()
     env["OMNITEST_LEASE_STATE"] = root
     let capacitySlots = descriptors(grant)
     var leaseDescriptors, testDescriptors, modelDescriptors: seq[string]
