@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 220383,
+        "p50": 220383,
+        "p90": 220383,
+        "max": 220383
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 7,
+        "p50": 7,
+        "p90": 7,
+        "max": 7
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 220308,
+        "p50": 220308,
+        "p90": 220308,
+        "max": 220308
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 136979,
+        "p50": 136979,
+        "p90": 136979,
+        "max": 136979
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 80768,
+        "p50": 80768,
+        "p90": 80768,
+        "max": 80768
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 109518848,
+        "p90": 109518848,
+        "max": 109518848
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 55944,
+        "p50": 55944,
+        "p90": 55944,
+        "max": 55944
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 495520,
+        "p50": 495520,
+        "p90": 495520,
+        "max": 495520
+      }
+    }
+  },
+  "id": "run-20261227T211730-7a78f625e5e7fbe0",
+  "project": "nimagentlibrary-nimagentlibrary",
+  "source_sha": "0b507ca155029945ce8f6a76282be12473f68867",
+  "status": "failed",
+  "created_at": "2026-12-27T21:17:31.199Z",
+  "omnitest_version": "0.7.2",
+  "manifest_digest": "2d0a119ae8e363be05a7ba319f8d904e01683169",
+  "profile": "nimagentlibrary-nimagentlibrary",
+  "profile_version": "9fe8f2952809762d6f60990c95e329b4589cdb2a",
+  "parallelism": 1,
+  "model_parallelism": 10,
+  "card_number": 544,
+  "plan_sha256": "f3f93515fa973f0a1c3a20d4e7749901e47c91b73be670a0a93123d4d3a4d8f0",
+  "session": "nimagentlibrary-544-117e4ad9de",
+  "stop_on_error": true,
+  "error_card": "errorcard.json",
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/NimAgentLibrary.git",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "failed",
+      "optional": false,
+      "had_failure": true,
+      "cause": "test_failed",
+      "attempts": [
+        {
+          "status": "failed",
+          "exit_code": 1,
+          "signal": 0,
+          "duration_ms": 220383,
+          "started_at": "2026-12-27T21:17:31.425Z",
+          "finished_at": "2026-12-27T21:21:11.809Z",
+          "parallelism": 1,
+          "model_parallelism": 10,
+          "capacity_wait_ms": 7,
+          "execution_wall_ms": 220308,
+          "cpu_user_ms": 136979,
+          "cpu_system_ms": 80768,
+          "peak_rss_bytes": 109518848,
+          "fs_input_blocks": 55944,
+          "fs_output_blocks": 495520,
+          "id": "attempt-20261227T211731-378619c10f5bc4cc"
+        }
+      ]
+    }
+  ]
+}

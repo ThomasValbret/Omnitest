@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "depth": 3,
+  "status": "collected",
+  "files": [
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-comparison.json",
+      "bytes": 1689530,
+      "sha256": "b72fca437ff8b23650f32b2c43876302860b66e10e55c6d201297fcb413bb7c2"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-decision-diagnostics.json",
+      "bytes": 208034,
+      "sha256": "80fd761e04a77a4a777f15f494e19f2c3d6e3a49f36224f5ce07c00835a802f7"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-diagnostic.json",
+      "bytes": 233,
+      "sha256": "be60652950a05b92eee49fe7987471c0590f53dc10fd9c36ffa5f10a01c4caf2"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-family-transfer.json",
+      "bytes": 307,
+      "sha256": "2ab0dc244e47b0df264323b14197654d822fef2e5e684d96fda1137106786fdf"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-navigation-diagnostics.json",
+      "bytes": 35619,
+      "sha256": "12ad44a5d4df4241c72fb6bf74bc1803c2889a4c8a8778672442474e2490b120"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-performance.json",
+      "bytes": 544570,
+      "sha256": "1b598db4bebf0bb63dd4b097c270ba4240ded9638081ed3ca03ea207ed9e3c11"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-summary.json",
+      "bytes": 373894,
+      "sha256": "7c254424fe331eaa5f3045f39e794edbdfe306e4c77b715758631e41a87e3d71"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-tradeoffs.json",
+      "bytes": 215,
+      "sha256": "ff29397e33e58518bbbd61f57fd004d8c9b86ed6d8610137cf14264e5551d898"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/catalogue-trajectory-contrasts.json",
+      "bytes": 226,
+      "sha256": "418723649fa1f9b44aa5b53ca5bdcb1c3112615e526369a9e11ee54eb9dba925"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/2/harness-structures.json",
+      "bytes": 23726,
+      "sha256": "38729f56ccdf2a67770456f08d9a8a7a76d87bbb5a6308bdc230e9356440d074"
+    },
+    {
+      "path": "attempt-20261227T211731-378619c10f5bc4cc/3/catalogue-trajectories.jsonl.gz",
+      "bytes": 186928,
+      "sha256": "cc0e4a1b524ec8c2215eb1c19ace0744912bba7ac9cccd22dcc4096ff76be7b7"
+    }
+  ],
+  "total_bytes": 3063282,
+  "levels": {
+    "2": {
+      "files": 10,
+      "status": "collected"
+    },
+    "3": {
+      "files": 1,
+      "status": "collected"
+    }
+  }
+}
