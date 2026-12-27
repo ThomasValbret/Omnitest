@@ -1,4 +1,8 @@
+<img src="https://raw.githubusercontent.com/ThomasValbret/ThomasValbret/4230ac3aebfb220a2c186a7b709fa870a9024b19/images/Omnitest.webp" width="100%" alt="Banc de mesure et oscilloscope">
+
 # Omnitest
+
+[Premier test](#installation-et-premier-test) · [Reprise](#reprendre-une-autorisation-interrompue) · [Supervision](#reprise-et-supervision)
 
 **Des campagnes de tests Nim et Python, lancées en une commande et reprises après interruption.**
 
