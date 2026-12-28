@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "mode": "pool",
+  "seed": 17,
+  "samples": 96,
+  "median_ns": {
+    "1": 1.421875,
+    "2": 20316.0859375,
+    "4": 37699.3828125,
+    "8": 118067.125
+  },
+  "scope": "Warm synchronous submission including join and one counter per task. Direct call at one thread."
+}
