@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "project": "nimagentlibrary-nimagentlibrary",
+  "number": 545,
+  "run_id": "run-20261228T050117-038b6c269202edd0",
+  "source_sha": "9ae3e9f3a9c6f39397f207cd77171cb75de449b5",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 647783
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 647783,
+        "p50": 647783,
+        "p90": 647783,
+        "max": 647783
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 199618,
+        "p50": 199618,
+        "p90": 199618,
+        "max": 199618
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 448096,
+        "p50": 448096,
+        "p90": 448096,
+        "max": 448096
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 243009,
+        "p50": 243009,
+        "p90": 243009,
+        "max": 243009
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 162952,
+        "p50": 162952,
+        "p90": 162952,
+        "max": 162952
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 117010432,
+        "p90": 117010432,
+        "max": 117010432
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 416,
+        "p50": 416,
+        "p90": 416,
+        "max": 416
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 618984,
+        "p50": 618984,
+        "p90": 618984,
+        "max": 618984
+      }
+    }
+  },
+  "proof_depth": 3,
+  "proof_manifest": "evidence/manifest.json"
+}
