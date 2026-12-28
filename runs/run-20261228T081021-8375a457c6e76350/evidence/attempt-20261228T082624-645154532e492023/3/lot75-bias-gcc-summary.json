@@ -1,0 +1,148 @@
+{
+  "mode": "bias",
+  "selected": "intrinsics",
+  "cases": 992,
+  "rounds": 12,
+  "ratios": {
+    "avx2_complete": {
+      "n": 112,
+      "production_over_74": 0.893483007454542,
+      "asm_over_intrinsics": 0.9957592650257421,
+      "production_faster": 23,
+      "below_0.95": 76
+    },
+    "avx2_complete_ring1": {
+      "n": 56,
+      "production_over_74": 0.887372487239216,
+      "asm_over_intrinsics": 0.9968396359582827,
+      "production_faster": 15,
+      "below_0.95": 36
+    },
+    "avx2_complete_ring16": {
+      "n": 56,
+      "production_over_74": 0.9016273539495747,
+      "asm_over_intrinsics": 0.9943212065235099,
+      "production_faster": 8,
+      "below_0.95": 40
+    },
+    "avx2_control": {
+      "n": 256,
+      "production_over_74": 0.994267712784076,
+      "asm_over_intrinsics": 1.0002432038388247,
+      "production_faster": 73,
+      "below_0.95": 10
+    },
+    "avx2_control_ring1": {
+      "n": 128,
+      "production_over_74": 0.9936028873267939,
+      "asm_over_intrinsics": 0.9993991447640596,
+      "production_faster": 36,
+      "below_0.95": 6
+    },
+    "avx2_control_ring16": {
+      "n": 128,
+      "production_over_74": 0.9945856202110593,
+      "asm_over_intrinsics": 1.0003741577212817,
+      "production_faster": 37,
+      "below_0.95": 4
+    },
+    "avx2_eligible": {
+      "n": 240,
+      "production_over_74": 0.9866392868098625,
+      "asm_over_intrinsics": 0.9961801475325046,
+      "production_faster": 114,
+      "below_0.95": 100
+    },
+    "avx2_partial": {
+      "n": 128,
+      "production_over_74": 1.1317949171167425,
+      "asm_over_intrinsics": 0.9965059726087457,
+      "production_faster": 91,
+      "below_0.95": 24
+    },
+    "avx2_partial_ring1": {
+      "n": 64,
+      "production_over_74": 1.1326178682266148,
+      "asm_over_intrinsics": 0.9966963030194137,
+      "production_faster": 43,
+      "below_0.95": 15
+    },
+    "avx2_partial_ring16": {
+      "n": 64,
+      "production_over_74": 1.1317949171167425,
+      "asm_over_intrinsics": 0.9951368328581814,
+      "production_faster": 48,
+      "below_0.95": 9
+    },
+    "avx512_complete": {
+      "n": 144,
+      "production_over_74": 1.0541014611880797,
+      "asm_over_intrinsics": 1.0013036140623357,
+      "production_faster": 113,
+      "below_0.95": 17
+    },
+    "avx512_complete_ring1": {
+      "n": 72,
+      "production_over_74": 1.060354444399164,
+      "asm_over_intrinsics": 1.0002506746953526,
+      "production_faster": 64,
+      "below_0.95": 5
+    },
+    "avx512_complete_ring16": {
+      "n": 72,
+      "production_over_74": 1.0393426199750766,
+      "asm_over_intrinsics": 1.0045886320663742,
+      "production_faster": 49,
+      "below_0.95": 12
+    },
+    "avx512_control": {
+      "n": 208,
+      "production_over_74": 0.9978128035620958,
+      "asm_over_intrinsics": 1.0000127777880903,
+      "production_faster": 84,
+      "below_0.95": 12
+    },
+    "avx512_control_ring1": {
+      "n": 104,
+      "production_over_74": 1.0005079911245416,
+      "asm_over_intrinsics": 0.9999772169002068,
+      "production_faster": 52,
+      "below_0.95": 3
+    },
+    "avx512_control_ring16": {
+      "n": 104,
+      "production_over_74": 0.9963841689113966,
+      "asm_over_intrinsics": 1.0002499694389442,
+      "production_faster": 32,
+      "below_0.95": 9
+    },
+    "avx512_eligible": {
+      "n": 288,
+      "production_over_74": 1.0522060702845821,
+      "asm_over_intrinsics": 1.0021122676131777,
+      "production_faster": 217,
+      "below_0.95": 42
+    },
+    "avx512_partial": {
+      "n": 144,
+      "production_over_74": 1.0505271040795212,
+      "asm_over_intrinsics": 1.0031436892029828,
+      "production_faster": 104,
+      "below_0.95": 25
+    },
+    "avx512_partial_ring1": {
+      "n": 72,
+      "production_over_74": 1.0660013652087321,
+      "asm_over_intrinsics": 1.002849490882217,
+      "production_faster": 56,
+      "below_0.95": 9
+    },
+    "avx512_partial_ring16": {
+      "n": 72,
+      "production_over_74": 1.0270105390416555,
+      "asm_over_intrinsics": 1.0034324313014935,
+      "production_faster": 48,
+      "below_0.95": 16
+    }
+  }
+}

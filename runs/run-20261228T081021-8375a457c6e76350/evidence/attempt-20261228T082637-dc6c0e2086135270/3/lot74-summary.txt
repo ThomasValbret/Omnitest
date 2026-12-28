@@ -1,0 +1,99 @@
+case,shapes,reference_over_current,intrinsics_over_current
+avx2 add full,10,0.9314,0.9635
+avx2 add partial,13,0.9527,0.9873
+avx2 bias,180,1.6323,1.0002
+avx2 bias fallback,96,1.0053,0.9998
+avx2 bias partial,132,1.9062,1.0002
+avx2 gradient,180,1.4720,1.0001
+avx2 gradient fallback,96,0.9967,1.0007
+avx2 gradient partial,132,1.5086,1.0003
+avx2 mul full,10,0.9324,0.9462
+avx2 mul partial,13,0.8863,0.9966
+avx2 scale full,10,1.0002,1.0000
+avx2 scale partial,13,0.8622,1.0000
+avx2 sub full,10,0.9149,0.9427
+avx2 sub partial,13,0.8214,0.9772
+avx512 add full,7,1.0518,0.9999
+avx512 add partial,16,1.4309,1.0002
+avx512 bias,240,1.6682,0.9999
+avx512 bias fallback,36,0.9985,1.0001
+avx512 bias partial,192,1.8239,0.9998
+avx512 gradient,240,2.6801,1.0005
+avx512 gradient fallback,36,0.9546,1.0034
+avx512 gradient partial,192,2.6347,1.0010
+avx512 mul full,7,1.0071,1.0013
+avx512 mul partial,16,1.3002,1.0021
+avx512 scale full,7,1.0012,0.9989
+avx512 scale partial,16,1.2853,0.9997
+avx512 short wide gradient,30,2.1742,1.0008
+avx512 sub full,7,0.9971,1.0098
+avx512 sub partial,16,1.1730,0.9994
+bf16,5,1.1314,1.0024
+compact f32,4,0.9992,0.9859
+compact f64,4,0.9943,0.9753
+compactpair f32,4,1.1245,0.9977
+compactpair f64,4,1.1610,0.9988
+dense f32,4,1.0114,1.0042
+dense f64,4,1.0159,0.9928
+dot f32,4,1.0901,0.9942
+dot f64,4,1.1183,0.9995
+fast16,5,0.9734,1.0062
+fastbf,5,1.0017,1.0015
+fp16,5,1.1082,0.9935
+grad f32,4,1.0758,0.9462
+grad f64,4,1.1258,0.9817
+index f32,4,0.9828,0.9985
+index f64,4,1.0784,1.0029
+kv f32,4,0.9992,1.0030
+kv f64,4,0.9818,0.9965
+order only bf16,5,1.1136,1.0057
+order only compact f32,4,0.9993,0.9976
+order only compact f64,4,0.9918,0.9956
+order only compactpair f32,4,1.1395,1.0028
+order only compactpair f64,4,1.1647,0.9988
+order only dense f32,4,0.9790,0.9993
+order only dense f64,4,0.9778,0.9969
+order only dot f32,4,1.0647,0.9922
+order only dot f64,4,1.1228,0.9956
+order only fast16,5,0.9935,0.9874
+order only fastbf,5,0.9975,0.9973
+order only fp16,5,1.0913,1.0045
+order only grad f32,4,1.1159,0.9790
+order only grad f64,4,1.1496,1.2660
+order only index f32,4,0.9748,1.0005
+order only index f64,4,0.9744,0.9960
+order only kv f32,4,1.0064,1.0052
+order only kv f64,4,0.9914,0.9920
+order only pair f32,4,1.1464,1.0013
+order only pair f64,4,1.1552,1.0054
+order only query f32,4,1.0085,0.9952
+order only query f64,4,1.1339,0.9966
+pair f32,4,1.1277,0.9996
+pair f64,4,1.1225,1.0067
+query f32,4,1.0212,1.0046
+query f64,4,1.0179,0.9752
+lanes,columns,packed_ns,vector_stride_ns,vector_plus_one_ns
+8,1,300.40,307.32,306.63
+8,2,313.04,322.88,316.83
+8,3,301.80,299.49,301.84
+8,4,313.53,308.06,300.65
+8,5,303.37,296.87,304.97
+8,6,257.64,253.27,259.46
+8,7,248.07,229.91,243.08
+8,8,349.21,351.93,349.10
+16,1,499.00,45.20,65.26
+16,2,499.90,45.33,65.80
+16,3,493.38,44.49,63.93
+16,4,488.26,42.80,63.12
+16,5,493.64,42.70,62.91
+16,6,503.02,45.07,65.49
+16,7,504.33,45.33,65.50
+16,8,489.91,49.64,70.90
+16,9,515.75,41.29,65.81
+16,10,502.55,45.17,65.62
+16,11,510.17,45.30,65.42
+16,12,501.38,44.74,65.21
+16,13,499.60,42.76,61.58
+16,14,493.37,42.55,61.56
+16,15,509.77,46.64,72.22
+16,16,44.94,44.60,64.91

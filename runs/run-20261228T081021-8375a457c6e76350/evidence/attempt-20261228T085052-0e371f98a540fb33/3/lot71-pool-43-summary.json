@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "mode": "pool",
+  "seed": 43,
+  "smoke": false,
+  "backends": [
+    "backendAuto",
+    "backendAvx2",
+    "backendAvx512"
+  ],
+  "results": [
+    {
+      "threads": 8,
+      "locked": {
+        "total_ns": 209633.0,
+        "last_arrival_ns": 180256.5,
+        "return_after_last_ns": 28635.5,
+        "p95_total_ns": 566188
+      },
+      "unlocked": {
+        "total_ns": 165257.5,
+        "last_arrival_ns": 135852.0,
+        "return_after_last_ns": 29945.0,
+        "p95_total_ns": 463476
+      },
+      "paired": {
+        "pairs": 64,
+        "wins": 40,
+        "speedup": 1.187607055966702,
+        "base_ns": 209633.0,
+        "candidate_ns": 165257.5
+      }
+    },
+    {
+      "threads": 4,
+      "locked": {
+        "total_ns": 62176.5,
+        "last_arrival_ns": 45815.0,
+        "return_after_last_ns": 15085.5,
+        "p95_total_ns": 291193
+      },
+      "unlocked": {
+        "total_ns": 70196.0,
+        "last_arrival_ns": 46746.0,
+        "return_after_last_ns": 14744.5,
+        "p95_total_ns": 286004
+      },
+      "paired": {
+        "pairs": 64,
+        "wins": 31,
+        "speedup": 0.9845982183623414,
+        "base_ns": 62176.5,
+        "candidate_ns": 70196.0
+      }
+    },
+    {
+      "threads": 2,
+      "locked": {
+        "total_ns": 28460.0,
+        "last_arrival_ns": 14235.0,
+        "return_after_last_ns": 10976.0,
+        "p95_total_ns": 98830
+      },
+      "unlocked": {
+        "total_ns": 28430.5,
+        "last_arrival_ns": 12295.5,
+        "return_after_last_ns": 10760.5,
+        "p95_total_ns": 65460
+      },
+      "paired": {
+        "pairs": 64,
+        "wins": 44,
+        "speedup": 1.0355632102122692,
+        "base_ns": 28460.0,
+        "candidate_ns": 28430.5
+      }
+    },
+    {
+      "threads": 1,
+      "locked": {
+        "total_ns": 50.0,
+        "last_arrival_ns": 30.0,
+        "return_after_last_ns": 29.5,
+        "p95_total_ns": 60
+      },
+      "unlocked": {
+        "total_ns": 50.0,
+        "last_arrival_ns": 30.0,
+        "return_after_last_ns": 29.0,
+        "p95_total_ns": 60
+      },
+      "paired": {
+        "pairs": 64,
+        "wins": 19,
+        "speedup": 1.0,
+        "base_ns": 50.0,
+        "candidate_ns": 50.0
+      }
+    }
+  ]
+}

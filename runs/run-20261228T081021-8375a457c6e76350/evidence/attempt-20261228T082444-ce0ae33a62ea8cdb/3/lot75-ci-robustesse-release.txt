@@ -1,0 +1,3 @@
+nimml_isa=avx512+fma
+nimml_ncpu=8
+ci robustesse OK

@@ -1,0 +1,796 @@
+{
+  "schema": 1,
+  "mode": "controls",
+  "seed": 17,
+  "smoke": false,
+  "backends": [
+    "backendAuto",
+    "backendAvx2",
+    "backendAvx512"
+  ],
+  "results": [
+    {
+      "d": 112,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 1,
+      "backend": "backendAuto",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 1.0189078742458368,
+          "wins": 2,
+          "prior_ns": 44063437.0,
+          "candidate_ns": 43071278.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 0.9675090846430283,
+          "wins": 1,
+          "prior_ns": 44063437.0,
+          "candidate_ns": 45517165.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.0100456108649725,
+          "wins": 2,
+          "prior_ns": 44063437.0,
+          "candidate_ns": 44613898.5
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.708369593090639,
+          "wins": 4,
+          "prior_ns": 44063437.0,
+          "candidate_ns": 26350712.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.7410770668945628,
+          "wins": 4,
+          "prior_ns": 44063437.0,
+          "candidate_ns": 24905258.0
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 1.0187579569631409,
+          "wins": 3,
+          "prior_ns": 26350712.0,
+          "candidate_ns": 24905258.0
+        }
+      },
+      "cold_ns": 26721300,
+      "tasks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "warm_ns": 26350712.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        0
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 120,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 1,
+      "backend": "backendAuto",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 1.063941782562471,
+          "wins": 3,
+          "prior_ns": 49495416.0,
+          "candidate_ns": 46968769.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 1.0343902110731684,
+          "wins": 3,
+          "prior_ns": 49495416.0,
+          "candidate_ns": 48837485.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.0071590968610045,
+          "wins": 2,
+          "prior_ns": 49495416.0,
+          "candidate_ns": 49113069.5
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.7310616792834428,
+          "wins": 4,
+          "prior_ns": 49495416.0,
+          "candidate_ns": 29129064.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.6563941554791317,
+          "wins": 4,
+          "prior_ns": 49495416.0,
+          "candidate_ns": 30392076.5
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 0.95684004465534,
+          "wins": 0,
+          "prior_ns": 29129064.0,
+          "candidate_ns": 30392076.5
+        }
+      },
+      "cold_ns": 35905667,
+      "tasks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "warm_ns": 29129064.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        0
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 128,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 1,
+      "backend": "backendAuto",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 1.0286964650261745,
+          "wins": 2,
+          "prior_ns": 34560893.5,
+          "candidate_ns": 33272535.0
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 0.9907684604231164,
+          "wins": 2,
+          "prior_ns": 34560893.5,
+          "candidate_ns": 34073271.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.1080295790085497,
+          "wins": 3,
+          "prior_ns": 34560893.5,
+          "candidate_ns": 32304774.0
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 2.7739048893370435,
+          "wins": 4,
+          "prior_ns": 34560893.5,
+          "candidate_ns": 12588869.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 2.6067029310560628,
+          "wins": 4,
+          "prior_ns": 34560893.5,
+          "candidate_ns": 13327118.5
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 0.9255367531839076,
+          "wins": 1,
+          "prior_ns": 12588869.0,
+          "candidate_ns": 13327118.5
+        }
+      },
+      "cold_ns": 15388287,
+      "tasks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "warm_ns": 12588869.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 136,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 1,
+      "backend": "backendAuto",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 0.9852636013338728,
+          "wins": 1,
+          "prior_ns": 38231028.0,
+          "candidate_ns": 38301708.0
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 0.9431173059528923,
+          "wins": 0,
+          "prior_ns": 38231028.0,
+          "candidate_ns": 40717421.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.0690239319413228,
+          "wins": 3,
+          "prior_ns": 38231028.0,
+          "candidate_ns": 36943691.0
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 2.26384640848691,
+          "wins": 4,
+          "prior_ns": 38231028.0,
+          "candidate_ns": 17191067.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 2.3179939903762543,
+          "wins": 4,
+          "prior_ns": 38231028.0,
+          "candidate_ns": 16008320.0
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 1.1031826407753251,
+          "wins": 3,
+          "prior_ns": 17191067.0,
+          "candidate_ns": 16008320.0
+        }
+      },
+      "cold_ns": 17301748,
+      "tasks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "warm_ns": 17191067.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 512,
+      "dtype": "f32",
+      "product": "native",
+      "pre": 2,
+      "backend": "backendAuto",
+      "page": 16,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 1.120327537841889,
+          "wins": 4,
+          "prior_ns": 122071607.0,
+          "candidate_ns": 111680339.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 1.255919626090269,
+          "wins": 4,
+          "prior_ns": 122071607.0,
+          "candidate_ns": 100665788.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 0.9982971455061842,
+          "wins": 2,
+          "prior_ns": 122071607.0,
+          "candidate_ns": 128313701.5
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.1997623019774661,
+          "wins": 4,
+          "prior_ns": 122071607.0,
+          "candidate_ns": 107177470.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.1953108951146205,
+          "wins": 4,
+          "prior_ns": 122071607.0,
+          "candidate_ns": 103939089.5
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 1.007539770745613,
+          "wins": 2,
+          "prior_ns": 107177470.0,
+          "candidate_ns": 103939089.5
+        }
+      },
+      "cold_ns": 121220298,
+      "tasks": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "warm_ns": 107177470.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "allocs": 3864
+    },
+    {
+      "d": 512,
+      "dtype": "f64",
+      "product": "precise",
+      "pre": 2,
+      "backend": "backendAuto",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 0.9517083124697256,
+          "wins": 1,
+          "prior_ns": 253778184.0,
+          "candidate_ns": 248979923.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 1.0776799710994514,
+          "wins": 3,
+          "prior_ns": 253778184.0,
+          "candidate_ns": 235358266.5
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 0.9267448443836028,
+          "wins": 2,
+          "prior_ns": 253778184.0,
+          "candidate_ns": 275239027.0
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.0843586429607837,
+          "wins": 2,
+          "prior_ns": 253778184.0,
+          "candidate_ns": 223127873.5
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.1266567372836205,
+          "wins": 2,
+          "prior_ns": 253778184.0,
+          "candidate_ns": 230578886.5
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 0.9847704796442962,
+          "wins": 2,
+          "prior_ns": 223127873.5,
+          "candidate_ns": 230578886.5
+        }
+      },
+      "cold_ns": 275797883,
+      "tasks": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "warm_ns": 223127873.5,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 768,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 2,
+      "backend": "backendAuto",
+      "page": 16,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 0.932574065412707,
+          "wins": 1,
+          "prior_ns": 294029960.5,
+          "candidate_ns": 314085527.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 0.9547195996414911,
+          "wins": 1,
+          "prior_ns": 294029960.5,
+          "candidate_ns": 303256524.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.1893248416693398,
+          "wins": 4,
+          "prior_ns": 294029960.5,
+          "candidate_ns": 248202428.0
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.2873147859745968,
+          "wins": 4,
+          "prior_ns": 294029960.5,
+          "candidate_ns": 228410973.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.0582550808155458,
+          "wins": 2,
+          "prior_ns": 294029960.5,
+          "candidate_ns": 274000304.0
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 0.8534941356331153,
+          "wins": 0,
+          "prior_ns": 228410973.0,
+          "candidate_ns": 274000304.0
+        }
+      },
+      "cold_ns": 273788318,
+      "tasks": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "warm_ns": 228410973.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "allocs": 3864
+    },
+    {
+      "d": 512,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 2,
+      "backend": "backendAvx2",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 0.9975099068977149,
+          "wins": 2,
+          "prior_ns": 253633717.5,
+          "candidate_ns": 253735221.5
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 0.9072868990322517,
+          "wins": 1,
+          "prior_ns": 253633717.5,
+          "candidate_ns": 241505328.0
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 1.1030138946822126,
+          "wins": 3,
+          "prior_ns": 253633717.5,
+          "candidate_ns": 229769009.0
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 0.9767241227774363,
+          "wins": 2,
+          "prior_ns": 253633717.5,
+          "candidate_ns": 244405705.5
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.0115734286257918,
+          "wins": 2,
+          "prior_ns": 253633717.5,
+          "candidate_ns": 243647996.0
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 1.036523121804883,
+          "wins": 3,
+          "prior_ns": 244405705.5,
+          "candidate_ns": 243647996.0
+        }
+      },
+      "cold_ns": 285775642,
+      "tasks": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "warm_ns": 244405705.5,
+      "isa_by_projection": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "allocs": 3888
+    },
+    {
+      "d": 512,
+      "dtype": "f32",
+      "product": "precise",
+      "pre": 2,
+      "backend": "backendAvx512",
+      "page": 8,
+      "restart": 0,
+      "train": "current",
+      "tests": {
+        "half": {
+          "pairs": 4,
+          "speedup": 1.5179243513194605,
+          "wins": 4,
+          "prior_ns": 243225598.0,
+          "candidate_ns": 155964340.0
+        },
+        "tail": {
+          "pairs": 4,
+          "speedup": 1.43331520975953,
+          "wins": 4,
+          "prior_ns": 243225598.0,
+          "candidate_ns": 161656012.5
+        },
+        "width": {
+          "pairs": 4,
+          "speedup": 0.845807678419159,
+          "wins": 0,
+          "prior_ns": 243225598.0,
+          "candidate_ns": 292952082.5
+        },
+        "current": {
+          "pairs": 4,
+          "speedup": 1.189644060649697,
+          "wins": 3,
+          "prior_ns": 243225598.0,
+          "candidate_ns": 204244601.0
+        },
+        "repeat": {
+          "pairs": 4,
+          "speedup": 1.5631349115134598,
+          "wins": 4,
+          "prior_ns": 243225598.0,
+          "candidate_ns": 160791491.0
+        },
+        "repeat_over_current": {
+          "pairs": 4,
+          "speedup": 1.339642436132572,
+          "wins": 4,
+          "prior_ns": 204244601.0,
+          "candidate_ns": 160791491.0
+        }
+      },
+      "cold_ns": 177080784,
+      "tasks": [
+        2,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        1,
+        1,
+        2,
+        2,
+        2,
+        1
+      ],
+      "warm_ns": 204244601.0,
+      "isa_by_projection": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "allocs": 3888
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimml" tests="92" failures="0" errors="0" skipped="0">
+    <properties><property name="source_sha" value="504a5edccb41bc29f6bb06e1e972d593215c9098"/><property name="run_id" value="run-20261228T081021-8375a457c6e76350"/></properties>
+    <testcase name="test-1" classname="nimml.test">
+    </testcase>
+    <testcase name="test-2" classname="nimml.test">
+    </testcase>
+    <testcase name="test-3" classname="nimml.test">
+    </testcase>
+    <testcase name="test-4" classname="nimml.test">
+    </testcase>
+    <testcase name="test-5" classname="nimml.test">
+    </testcase>
+    <testcase name="test-6" classname="nimml.test">
+    </testcase>
+    <testcase name="test-7" classname="nimml.test">
+    </testcase>
+    <testcase name="test-8" classname="nimml.test">
+    </testcase>
+    <testcase name="test-9" classname="nimml.test">
+    </testcase>
+    <testcase name="test-10" classname="nimml.test">
+    </testcase>
+    <testcase name="test-11" classname="nimml.test">
+    </testcase>
+    <testcase name="test-12" classname="nimml.test">
+    </testcase>
+    <testcase name="test-13" classname="nimml.test">
+    </testcase>
+    <testcase name="test-14" classname="nimml.test">
+    </testcase>
+    <testcase name="test-15" classname="nimml.test">
+    </testcase>
+    <testcase name="test-16" classname="nimml.test">
+    </testcase>
+    <testcase name="test-17" classname="nimml.test">
+    </testcase>
+    <testcase name="test-18" classname="nimml.test">
+    </testcase>
+    <testcase name="test-19" classname="nimml.test">
+    </testcase>
+    <testcase name="test-20" classname="nimml.test">
+    </testcase>
+    <testcase name="test-21" classname="nimml.test">
+    </testcase>
+    <testcase name="test-22" classname="nimml.test">
+    </testcase>
+    <testcase name="test-23" classname="nimml.test">
+    </testcase>
+    <testcase name="test-24" classname="nimml.test">
+    </testcase>
+    <testcase name="test-25" classname="nimml.test">
+    </testcase>
+    <testcase name="test-26" classname="nimml.test">
+    </testcase>
+    <testcase name="test-27" classname="nimml.test">
+    </testcase>
+    <testcase name="test-28" classname="nimml.test">
+    </testcase>
+    <testcase name="test-29" classname="nimml.test">
+    </testcase>
+    <testcase name="test-30" classname="nimml.test">
+    </testcase>
+    <testcase name="test-31" classname="nimml.test">
+    </testcase>
+    <testcase name="test-32" classname="nimml.test">
+    </testcase>
+    <testcase name="test-33" classname="nimml.test">
+    </testcase>
+    <testcase name="test-34" classname="nimml.test">
+    </testcase>
+    <testcase name="test-35" classname="nimml.test">
+    </testcase>
+    <testcase name="test-36" classname="nimml.test">
+    </testcase>
+    <testcase name="test-37" classname="nimml.test">
+    </testcase>
+    <testcase name="test-38" classname="nimml.test">
+    </testcase>
+    <testcase name="test-39" classname="nimml.test">
+    </testcase>
+    <testcase name="test-40" classname="nimml.test">
+    </testcase>
+    <testcase name="test-41" classname="nimml.test">
+    </testcase>
+    <testcase name="test-42" classname="nimml.test">
+    </testcase>
+    <testcase name="test-43" classname="nimml.test">
+    </testcase>
+    <testcase name="test-44" classname="nimml.test">
+    </testcase>
+    <testcase name="test-45" classname="nimml.test">
+    </testcase>
+    <testcase name="test-46" classname="nimml.test">
+    </testcase>
+    <testcase name="test-47" classname="nimml.test">
+    </testcase>
+    <testcase name="test-48" classname="nimml.test">
+    </testcase>
+    <testcase name="test-49" classname="nimml.test">
+    </testcase>
+    <testcase name="test-50" classname="nimml.test">
+    </testcase>
+    <testcase name="test-51" classname="nimml.test">
+    </testcase>
+    <testcase name="test-52" classname="nimml.test">
+    </testcase>
+    <testcase name="test-53" classname="nimml.test">
+    </testcase>
+    <testcase name="test-54" classname="nimml.test">
+    </testcase>
+    <testcase name="test-55" classname="nimml.test">
+    </testcase>
+    <testcase name="test-56" classname="nimml.test">
+    </testcase>
+    <testcase name="test-57" classname="nimml.test">
+    </testcase>
+    <testcase name="test-58" classname="nimml.test">
+    </testcase>
+    <testcase name="test-59" classname="nimml.test">
+    </testcase>
+    <testcase name="test-60" classname="nimml.test">
+    </testcase>
+    <testcase name="test-61" classname="nimml.test">
+    </testcase>
+    <testcase name="test-62" classname="nimml.test">
+    </testcase>
+    <testcase name="test-63" classname="nimml.test">
+    </testcase>
+    <testcase name="test-64" classname="nimml.test">
+    </testcase>
+    <testcase name="test-65" classname="nimml.test">
+    </testcase>
+    <testcase name="test-66" classname="nimml.test">
+    </testcase>
+    <testcase name="test-67" classname="nimml.test">
+    </testcase>
+    <testcase name="test-68" classname="nimml.test">
+    </testcase>
+    <testcase name="test-69" classname="nimml.test">
+    </testcase>
+    <testcase name="test-70" classname="nimml.test">
+    </testcase>
+    <testcase name="test-71" classname="nimml.test">
+    </testcase>
+    <testcase name="test-72" classname="nimml.test">
+    </testcase>
+    <testcase name="test-73" classname="nimml.test">
+    </testcase>
+    <testcase name="test-74" classname="nimml.test">
+    </testcase>
+    <testcase name="test-75" classname="nimml.test">
+    </testcase>
+    <testcase name="test-76" classname="nimml.test">
+    </testcase>
+    <testcase name="test-77" classname="nimml.test">
+    </testcase>
+    <testcase name="test-78" classname="nimml.test">
+    </testcase>
+    <testcase name="test-79" classname="nimml.test">
+    </testcase>
+    <testcase name="test-80" classname="nimml.test">
+    </testcase>
+    <testcase name="test-81" classname="nimml.test">
+    </testcase>
+    <testcase name="test-82" classname="nimml.test">
+    </testcase>
+    <testcase name="test-83" classname="nimml.test">
+    </testcase>
+    <testcase name="test-84" classname="nimml.test">
+    </testcase>
+    <testcase name="test-85" classname="nimml.test">
+    </testcase>
+    <testcase name="test-86" classname="nimml.test">
+    </testcase>
+    <testcase name="test-87" classname="nimml.test">
+    </testcase>
+    <testcase name="test-88" classname="nimml.test">
+    </testcase>
+    <testcase name="test-89" classname="nimml.test">
+    </testcase>
+    <testcase name="test-90" classname="nimml.test">
+    </testcase>
+    <testcase name="test-91" classname="nimml.test">
+    </testcase>
+    <testcase name="test-92" classname="nimml.test">
+    </testcase>
+  </testsuite>
+</testsuites>

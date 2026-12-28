@@ -1,0 +1,6 @@
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_avx2_f32
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_avx2_f64
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_avx512_f32
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_avx512_f64
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_tail_f32
+PASS guarded features 16..256 and keys 1..64 nml_attn_scores_tail_f64

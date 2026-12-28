@@ -1,0 +1,1 @@
+PASS current.o 15 AVX-512 kernels and AVX2 controls

@@ -1,0 +1,4 @@
+PASS guard pages and finite masks 1..64 nml_small_avx2_wide
+PASS guard pages and finite masks 1..64 nml_small_avx2_residual
+PASS guard pages and finite masks 1..64 nml_small_avx512_wide
+PASS guard pages and finite masks 1..64 nml_small_avx512_residual

@@ -1,0 +1,8 @@
+✔ default ExecutionContext singleton
+✔ concurrent ExecutionContexts (2 vs 4 threads)
+✔ deterministic sums across thread budgets
+✔ memoryLimit raises MemoryLimitError
+✔ shutdown joins workers (no leak)
+✔ cached independent RNG streams
+✔ saveRngState/loadRngState bit-exact
+execution context OK
