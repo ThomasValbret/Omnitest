@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 15,
+  "run_id": "run-20261228T071256-e94a48e1d32aed89",
+  "source_sha": "bea5f058655e49b501a0959a76afcc17df0002c4",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 504645,
+      "runner_reported_diagnostic": "interrupted",
+      "runner_diagnostics": {
+        "code": "interrupted",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 504645,
+        "p50": 504645,
+        "p90": 504645,
+        "max": 504645
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 4,
+        "p50": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 504560,
+        "p50": 504560,
+        "p90": 504560,
+        "max": 504560
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 27023,
+        "p50": 27023,
+        "p90": 27023,
+        "max": 27023
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 18076,
+        "p50": 18076,
+        "p90": 18076,
+        "max": 18076
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 79597568,
+        "p90": 79597568,
+        "max": 79597568
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 0,
+        "p50": 0,
+        "p90": 0,
+        "max": 0
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 558576,
+        "p50": 558576,
+        "p90": 558576,
+        "max": 558576
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
