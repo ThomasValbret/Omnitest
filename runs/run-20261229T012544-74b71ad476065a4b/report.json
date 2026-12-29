@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 2366733,
+        "p50": 2366733,
+        "p90": 2366733,
+        "max": 2366733
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 4,
+        "p50": 4,
+        "p90": 4,
+        "max": 4
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 2366651,
+        "p50": 2366651,
+        "p90": 2366651,
+        "max": 2366651
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 106329,
+        "p50": 106329,
+        "p90": 106329,
+        "max": 106329
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 56343,
+        "p50": 56343,
+        "p90": 56343,
+        "max": 56343
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 157995008,
+        "p90": 157995008,
+        "max": 157995008
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 96,
+        "p50": 96,
+        "p90": 96,
+        "max": 96
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 4128224,
+        "p50": 4128224,
+        "p90": 4128224,
+        "max": 4128224
+      }
+    }
+  },
+  "id": "run-20261229T012544-74b71ad476065a4b",
+  "project": "nimfactory",
+  "source_sha": "a9ffbd29dac100da411e99a4216fa69992e98113",
+  "status": "failed",
+  "created_at": "2026-12-29T01:25:44.181Z",
+  "omnitest_version": "0.7.2",
+  "manifest_digest": "f1f4834b36b16bd72f502f1a8193f0101a475607",
+  "profile": "nimfactory",
+  "profile_version": "absent",
+  "parallelism": 1,
+  "model_parallelism": 1,
+  "card_number": 18,
+  "plan_sha256": "01fc33eb01e06705001bb0b61da31e7d848a2794361ab998252a2b8368b4aa4b",
+  "session": "nimfactory-18-49b2f032ba",
+  "stop_on_error": false,
+  "error_card": "errorcard.json",
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json",
+  "source_repository": "https://github.com/ThomasValbret/nimfactory.git",
+  "host": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "toolchains": {
+    "checks": [],
+    "ok": true
+  },
+  "units": [
+    {
+      "id": "test-1",
+      "kind": "test",
+      "status": "failed",
+      "optional": false,
+      "had_failure": true,
+      "cause": "test_failed",
+      "attempts": [
+        {
+          "status": "failed",
+          "exit_code": 1,
+          "signal": 0,
+          "duration_ms": 2366733,
+          "started_at": "2026-12-29T01:25:44.464Z",
+          "finished_at": "2026-12-29T02:05:11.197Z",
+          "parallelism": 1,
+          "model_parallelism": 1,
+          "capacity_wait_ms": 4,
+          "execution_wall_ms": 2366651,
+          "cpu_user_ms": 106329,
+          "cpu_system_ms": 56343,
+          "peak_rss_bytes": 157995008,
+          "fs_input_blocks": 96,
+          "fs_output_blocks": 4128224,
+          "id": "attempt-20261229T012544-b051d543aba4df69",
+          "runner_reported_diagnostic": "interrupted",
+          "runner_diagnostics": {
+            "code": "interrupted",
+            "phase": "execution"
+          }
+        }
+      ]
+    }
+  ]
+}
