@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="nimagentlibrary-nimagentlibrary" tests="1" failures="1" errors="0" skipped="0">
+    <properties><property name="source_sha" value="edc6b705c0d0b56aca32a5ab28aca4d4146603fa"/><property name="run_id" value="run-20261229T013526-26a2b1ee94a487ab"/></properties>
+    <testcase name="test-1" classname="nimagentlibrary-nimagentlibrary.test">
+      <failure message="Unit failed"/>
+    </testcase>
+  </testsuite>
+</testsuites>
