@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project": "nimfactory",
+  "number": 21,
+  "run_id": "run-20270101T080832-fb48b37d0bc3d2dc",
+  "source_sha": "1062bd9549bd2b4c9f383501b9750c56506f7275",
+  "status": "failed",
+  "failures": [
+    {
+      "phase": "test",
+      "unit": "test-1",
+      "cause": "test_failed",
+      "exit_code": 1,
+      "signal": 0,
+      "duration_ms": 2324302,
+      "runner_reported_diagnostic": "interrupted",
+      "runner_diagnostics": {
+        "code": "interrupted",
+        "phase": "execution"
+      }
+    }
+  ],
+  "performance": {
+    "schema": "omnitest.performance/1",
+    "scope": "persisted_command_attempts",
+    "attempts": 1,
+    "active_attempts": 0,
+    "completed_attempts": 1,
+    "measurements": {
+      "duration_ms": {
+        "samples": 1,
+        "total": 2324302,
+        "p50": 2324302,
+        "p90": 2324302,
+        "max": 2324302
+      },
+      "capacity_wait_ms": {
+        "samples": 1,
+        "total": 6,
+        "p50": 6,
+        "p90": 6,
+        "max": 6
+      },
+      "execution_wall_ms": {
+        "samples": 1,
+        "total": 2324218,
+        "p50": 2324218,
+        "p90": 2324218,
+        "max": 2324218
+      },
+      "cpu_user_ms": {
+        "samples": 1,
+        "total": 168809,
+        "p50": 168809,
+        "p90": 168809,
+        "max": 168809
+      },
+      "cpu_system_ms": {
+        "samples": 1,
+        "total": 86077,
+        "p50": 86077,
+        "p90": 86077,
+        "max": 86077
+      },
+      "peak_rss_bytes": {
+        "samples": 1,
+        "total": null,
+        "p50": 177201152,
+        "p90": 177201152,
+        "max": 177201152
+      },
+      "fs_input_blocks": {
+        "samples": 1,
+        "total": 162080,
+        "p50": 162080,
+        "p90": 162080,
+        "max": 162080
+      },
+      "fs_output_blocks": {
+        "samples": 1,
+        "total": 5116152,
+        "p50": 5116152,
+        "p90": 5116152,
+        "max": 5116152
+      }
+    }
+  },
+  "proof_depth": 2,
+  "proof_manifest": "evidence/manifest.json"
+}
